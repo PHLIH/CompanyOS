@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { Hono } from 'hono';
-import { isExempt, requestDeadline, requestDeadlineAt, requestDeadlineMs } from './request-deadline';
+import { claimRequestAnswer, deadlineGuard, isExempt, markDeadlineServed, requestDeadline, requestDeadlineAt, requestDeadlineMs } from './request-deadline';
 
 function ctx(path: string, method = 'POST') {
   return {
@@ -233,4 +233,78 @@ describe('Git migration has the 95 s completion deadline', () => {
       expect(requestDeadlineMs(ctx(`${path}/other`))).toBe(25_000);
     });
   }
+});
+
+/**
+ * A handler that commits work it must answer for (a held config change, P4.4)
+ * claims the answer first (`claimRequestAnswer`): from then on the deadline
+ * does not answer for it. When the deadline answered first, the claim is
+ * refused and the handler commits nothing. The timer is a manual one: the test
+ * fires it, no real time passes.
+ */
+describe('claimRequestAnswer: one answer, either the deadline or the handler', () => {
+  function manualTimer() {
+    let fire: (() => void) | null = null;
+    return {
+      set: (fn: () => void) => {
+        fire = fn;
+        return 1 as unknown as ReturnType<typeof setTimeout>;
+      },
+      clear: () => {
+        fire = null;
+      },
+      fire: () => fire?.(),
+    };
+  }
+
+  /** A guarded route whose handler waits for `release` around its claim; `claimed` records the claim's answer. */
+  function guarded(claimFirst: boolean) {
+    const timer = manualTimer();
+    const app = new Hono();
+    app.use('*', deadlineGuard(25_000, markDeadlineServed, timer));
+    let entered!: () => void;
+    const inside = new Promise<void>((resolve) => (entered = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const state: { claimed: boolean | null } = { claimed: null };
+    app.post('/hold', async (c) => {
+      if (claimFirst) state.claimed = claimRequestAnswer(c);
+      entered();
+      await gate;
+      if (!claimFirst) state.claimed = claimRequestAnswer(c);
+      return c.json({ held: true }, 202);
+    });
+    return { timer, app, inside, release, state };
+  }
+
+  test('the handler claims first: the deadline fires and answers nothing; the handler answers 202', async () => {
+    const { timer, app, inside, release, state } = guarded(true);
+    const pending = app.request('/hold', { method: 'POST' });
+    await inside;
+    timer.fire();
+    release();
+    const response = await pending;
+    expect(state.claimed).toBe(true);
+    expect(response.status).toBe(202);
+  });
+
+  test('the deadline answers first: 503 request_deadline, and the late claim is refused', async () => {
+    const { timer, app, inside, release, state } = guarded(false);
+    const pending = app.request('/hold', { method: 'POST' });
+    await inside;
+    timer.fire();
+    const response = await pending;
+    expect(response.status).toBe(503);
+    release();
+    // The orphaned handler runs on after the answer; its claim comes back false.
+    for (let i = 0; i < 10 && state.claimed === null; i++) await Promise.resolve();
+    expect(state.claimed).toBe(false);
+  });
+
+  test('a request no deadline bounds: the claim always succeeds', async () => {
+    const app = new Hono();
+    app.post('/hold', (c) => c.json({ claimed: claimRequestAnswer(c) }));
+    const body = (await (await app.request('/hold', { method: 'POST' })).json()) as { claimed: boolean };
+    expect(body.claimed).toBe(true);
+  });
 });

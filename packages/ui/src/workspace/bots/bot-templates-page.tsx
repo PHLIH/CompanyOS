@@ -8,8 +8,10 @@ import { FeatureGateScreen } from '../../customize/shared/feature-gate-screen';
 import { useTranslations } from '../../i18n';
 import { ProjectPageHeader } from '../../internal/layout/project-page-header';
 import { uiRoutes } from '../../lib/routes';
+import { cn } from '../../lib/utils';
 import { Badge } from '../../primitives/badge';
 import { Button } from '../../primitives/button';
+import Loading from '../../primitives/loading';
 import {
   InputGroupSearch,
   InputGroupSearchClear,
@@ -60,8 +62,7 @@ export function BotTemplatesPage({ projectId }: { projectId: string }) {
     [filter, query],
   );
 
-  if (flag.isLoading) return null;
-  if (!flag.enabled) {
+  if (!flag.isLoading && !flag.enabled) {
     return <FeatureGateScreen featureKey="kortix_bot" featureName={t('title')} description={t('description')} />;
   }
 
@@ -73,8 +74,7 @@ export function BotTemplatesPage({ projectId }: { projectId: string }) {
     setCreating(true);
   };
 
-  return (
-    <div className="bg-background flex h-svh max-h-svh min-h-0 flex-1 flex-col overflow-clip">
+  const header = (
       <ProjectPageHeader
         title={t('templates.title')}
         breadcrumb={
@@ -92,6 +92,22 @@ export function BotTemplatesPage({ projectId }: { projectId: string }) {
           ) : null
         }
       />
+  );
+  // While the flag loads: the header and one spinner, never a blank page.
+  if (flag.isLoading) {
+    return (
+      <div className="bg-background flex h-svh max-h-svh min-h-0 flex-1 flex-col overflow-clip">
+        {header}
+        <div aria-busy className="flex justify-center py-16">
+          <Loading className="size-5" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-background flex h-svh max-h-svh min-h-0 flex-1 flex-col overflow-clip">
+      {header}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="@container/templates mx-auto w-full max-w-5xl space-y-8 px-3 pt-6 pb-16">
           <div className="space-y-4">
@@ -143,7 +159,7 @@ export function BotTemplatesPage({ projectId }: { projectId: string }) {
               </h2>
               <ul className="grid grid-cols-1 gap-4 @xl/templates:grid-cols-2 @4xl/templates:grid-cols-3">
                 {featured.map((template) => (
-                  <FeaturedCard key={template.id} template={template} onCreate={() => create(template.id)} />
+                  <FeaturedCard key={template.id} template={template} showGroup onCreate={() => create(template.id)} />
                 ))}
               </ul>
             </section>
@@ -156,7 +172,7 @@ export function BotTemplatesPage({ projectId }: { projectId: string }) {
             {shown.length > 0 ? (
               <ul className="grid grid-cols-1 gap-4 @xl/templates:grid-cols-2 @4xl/templates:grid-cols-3">
                 {shown.map((template) => (
-                  <TemplateCard key={template.id} template={template} onCreate={() => create(template.id)} />
+                  <TemplateCard key={template.id} template={template} showGroup={filter === 'all'} onCreate={() => create(template.id)} />
                 ))}
               </ul>
             ) : (
@@ -179,8 +195,12 @@ export function BotTemplatesPage({ projectId }: { projectId: string }) {
   );
 }
 
-/** The name, the description (3 lines at most), the category and Create: the body of both cards. */
-function CardBody({ template, onCreate }: { template: BotTemplate; onCreate: () => void }) {
+/**
+ * The name, the description (3 lines at most), the category and Create: the
+ * body of both cards. `showGroup` false: the list is filtered to that
+ * category, and the heading above already names it.
+ */
+function CardBody({ template, showGroup, onCreate }: { template: BotTemplate; showGroup: boolean; onCreate: () => void }) {
   const t = useTranslations('botPage');
   return (
     <>
@@ -188,10 +208,12 @@ function CardBody({ template, onCreate }: { template: BotTemplate; onCreate: () 
         <h3 className="text-foreground truncate text-base font-medium">{template.name}</h3>
         <p className="text-muted-foreground line-clamp-3 text-sm text-pretty">{template.description}</p>
       </div>
-      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-        <Badge variant="muted" size="sm" className="font-sans tracking-normal">
-          {t(`create.groups.${template.group}`)}
-        </Badge>
+      <div className={cn('mt-auto flex items-center gap-2 pt-1', showGroup ? 'justify-between' : 'justify-end')}>
+        {showGroup ? (
+          <Badge variant="muted" size="sm" className="font-sans tracking-normal">
+            {t(`create.groups.${template.group}`)}
+          </Badge>
+        ) : null}
         <Button
           variant="outline"
           size="xs"
@@ -206,25 +228,25 @@ function CardBody({ template, onCreate }: { template: BotTemplate; onCreate: () 
 }
 
 /** A Featured card: a large mark on a muted band, then the card body. */
-function FeaturedCard({ template, onCreate }: { template: BotTemplate; onCreate: () => void }) {
+function FeaturedCard({ template, showGroup, onCreate }: { template: BotTemplate; showGroup: boolean; onCreate: () => void }) {
   return (
     <li className="border-border flex flex-col overflow-hidden rounded-lg border">
       <div className="bg-muted flex h-40 items-center justify-center">
         <PixelMarkTile slug={botTemplateMarkSlug(template)} size={42} tile={72} />
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
-        <CardBody template={template} onCreate={onCreate} />
+        <CardBody template={template} showGroup={showGroup} onCreate={onCreate} />
       </div>
     </li>
   );
 }
 
 /** A grid card: the small mark, then the card body. */
-function TemplateCard({ template, onCreate }: { template: BotTemplate; onCreate: () => void }) {
+function TemplateCard({ template, showGroup, onCreate }: { template: BotTemplate; showGroup: boolean; onCreate: () => void }) {
   return (
     <li className="border-border flex flex-col gap-3 rounded-lg border p-4">
       <PixelMarkTile slug={botTemplateMarkSlug(template)} size={21} tile={32} />
-      <CardBody template={template} onCreate={onCreate} />
+      <CardBody template={template} showGroup={showGroup} onCreate={onCreate} />
     </li>
   );
 }

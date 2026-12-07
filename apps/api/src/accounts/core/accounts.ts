@@ -13,7 +13,7 @@ import { isPlatformAdmin } from "../../shared/platform-roles";
 import { effectiveBranding } from '../branding';
 import { sortAccountsForListing } from "./account-order";
 import { accountNameError } from "./account-name";
-import { renameSoleProjectOfAccount } from "../../projects/surface";
+import { HELD_CHANGE_RESPONSE, renameSoleProjectOfAccount } from "../../projects/surface";
 import { createOwnedAccount } from "./create-account";
 import { reportSignupWithoutWorkspace } from "./signup-event";
 import { analyticsSource } from '../../middleware/analytics-source';
@@ -33,6 +33,7 @@ import { readJsonObject } from '../../shared/http-body';
 import { workspaceIdsForAccounts } from '../../shared/resolve-account';
 import { accountIdParam } from '../../shared/route-params';
 import { accountsView, projectsView, updateAccountRowsReturning } from '../../workspaces/rows';
+import { requestConfigWriter } from '../../middleware/config-writer';
 
 // Routes are registered via this function (called by the orchestrator in the
 // original route-registration order).
@@ -42,6 +43,9 @@ export function registerAccountRoutes(): void {
     createRoute({
       method: 'get',
       path: '/',
+      operationId: 'accounts.list',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'agent',
       tags: ['accounts'],
       summary: "List the user's accounts",
       ...auth,
@@ -163,6 +167,9 @@ export function registerAccountRoutes(): void {
     createRoute({
       method: 'post',
       path: '/',
+      operationId: 'accounts.create',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'agent',
       tags: ['accounts'],
       summary: 'Create a new team account',
       ...auth,
@@ -230,6 +237,9 @@ export function registerAccountRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}',
+      operationId: 'accounts.get',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'agent',
       tags: ['accounts'],
       summary: 'Get account details',
       ...auth,
@@ -300,6 +310,9 @@ export function registerAccountRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}',
+      operationId: 'accounts.update',
+      'x-kortix-action': ACCOUNT_ACTIONS.ACCOUNT_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['accounts'],
       summary: 'Rename an account',
       ...auth,
@@ -313,7 +326,9 @@ export function registerAccountRoutes(): void {
       },
       responses: {
         200: json(AccountSummarySchema, 'The updated account'),
-        ...errors(400, 401, 403, 404, 409),
+        // The account's one workspace is served from its config volume and an agent's rename waits for a person.
+        ...HELD_CHANGE_RESPONSE,
+        ...errors(400, 401, 403, 404, 409, 422, 503),
       },
     }),
     async (c) => {
@@ -332,8 +347,10 @@ export function registerAccountRoutes(): void {
       // Workspace name = account name = project name: the account's only
       // project is renamed first (its name lives in kortix.yaml), so a refused
       // commit renames neither row.
-      const project = await renameSoleProjectOfAccount(accountId, name);
-      if (!project.ok) return c.json({ error: project.error, code: project.code }, project.status);
+      const project = await renameSoleProjectOfAccount(accountId, name, requestConfigWriter(c, accountId));
+      // An agent's rename waits for a person (202): neither row is renamed.
+      if (!project.ok && project.held) return c.json(project.body, 202);
+      if (!project.ok) return c.json({ ...project.body, error: project.error, code: project.code }, project.status);
 
       const [row] = await updateAccountRowsReturning(eq(accountsView.accountId, accountId), {
         name,
@@ -342,7 +359,7 @@ export function registerAccountRoutes(): void {
       if (!row) return c.json({ error: 'Not found' }, 404);
 
       const workspaceIds = await workspaceIdsForAccounts([row.accountId]);
-      return c.json({ ...serializeAccount(row), workspace_id: workspaceIds.get(row.accountId) ?? null });
+      return c.json({ ...serializeAccount(row), workspace_id: workspaceIds.get(row.accountId) ?? null }, 200);
     },
   );
 }

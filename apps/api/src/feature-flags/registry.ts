@@ -55,13 +55,12 @@
  *     for a typo. `kortix system-skills` follows the same rule for a skill.
  *   • IAM — `iamActions` on the entry: the account permission catalog leaves
  *     them out until a project of the account has the flag on.
- *   • Notification kind — map it to its flag in `NOTIFICATION_KIND_FLAGS`
- *     (@kortix/sdk notifications.ts). The settings screens hide its row with
- *     `hiddenNotificationKinds` while the flag is off in every workspace of
- *     the person, read from the workspace list the app already holds (no
- *     query on the preferences read, which runs on every page load). The
- *     inbox hides a flagged kind's rows from a project with the flag off. The
- *     preferences API's `hidden_kinds` stays for a kind the server must hide.
+ *   • Notification kind — no kind is feature-flagged today. Before adding
+ *     one, implement its settings and inbox gating together. Settings use
+ *     the SDK's `hiddenNotificationKinds`, which currently returns only the
+ *     preferences API's `hidden_kinds`; the projects argument is retained
+ *     for compatibility, not flag evaluation. A flagged inbox kind must be
+ *     hidden for a project with the flag off.
  *   • Web — `useFeatureFlag` hides every entry point (sidebar row, More menu,
  *     palette via `requiresFlag`, permission group via `featureFlag` in
  *     agent-editor-catalog.ts); a page a deep link still reaches renders
@@ -720,7 +719,12 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'which the box reads whatever the flag says: they exist only on Bot chat sessions. A child of a Bot session is recorded as a run ' +
       '(lib/bots/runs.ts) and settles on its turn end (subagent-notice.ts). BOX: the API writes the whole Bot prompt into `kortix.agent.instructions` ' +
       '(lib/bots/prompt.ts), which every released kortixd reads at boot; a changed prompt replaces the chat session (`kortix.bot.version`, generation + 1). ' +
-      'WEB: the icon rail shows a Bots button under Home and /workspaces/:id/bot renders while this is on.',
+      'WEB: the icon rail shows a Bots button under Home and /workspaces/:id/bot renders while this is on. ' +
+      'iMessage has no flag of its own: it is on when this flag is on and the server has an iMessage provider (imessageConfigured(): ' +
+      'IMESSAGE_PROVIDER, IMESSAGE_WEBHOOK_SECRET and IMESSAGE_LINE_HANDLE set, IMESSAGE_PROVIDER_API_KEY for linq, never the local provider in prod). ' +
+      'Without one, POST /bots/:botId/imessage/pairing and DELETE /bots/:botId/imessage/handles/:handle answer 404 imessage_unavailable and ' +
+      'GET /bots/:botId/imessage/handles answers available: false. POST /v1/webhooks/imessage re-checks both per text (imessageBotGate). ' +
+      'Tables bot_handles, bot_pairing_codes, bot_handle_throttle (migration 20261203201534235_bot_imessage.sql).',
   },
   {
     key: 'agent_rail',
@@ -762,7 +766,9 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'agent roster was read at (`project_sessions.metadata.config_version`); only the create compile reads it. ' +
       'Restart, open and reload compile at the session\'s `base_ref`: the current head, or git when the flag is off. ' +
       'Until plan task P4 writes to the volume, a workspace served from its volume refuses every config write to its ' +
-      'default branch (409 `served_from_config_volume`: the commit writer, change-request merges, git pushes); to make ' +
+      'default branch (409 `served_from_config_volume`: the commit writer, change-request merges), and the git proxy ' +
+      'refuses a push that changes a config path on any branch (`served_from_config_volume`, naming `kortix config ' +
+      'push`); to make ' +
       'an urgent change an operator turns the flag off, and reads return to git, which equals the volume because no ' +
       'write landed after the import. ' + GENERIC_SURFACES_NOTE + ' KORTIX_CONFIG_VOLUMES=on makes it the default ' +
       'for every project without its own choice, KORTIX_CONFIG_VOLUMES=off is the kill switch (the flag resolves off ' +
@@ -862,44 +868,28 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'encrypted and come back when it is on. BOX: kortixd withholds the kortix-payments skill.',
   },
   {
-    key: 'browser_accounts',
-    name: 'Browser connector',
+    key: 'platinum_browser',
+    name: 'Agent browser',
     description:
-      'The Browser connector: each account is a cloud browser profile that stays signed in to one site. A person signs in once through a live view; agents open the account’s browser, on the same machine and the same country each time, and never see the password.',
+      'Agents browse in the Agent browser, which you can watch live and take over, and can use your saved website accounts without seeing passwords.',
     stability: 'experimental',
-    // Work in progress: v1 ships connect, reconnect, disconnect and the agent's
-    // browser. Saved logins, handoffs and sign-in checks follow.
+    // Work in progress. One switch since 2026-12-05: it replaced `browser_accounts` (the Browser connector) and
+    // `session_browser` (a session's own browser), and a workspace that had either one on has it on (RENAMED_FROM).
     wip: true,
-    // A Browser account is a Platinum browser profile: the sandbox org's.
+    // A Platinum browser runs in the sandbox org.
     available: () => Boolean(config.PLATINUM_API_URL && config.PLATINUM_API_KEY),
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'ROUTES: every /v1/projects/:id/browser-accounts route answers 403 feature_disabled; the connector catalog hides ' +
-      'kortix:kortix_browser (connectors/routes/catalogues.ts hiddenKortixApps). SERVER: every tools/call to ' +
-      'agent.mcp.kortix.com/browser answers a tool error naming the flag while it is off, so no browser opens ' +
-      '(connectors/kortix-agent/server.ts); saved profiles stay in Platinum and come back when it is on. ' +
-      'BOX: kortixd withholds the kortix-browser-accounts skill.',
-  },
-  {
-    key: 'session_browser',
-    name: 'Cloud browser for sessions',
-    description:
-      'Agents browse in a cloud browser instead of the browser inside their computer. You watch it live in the session’s Cloud browser panel and take control when a page needs you. It leaves through a residential network in the workspace’s country. A session that uses a Browser account browses as that account.',
-    stability: 'experimental',
-    // Work in progress: v1 ships the provider, the live view with take
-    // control, workspace defaults and billing. Agent-asked handoffs follow.
-    wip: true,
-    // The browser is a Platinum browser in the sandbox org.
-    available: () => Boolean(config.PLATINUM_API_URL && config.PLATINUM_API_KEY),
-    platformDefault: () => false,
-    enforcement: 'routes',
-    enforcementNote:
-      'BOX: a box boots with AGENT_BROWSER_PROVIDER=kortix only while the flag is on (projects/lib/feature-flag-env.ts); ' +
-      'off, agent-browser starts the image’s Chromium exactly as before. Boot-only: a change reaches the next new box. ' +
-      'ROUTES: /v1/projects/:id/session-browser/launch answers {kind:"local"} while it is off (a box booted with it on ' +
-      'falls back to the in-sandbox Chromium); the person routes (sessions/:sid/browser, browser-defaults) answer 403 ' +
-      'feature_disabled. kortixd withholds the kortix-session-browser skill.',
+      'ROUTES: every /v1/projects/:id/browser-accounts route, the session browser person routes (sessions/:sid/browser, ' +
+      'browser-defaults) answer 403 feature_disabled; the connector catalog hides kortix:kortix_browser ' +
+      '(connectors/routes/catalogues.ts hiddenKortixApps); session-browser/launch answers {kind:"local"}, so a box booted ' +
+      'with it on falls back to the in-sandbox Chromium. SERVER: every tools/call to agent.mcp.kortix.com/browser answers a ' +
+      'tool error naming the flag while it is off, so no browser opens (connectors/kortix-agent/server.ts); saved profiles ' +
+      'stay in Platinum and come back when it is on. BOX: a box boots with AGENT_BROWSER_PROVIDER=kortix only while it is on ' +
+      '(projects/lib/feature-flag-env.ts); off, agent-browser starts the image’s Chromium. kortixd withholds the ' +
+      'kortix-browser-accounts skill. Boot-only: a change reaches the next new box. Turning it on adds the Browser connector ' +
+      '(projects/routes/project-settings.ts).',
   },
   {
     key: 'library',
@@ -935,6 +925,20 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'Settings swaps its identity header for the toolbar (settings-panel-body.tsx). Off, those surfaces are as before. The web app never reads it. ' +
       'No route reads it. BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
   },
+  {
+    key: 'untrusted_sessions',
+    name: 'Untrusted sessions',
+    description:
+      'A session that read a message from someone outside the workspace (an email, a Telegram or Discord message, a chat user with no Kortix identity) asks a person before every write and cannot reach secrets, keys, members or billing. The message may be written to hijack the agent. Off: sessions are still marked, and nothing is held.',
+    stability: 'beta',
+    available: () => true,
+    platformDefault: () => false,
+    enforcement: 'behavioral',
+    enforcementNote:
+      'BEHAVIORAL: channel delivery always marks the session untrusted (shared/session-trust.ts). While the flag is off the agent rule gate ' +
+      '(middleware/agent-operation-gate.ts) and the connector gateway (connectors/db-deps-gateway.ts sessionTrust) read every session as a principal, ' +
+      'so nothing is held or refused for it; on, the untrusted rules apply (iam/kortix-rules.ts untrustedDecision, gateway writes ask).',
+  },
 ];
 
 const FLAG_BY_KEY: Record<FeatureFlagKey, FeatureFlagDef> = Object.fromEntries(
@@ -960,20 +964,29 @@ function overridesOf(metadata: unknown): Record<string, unknown> {
   return exp && typeof exp === 'object' ? (exp as Record<string, unknown>) : {};
 }
 
-/** A flag's earlier key: a workspace that set it keeps its choice. `agent_vault` was `agent_authenticator` until 2026-12-02. */
-const RENAMED_FROM: Partial<Record<FeatureFlagKey, string>> = { agent_vault: 'agent_authenticator' };
+/**
+ * A flag's earlier keys: a workspace that set one keeps its choice, and a write of the flag clears them
+ * (./write.ts). `agent_vault` was `agent_authenticator` until 2026-12-02. `platinum_browser` merged
+ * `browser_accounts` and `session_browser` on 2026-12-05: either one on turns it on.
+ */
+export const RENAMED_FROM: Partial<Record<FeatureFlagKey, readonly string[]>> = {
+  agent_vault: ['agent_authenticator'],
+  platinum_browser: ['browser_accounts', 'session_browser'],
+};
 
 /**
  * The project's own stored choice for `key`, or undefined when it stored
- * none; a value that is not a boolean counts as none, and a choice stored
- * under the flag's earlier key ({@link RENAMED_FROM}) counts. Unlike
- * {@link resolveFeatureFlag} it ignores availability and the kill switch: a
- * guard that must hold while the flag is switched off reads this.
+ * none; a value that is not a boolean counts as none. With no choice under
+ * `key`, the choices under its earlier keys ({@link RENAMED_FROM}) count: on
+ * when any of them is on. Unlike {@link resolveFeatureFlag} it ignores
+ * availability and the kill switch: a guard that must hold while the flag is
+ * switched off reads this.
  */
 export function explicitOverride(metadata: unknown, key: FeatureFlagKey): boolean | undefined {
   const overrides = overridesOf(metadata);
-  const value = overrides[key] ?? (RENAMED_FROM[key] ? overrides[RENAMED_FROM[key]!] : undefined);
-  return typeof value === 'boolean' ? value : undefined;
+  if (typeof overrides[key] === 'boolean') return overrides[key] as boolean;
+  const earlier = (RENAMED_FROM[key] ?? []).map((old) => overrides[old]).filter((value): value is boolean => typeof value === 'boolean');
+  return earlier.length === 0 ? undefined : earlier.some(Boolean);
 }
 
 /**

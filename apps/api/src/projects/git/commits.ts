@@ -548,7 +548,7 @@ export async function getCommitDiff(
  * glob when the name held a byte that is not UTF-8 (read as U+FFFD), with `*`
  * in its place. `*` never matches a `/`, so the glob only excludes more.
  */
-function excludePathspec(path: string): string {
+export function excludePathspec(path: string): string {
   if (!path.includes('\uFFFD')) return `:(exclude,literal)${path}`;
   return `:(exclude,glob)${path.split('\uFFFD').map((part) => part.replace(/[*?[\\]/g, '\\$&')).join('*')}`;
 }

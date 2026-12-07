@@ -40,7 +40,6 @@ import { normalizeProjectIcon } from './project-icon';
 import { inspectProjectSecret } from '../secrets/envelope';
 import { secretIsEnvDelivered } from './secret-env-budget';
 import { secretStrategyLockHolds } from '../../secrets/strategy';
-import { isDeprecatedProvider } from '../../platform/providers/deprecated';
 import { isPlatinumConfigured } from '../../shared/platinum';
 import { workspaceVolumesEnabled } from '../../platform/services/workspace-volume';
 import { projectsView } from '../../workspaces/rows';
@@ -414,7 +413,6 @@ export function serializeProject(
         ?.default_sandbox_provider;
       if (
         typeof pin !== 'string' ||
-        isDeprecatedProvider(pin) ||
         !(config.ALLOWED_SANDBOX_PROVIDERS as readonly string[]).includes(pin)
       ) {
         return null;
@@ -424,7 +422,7 @@ export function serializeProject(
       return config.isProviderEnabled(provider) ? provider : null;
     })(),
     available_sandbox_providers: config.ALLOWED_SANDBOX_PROVIDERS.filter(
-      (p) => config.isProviderEnabled(p) && !isDeprecatedProvider(p),
+      (p) => config.isProviderEnabled(p),
     ),
     // Per-project default reasoning effort (Settings → General). Re-validated
     // on read so a value written before the validator existed, or written
@@ -941,6 +939,7 @@ export function serializeTemplate(t: Awaited<ReturnType<typeof listSandboxTempla
     snapshot_name: t.snapshotName,
     content_hash: t.contentHash,
     built_from_commit: t.builtFromCommit,
+    // Deprecated wire alias of `provider_state`: `@kortix/sdk` keeps it permanently.
     daytona_state: t.daytonaState,
     provider_state: t.providerState,
     ready: t.ready,

@@ -53,11 +53,11 @@ flow(
     const params = { accountId: team.id };
     const owner = ctx.client.as(ctx.P.OWNER);
 
-    await ctx.step('a new account has no boundary: 10 parts, no blockers, the owner may change it', async () => {
+    await ctx.step('a new account has no boundary: 11 parts, no blockers, the owner may change it', async () => {
       const res = await owner.get(ROUTE, { params });
       res.status(200).body().has('$.boundary', null).has('$.blockers', []).has('$.can_change', true);
       const ids = res.json<Status>().parts.map((p) => p.id).sort();
-      same('the 10 part ids', ids, ['browser_accounts', 'channels', 'connectors', 'dictation', 'hosting', 'models', 'push_notifications', 'sandboxes', 'web_search', 'workspace_config']);
+      same('the 11 part ids', ids, ['browser_accounts', 'channels', 'connectors', 'dictation', 'hosting', 'models', 'push_notifications', 'sandboxes', 'toolbox', 'web_search', 'workspace_config']);
     });
 
     await ctx.step('a member reads it with can_change false and may not change it; a nonmember may not read it', async () => {
@@ -97,7 +97,7 @@ flow(
       on.status(200).body().has('$.boundary', 'eu');
       const state = Object.fromEntries(on.json<Status>().parts.map((p) => [p.id, p.state]));
       same('connectors are refused', state.connectors, 'blocked');
-      for (const id of ['models', 'dictation', 'channels', 'web_search', 'push_notifications']) same(`${id} still works (depends)`, state[id], 'depends');
+      for (const id of ['models', 'dictation', 'channels', 'web_search', 'toolbox', 'push_notifications']) same(`${id} still works (depends)`, state[id], 'depends');
       same('sandboxes are in the EU', state.sandboxes, 'in_eu');
       (await owner.get(ROUTE, { params })).status(200).body().has('$.boundary', 'eu');
     });

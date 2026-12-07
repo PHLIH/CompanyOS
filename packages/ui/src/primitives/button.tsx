@@ -10,7 +10,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-action text-action-foreground hover:bg-action/90',
+        // Hit-stop: the primary action presses in on click; reduced motion keeps it still.
+        default: 'bg-action text-action-foreground hover:bg-action/90 ease-out active:scale-[0.97] motion-reduce:active:scale-100',
         brand:
           'bg-kortix-blue/90 dark:bg-kortix-blue/60 text-background dark:text-foreground shadow-xs hover:bg-kortix-blue/85 dark:hover:bg-kortix-blue/50 transition-colors duration-moderate ease-out',
         blue: 'bg-kortix-blue text-background dark:text-foreground shadow-xs hover:bg-kortix-blue/90',

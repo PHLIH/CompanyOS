@@ -21,6 +21,15 @@
 
 import { pathToFileURL } from 'node:url';
 
+const HEADING_EMOJI = new Map([
+  ['new', '✨'],
+  ['improved', '⚡'],
+  ['fixed', '🐛'],
+  ['removed', '🗑️'],
+  ['security', '🔒'],
+  ['internal', '🧰'],
+]);
+
 /** Items the digest shows per section before "+N more". */
 const DIGEST_LIMIT = { new: 5, improved: 3, fixed: 3 };
 const DIGEST_LIMIT_OTHER = 3;
@@ -154,6 +163,10 @@ export function digestLine(item) {
   return `${closeOpenMarkdown(cut.replace(/[\s,;:(–—-]+$/, ''))}…`;
 }
 
+function formatHeading(heading) {
+  return `*${HEADING_EMOJI.get(heading.toLowerCase()) ?? '📝'} ${escapeSlack(heading)}*`;
+}
+
 function digestLimit(heading) {
   if (heading === null) return DIGEST_LIMIT_UNTITLED;
   return DIGEST_LIMIT[heading.toLowerCase()] ?? DIGEST_LIMIT_OTHER;
@@ -211,7 +224,7 @@ export function buildPayloads({ channel, version, tag, title, notes, sha, actor,
     const lines = s.items.slice(0, limit).map((item) => `• ${inlineMrkdwn(digestLine(item))}`);
     const more = s.items.length - limit;
     if (more > 0) lines.push(`_+${more} more in the thread_`);
-    const head = s.heading ? `*${escapeSlack(s.heading)}*\n` : '';
+    const head = s.heading ? `${formatHeading(s.heading)}\n` : '';
     blocks.push(section(`${head}${lines.join('\n')}`.slice(0, SECTION_CHARS)));
   }
   const commit = commitUrl && sha ? `<${commitUrl}|\`${sha8}\`>` : `\`${sha8}\``;
@@ -238,7 +251,7 @@ export function buildPayloads({ channel, version, tag, title, notes, sha, actor,
   let cut = false;
   for (const s of sections) {
     const body = [
-      ...(s.heading ? [`*${escapeSlack(s.heading)}*`] : []),
+      ...(s.heading ? [formatHeading(s.heading)] : []),
       ...s.items.flatMap((item) => bulletLines(item, repoUrl)),
     ].join('\n');
     for (const text of chunks(body, SECTION_CHARS)) {

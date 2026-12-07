@@ -198,6 +198,18 @@ const SETTINGS_PAGES: Record<ProjectAdminSettingsKey, SectionPage> = {
     () => import('../../customize/settings/tabs/experimental-tab'),
     (m) => m.ExperimentalTab,
   ),
+  versions: lazyPage(() => import('../../customize/sections/view/config-versions-view'), (m) => {
+    const { ConfigVersionsView } = m;
+    return function VersionsSection({ projectId }) {
+      const t = useI18nTranslations('configVersions');
+      return (
+        <div className="mx-auto w-full max-w-2xl space-y-8">
+          <SettingsPageHeader title={t('title')} description={t('description')} />
+          <ConfigVersionsView projectId={projectId} />
+        </div>
+      );
+    };
+  }),
 };
 
 const NO_HOST_SECTIONS: ProjectAdminHostSections = {};

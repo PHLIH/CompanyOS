@@ -56,6 +56,7 @@ import {
 } from './secret-grant';
 import { errorMessage } from '../../shared/error-message';
 import { readColleagueAccess, withColleagueAccess } from './colleague-access';
+import { markTiming } from '../../lib/server-timing';
 
 /** The re-mint could not be written. The caller must FAIL the prompt: letting it
  *  through would run the new agent against the previous agent's grant, which is
@@ -553,6 +554,7 @@ export async function reconcileStoredSessionAgentGrant(input: {
   let loaded: LoadedAgents | null = null;
   let manifestError: unknown = null;
   if (!rowError && project?.defaultBranch) {
+    markTiming('manifest');
     try {
       loaded = await loadProjectAgents(
         {
@@ -571,6 +573,7 @@ export async function reconcileStoredSessionAgentGrant(input: {
     } catch (err) {
       manifestError = err;
     }
+    markTiming('manifest-end');
   }
   // Self-heal INC-2026-09-15: a stored agent the project does not declare is not
   // an identity to keep serving. Fall back to the session's own agent below.

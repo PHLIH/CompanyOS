@@ -1,4 +1,6 @@
 import { wellKnownResponse } from '@kortix/shared/well-known';
+import { installOperationExecutor } from './shared/in-process-caller';
+import { installOperationRegistry } from './shared/operation-registry';
 import { createRoute, z } from '@hono/zod-openapi';
 import { config } from './config';
 import { auth, errors, json, makeOpenApiApp } from './openapi';
@@ -25,10 +27,12 @@ import {
   discordInbound,
   discordOauthApp,
   emailWebhookApp,
+  imessageWebhookApp,
   phoneWebhookApp,
   registerAgentMarkRoutes,
   registerDiscordOauthRoutes,
   registerEmailWebhookRoutes,
+  registerImessageWebhookRoutes,
   registerPhoneWebhookRoutes,
   registerSlackWebhookRoutes,
   registerTeamsWebhookRoutes,
@@ -42,7 +46,7 @@ import {
 } from './channels';
 import { connectorApp } from './connectors';
 import { nativeOAuth2CallbackApp, registerNativeOAuth2CallbackRoutes } from './connectors/oauth2-callback';
-import { edgeApp } from './edge/tls-check';
+import { appsEdgeApp, edgeApp } from './edge/tls-check';
 // STATIC, not `await import(...)`. See the note at the mount site: a top-level
 // await anywhere above the last `app.route(...)` leaves the route table, the
 // error handler and the 404 handler unregistered for any importer that observes
@@ -153,6 +157,9 @@ app.openapi(
   createRoute({
     method: 'get',
     path: '/v1/user-roles',
+    operationId: 'user_roles.get',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'human',
     tags: ['system'],
     summary: 'The caller’s platform role (admin gate)',
     ...auth,
@@ -208,6 +215,14 @@ app.use('/v1/chrome/*', supabaseAuth);
 registerChromeRoutes();
 app.route('/v1/chrome/connections', chromeConnectionsApp); // GET /v1/chrome/connections, PATCH|DELETE /v1/chrome/connections/:id
 app.route('/v1/chrome', chromeApp); // POST /v1/chrome/attach, /v1/chrome/release
+// The computer link: a private session asks for its person's computer. Takes
+// only a session-scoped credential, checked in the handler; the workspace fence
+// lets that credential through (middleware/workspace-binding.ts). The computer's
+// socket is the preview proxy's `/kortix/link` (sandbox-proxy/computer-link-socket.ts).
+import { computerLinkApp, registerComputerLinkRoutes } from './computer-link/routes';
+app.use('/v1/computer/*', supabaseAuth);
+registerComputerLinkRoutes();
+app.route('/v1/computer', computerLinkApp); // POST /v1/computer/link
 app.route('/v1/notifications', notificationsApp); // POST/DELETE /v1/notifications/device-token — mobile push registration
 app.route('/v1/feedback', feedbackApp); // POST /v1/feedback — product feedback from agents, the CLI and the web app
 // Auth for the platform routes that need an identity. Scoped to these exact
@@ -329,10 +344,12 @@ registerEmailWebhookRoutes();
 app.route('/v1/webhooks/email', emailWebhookApp); // /v1/webhooks/email/resend — Resend inbound inbox email (Svix-signed)
 registerPhoneWebhookRoutes();
 app.route('/v1/webhooks/phone', phoneWebhookApp); // /v1/webhooks/phone/telnyx — Telnyx texts and calls (Ed25519-signed)
+registerImessageWebhookRoutes();
+app.route('/v1/webhooks/imessage', imessageWebhookApp); // hosted iMessage provider (HMAC-signed)
 registerSendEmailHookRoutes();
 app.route('/v1/webhooks/auth', authEmailHookApp); // /v1/webhooks/auth/send-email — Supabase Auth send-email hook (Standard Webhooks-signed)
 
-app.route('/v1/webhooks/sandbox', sandboxWebhooksApp); // /v1/webhooks/sandbox/{daytona,platinum} — provider lifecycle → close billing
+app.route('/v1/webhooks/sandbox', sandboxWebhooksApp); // /v1/webhooks/sandbox/platinum — provider lifecycle → close billing
 
 // Access control — public endpoints for signup gating
 app.route('/v1/access', accessControlApp); // /v1/access/signup-status, /v1/access/check-email, /v1/access/request-access
@@ -351,7 +368,7 @@ app.route('/v1/access', accessControlApp); // /v1/access/signup-status, /v1/acce
 // App hosts, and preview hosts simply have no certificate until the API is new.
 // `/v1/edge/tls-check` is the name that describes what it now does.
 // See edge/tls-check.ts.
-app.route('/v1/apps/edge', edgeApp); // GET /v1/apps/edge/tls-check?domain=<host>
+app.route('/v1/apps/edge', appsEdgeApp); // GET /v1/apps/edge/tls-check?domain=<host>
 
 // App icons — PUBLIC, capability-gated. A signed token minted into App JSON
 // (`icon_url`) serves a static release's icon to an `<img>`, which sends no
@@ -446,5 +463,9 @@ app.route('/v1/tunnel', tunnelApp);
 // Auth: unified previewProxyAuth (accepts Supabase JWT and kortix_ tokens).
 // MUST be after all explicit routes (wildcard catch-all).
 app.route('/v1/p', sandboxProxyApp);
+
+// Every route is mounted: the agent rule gate can name each request's operation.
+installOperationRegistry(app as never);
+installOperationExecutor((request, env) => Promise.resolve(app.fetch(request, env)));
 
 installHttpErrors(app);

@@ -67,7 +67,8 @@ export function claimInitialTurn(): Promise<InitialTurnClaim | null> {
     let lastError: unknown = null
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        response = await postTurnStream({ kind: 'initial_turn_claim' })
+        // `prompt_body`: this daemon admits `initial_turn.body` (pi/boot.ts).
+        response = await postTurnStream({ kind: 'initial_turn_claim', prompt_body: true })
         if (!response || response.ok || response.status < 500) break
         lastError = new Error(`initial turn claim returned ${response.status}`)
       } catch (error) {
@@ -81,7 +82,7 @@ export function claimInitialTurn(): Promise<InitialTurnClaim | null> {
       throw new Error(`initial turn claim rejected: ${response.status} ${text.slice(0, 200)}`)
     }
     const body = (await response.json()) as {
-      initial_turn?: { prompt?: unknown; context?: unknown; turn_token?: unknown; message_id?: unknown } | null
+      initial_turn?: { prompt?: unknown; context?: unknown; turn_token?: unknown; message_id?: unknown; body?: unknown } | null
     }
     const turn = body.initial_turn
     if (!turn || typeof turn.prompt !== 'string' || typeof turn.turn_token !== 'string' || typeof turn.message_id !== 'string') {
@@ -92,6 +93,7 @@ export function claimInitialTurn(): Promise<InitialTurnClaim | null> {
       ...(typeof turn.context === 'string' && turn.context ? { context: turn.context } : {}),
       turnToken: turn.turn_token,
       messageId: turn.message_id,
+      ...(turn.body && typeof turn.body === 'object' ? { body: turn.body } : {}),
     }
     return claimedInitialTurn
   })().finally(() => {

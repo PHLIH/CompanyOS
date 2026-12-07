@@ -9,11 +9,18 @@ import { PROJECT_ACTIONS, authorize } from '../../iam';
 import { actorForUser } from '../../iam/actor';
 import { logger } from '../../lib/logger';
 import { setContextField } from '../../lib/request-context';
-import { canAccessPreviewSandbox, canAccessSandboxSession, takeSessionAccessRefusal } from '../../shared/preview-ownership';
+import {
+  canAccessPreviewSandbox,
+  canAccessSandboxSession,
+  previewAdminMfaRequired,
+  takeSessionAccessRefusal,
+} from '../../shared/preview-ownership';
+import { adminMfaRequiredError } from '../../shared/admin-mfa';
 import type { SandboxRecord } from '../backend';
 import { DEFAULT_AGENT_SENTINEL, jsonProxyError } from '../pre-prompt-env-sync';
 import { classifyRuntimeRequest, stripInBoxProxyPrefix } from '../runtime-request';
 import { carriesSessionData } from '../session-data-ports';
+import { refusesNonComputerLink } from '../computer-link-path';
 
 // Who may reach a sandbox through the proxy: the caller's access kind, the
 // account/session ownership gates, the platform-only control paths that are
@@ -48,6 +55,11 @@ export type PreviewProxyAccess =
        *  session token reads the workspace files and log of a session it may message.
        *  Absent = false: it only ever widens a read. */
       agentMayMessage?: boolean;
+      /** The credential is a browser session at `aal2`, the only one that may
+       *  use the platform-admin override (CASA ASVS 3.3.1): a preview cookie or
+       *  WebSocket ticket says so in its claim. Absent = read from the current
+       *  request (`requestAdminMfaVerified`), which is false for every token. */
+      adminMfaVerified?: boolean;
     }
   | { kind: 'public_share' };
 
@@ -95,21 +107,26 @@ export function bindSandboxRequestContext(
   setContextField('sandboxId', sandboxId);
 }
 
-/** Account-membership gate for a principal: throws 403 when the caller may not reach this box. */
+/**
+ * Account-membership gate for a principal: throws 403 when the caller may not
+ * reach this box, `admin_mfa_required` when only a platform admin's TOTP
+ * step-up would admit them.
+ */
 export async function assertPreviewSandboxAccess(
   access: PreviewProxyAccess,
   sandboxId: string,
   userId: string,
   record: SandboxRecord,
 ): Promise<void> {
-  if (
-    access.kind === 'principal' &&
-    !(await canAccessPreviewSandbox({
-      previewSandboxId: sandboxId,
-      userId,
-      sandbox: { sandboxId: record.sandboxId, accountId: record.accountId, projectId: record.projectId },
-    }))
-  ) {
+  if (access.kind !== 'principal') return;
+  const allowed = await canAccessPreviewSandbox({
+    previewSandboxId: sandboxId,
+    userId,
+    sandbox: { sandboxId: record.sandboxId, accountId: record.accountId, projectId: record.projectId },
+    adminMfaVerified: access.adminMfaVerified,
+  });
+  if (!allowed) {
+    if (await previewAdminMfaRequired(userId, access.adminMfaVerified)) throw adminMfaRequiredError();
     throw new HTTPException(403, {
       message: `${PREVIEW_SANDBOX_DENIED_MESSAGE}, userId: ${userId}, sandboxId: ${sandboxId}`,
     });
@@ -201,6 +218,12 @@ export async function refuseSessionOrControlAccess(input: {
   // inject arbitrary env into a sandbox by POSTing /v1/p/<id>/8000/kortix/env.
   if (carriesSessionData(upstreamPort) && /^\/kortix\/env(?:$|[/?#])/.test(remainingPath)) {
     return jsonProxyError({ error: 'not found' }, 404, origin);
+  }
+  // /kortix/link is a person's computer's socket, opened only by its machine
+  // credential on the WebSocket edge (computer-link-socket.ts). No HTTP caller
+  // and no other credential reaches it.
+  if (refusesNonComputerLink(upstreamPort, remainingPath)) {
+    return jsonProxyError({ error: 'only a computer may link' }, 403, origin);
   }
   // `/kortix/refresh?base=1` force-resets the session's branch onto the base tip
   // — `git checkout -B <branch> <sha>`, where the branch IS the session id — so

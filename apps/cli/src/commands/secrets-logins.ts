@@ -14,7 +14,7 @@
  *
  * The same plugin is the session browser's provider (`browser.launch`,
  * `browser.close`: ./browser-provider.ts), used when the box runs with
- * `AGENT_BROWSER_PROVIDER=kortix` (the workspace flag `session_browser`).
+ * `AGENT_BROWSER_PROVIDER=kortix` (the workspace flag `platinum_browser`).
  */
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -146,7 +146,7 @@ export async function secretsBrowserPlugin(opts: CtxOpts): Promise<number> {
       manifest: {
         name: 'kortix',
         capabilities: ['credential.read', 'browser.provider'],
-        description: 'Kortix website logins (types a saved login without showing it to the agent) and the session cloud browser',
+        description: 'Kortix website logins (types a saved login without showing it to the agent) and the session’s Agent browser',
       },
     });
     return 0;

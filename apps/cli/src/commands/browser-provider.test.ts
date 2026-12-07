@@ -7,6 +7,7 @@ import { LOCAL_NAMESPACE, browserProviderClose, browserProviderLaunch, deps, typ
 
 const LOCAL_CDP = 'ws://127.0.0.1:41234/devtools/browser/00000000-0000-4000-8000-000000000000';
 const CLOUD_CDP = 'wss://browser.example.test/cdp?t=synthetic';
+const RELAY_CDP = 'ws://127.0.0.1:41999/devtools/browser/11111111-1111-4111-8111-111111111111';
 
 const original = { ...deps };
 let home: string;
@@ -36,19 +37,36 @@ function answer(a: LaunchAnswer) {
 }
 
 describe('browser.launch', () => {
-  test('the cloud browser: its CDP URL goes to agent-browser, with a cleanup that names only the run', async () => {
+  test('the cloud browser: agent-browser gets a loopback relay, never the tokened URL, with a cleanup that names only the run', async () => {
     let sent: Record<string, unknown> = {};
+    let relayed = '';
     deps.launch = async (_opts, body) => {
       sent = body;
       return { kind: 'cloud', cdp_url: CLOUD_CDP, run_id: 'run-1', browser: 'session', account: null, headful: true };
     };
+    deps.relay = async (upstream) => {
+      relayed = upstream;
+      return RELAY_CDP;
+    };
     const reply = await browserProviderLaunch({ session: 'default', launchOptions: { headed: true } }, {});
     expect(sent).toEqual({ agent_browser_session: 'default', headed: true });
+    expect(relayed).toBe(CLOUD_CDP);
     expect(reply).toEqual({
       success: true,
-      browser: { cdpUrl: CLOUD_CDP, directPage: false, metadata: { kortix_browser: 'session' }, cleanup: { kind: 'cloud', run_id: 'run-1' } },
+      browser: { cdpUrl: RELAY_CDP, directPage: false, metadata: { kortix_browser: 'session' }, cleanup: { kind: 'cloud', run_id: 'run-1' } },
     });
+    expect(JSON.stringify(reply)).not.toContain('synthetic');
     expect(calls).toEqual([]);
+  });
+
+  test('a relay that cannot start fails the launch: the tokened URL is never handed out instead', async () => {
+    deps.launch = answer({ kind: 'cloud', cdp_url: CLOUD_CDP, run_id: 'run-1', browser: 'session', account: null, headful: false });
+    deps.relay = async () => {
+      throw new Error('the browser relay did not start');
+    };
+    const reply = await browserProviderLaunch({ session: 'default' }, {});
+    expect(reply.success).toBe(false);
+    expect(JSON.stringify(reply)).not.toContain('synthetic');
   });
 
   test('the fallback agent-browser is a client: it never inherits the daemon marker of the daemon running the plugin', async () => {

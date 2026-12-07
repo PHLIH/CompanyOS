@@ -6,8 +6,18 @@ import { appendQuery } from '../../http/url';
 import { unwrap } from './shared';
 import { appsPath, appPath } from './apps-paths';
 
-/** Platinum is the reference App host. Daytona is a legacy fallback. */
-export type AppHostingProvider = 'platinum' | 'daytona';
+/**
+ * The App host. Platinum is the only host. `'daytona'` stays in the union
+ * because an App deployed before the removal can still report it.
+ */
+export type AppHostingProvider =
+  | 'platinum'
+  /**
+   * @deprecated Daytona was removed (2026-12-06). The API refuses it as a
+   * deploy input and returns it only on historical Apps. Use `'platinum'`.
+   * Kept permanently.
+   */
+  | 'daytona';
 export type AppDesiredState = 'running' | 'stopped';
 export type AppAccessMode = 'private' | 'project' | 'restricted' | 'public' | 'password';
 export type AppArtifactKind = 'archive' | 'oci_image';

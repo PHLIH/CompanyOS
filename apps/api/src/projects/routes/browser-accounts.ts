@@ -12,7 +12,7 @@
  *   POST   /v1/projects/:id/browser-accounts/:connectionId/connect/cancel     close the sign-in window
  *   DELETE /v1/projects/:id/browser-accounts/:connectionId            disconnect: the account and its profile
  *
- * Every route needs the `browser_accounts` flag (403 `feature_disabled`), a
+ * Every route needs the `platinum_browser` flag (403 `feature_disabled`), a
  * person's own credential (a session or agent token gets 403
  * `browser_account_people_only`: a live link drives the signed-in browser), and
  * writes refuse a platform operator acting as the customer (the act-as deny-list
@@ -64,8 +64,8 @@ import { requestAgentPrincipalReach } from '../lib/personal-resources';
 const BrowserSettingsSchema = z
   .object({
     country: z.string().openapi({ description: 'ISO country: the browser’s place (languages, timezone) and the managed exit’s country.' }),
-    proxy: z.enum(BROWSER_PROXY_MODES as unknown as ['managed', 'none', 'custom']).openapi({
-      description: '`managed`: a residential address in `country` that stays the same across opens. `none`: the browser’s own datacenter address. `custom`: your proxy.',
+    proxy: z.enum(BROWSER_PROXY_MODES as unknown as ['auto', 'managed', 'none', 'custom']).openapi({
+      description: '`managed` (default): a residential address in `country` that stays the same across opens. `none`: the browser’s own datacenter address. `custom`: your proxy. (`auto` is a session-browser default only: an account keeps one address.)',
     }),
     custom_proxy: z
       .object({ server: z.string() })
@@ -84,7 +84,7 @@ const BrowserSettingsSchema = z
 const SettingsInputSchema = z
   .object({
     country: z.string().optional(),
-    proxy: z.enum(['managed', 'none', 'custom']).optional(),
+    proxy: z.enum(['auto', 'managed', 'none', 'custom']).optional(),
     custom_proxy: z
       .object({ server: z.string(), username: z.string().optional(), password: z.string().optional() })
       .nullable()
@@ -141,7 +141,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>;
 async function personAccess(c: Context, projectId: string): Promise<{ loaded: Loaded } | { refusal: Response }> {
   const loaded = await loadProjectForUser(c as never, projectId, 'read');
   if (!loaded) return { refusal: c.json({ error: 'Not found' }, 404) };
-  const flag = requireFeatureFlag(c, loaded.row.metadata, 'browser_accounts');
+  const flag = requireFeatureFlag(c, loaded.row.metadata, 'platinum_browser');
   if (flag) return { refusal: flag };
   if (isProjectSessionPrincipal(c) || c.get('authType') === 'service_account') {
     return {
@@ -235,6 +235,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/browser-accounts',
+      operationId: 'browser_accounts.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'List Browser accounts',
       description:
@@ -270,10 +273,13 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/browser-accounts',
+      operationId: 'browser_accounts.create',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Add a Browser account',
       description:
-        'Add a Browser connector account (one Platinum browser profile) and open its sign-in browser. Answers the account and its sign-in: a `control` live view (`live_url`) for this person only, or `starting` (call `connect` again). The person signs in there, then calls `connect/complete`. `owner: "me"` makes it private to them; `"workspace"` needs the connections-manage permission. `country` is the residential network exit and the browser\'s place (default US); in an account with the EU data boundary it must be an EU country. `settings` sets the browser (network, display, OS, locale, timezone, region, timeouts); every open applies them.',
+        'Add a Browser connector account (one Agent browser profile) and open its sign-in browser. Answers the account and its sign-in: a `control` live view (`live_url`) for this person only, or `starting` (call `connect` again). The person signs in there, then calls `connect/complete`. `owner: "me"` makes it private to them; `"workspace"` needs the connections-manage permission. `country` is the residential network exit and the browser\'s place (default US); in an account with the EU data boundary it must be an EU country. `settings` sets the browser (network, display, OS, locale, timezone, region, timeouts); every open applies them.',
       ...auth,
       request: {
         params: z.object({ workspaceId: z.string() }),
@@ -330,6 +336,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/browser-accounts/{connectionId}',
+      operationId: 'browser_accounts.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Get a Browser account',
       ...auth,
@@ -354,6 +363,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/browser-accounts/{connectionId}',
+      operationId: 'browser_accounts.update',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Change a Browser account’s settings',
       description:
@@ -403,6 +415,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/browser-accounts/{connectionId}/connect',
+      operationId: 'browser_accounts.connect',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Reconnect a Browser account',
       description:
@@ -429,6 +444,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/browser-accounts/{connectionId}/connect/complete',
+      operationId: 'browser_accounts.connect.complete',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Save a Browser account sign-in',
       description:
@@ -458,6 +476,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/browser-accounts/{connectionId}/connect/cancel',
+      operationId: 'browser_accounts.connect.cancel',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Close a Browser account sign-in',
       description: 'Close the sign-in browser without saving. An account whose first sign-in never finished is removed (`account: null`).',
@@ -483,6 +504,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/browser-accounts/{connectionId}',
+      operationId: 'browser_accounts.delete',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Disconnect a Browser account',
       description: 'Close its browser, delete its sealed profile in Platinum, and remove the account. Agents can no longer use it.',

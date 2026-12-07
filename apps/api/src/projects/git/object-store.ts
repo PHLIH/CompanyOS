@@ -305,7 +305,8 @@ function withStoreLock<T>(repoPath: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function runWithInput(
+/** Run `command` with `input` on its stdin; rejects on a non-zero exit with the first 300 bytes of stderr. */
+export function runWithInput(
   command: string,
   args: string[],
   cwd: string,

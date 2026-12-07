@@ -1,3 +1,4 @@
+import { browserSession } from './helpers/browser-session';
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { eq, sql } from 'drizzle-orm';
 import { accountMembers, accounts, platformUserRoles, projectMembers, projects } from '@kortix/db';
@@ -25,6 +26,8 @@ const OPERATOR = crypto.randomUUID();
 const minted: string[] = [];
 let secret = '';
 let operatorSecret = '';
+
+let operatorBrowser: Awaited<ReturnType<typeof browserSession>>;
 
 beforeAll(async () => {
   await db.execute(sql`alter table kortix.account_tokens add column if not exists agent_grant jsonb`);
@@ -72,16 +75,12 @@ beforeAll(async () => {
   secret = token.secretKey;
 
   await db.insert(platformUserRoles).values({ accountId: OPERATOR, role: 'admin' });
-  const operatorToken = await createAccountToken({
-    accountId: ACCOUNT,
-    userId: OPERATOR,
-    name: 'feature-flag-toggle-operator',
-  });
-  minted.push(operatorToken.tokenId);
-  operatorSecret = operatorToken.secretKey;
+  operatorBrowser = await browserSession(OPERATOR);
+  operatorSecret = operatorBrowser.token;
 });
 
 afterAll(async () => {
+  await operatorBrowser?.dispose();
   for (const tokenId of minted) {
     await db.execute(sql`delete from kortix.account_tokens where token_id = ${tokenId}`);
   }
@@ -166,6 +165,36 @@ describe('PATCH /v1/projects/:projectId/features', () => {
 
     await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'channels', enabled: null }));
     expect(await storedOverrides(PROJECT)).toBeUndefined();
+  });
+
+  test('platinum_browser: a write clears the earlier browser keys, so a reset returns it to its default', async () => {
+    const platinum = config as { PLATINUM_API_URL?: string; PLATINUM_API_KEY?: string };
+    const before = { url: platinum.PLATINUM_API_URL, key: platinum.PLATINUM_API_KEY };
+    platinum.PLATINUM_API_URL = 'https://platinum.example.test';
+    platinum.PLATINUM_API_KEY = 'test-key';
+    const earlier = (metadata: Record<string, boolean>) =>
+      db.update(projects).set({ metadata: { experimental: metadata } }).where(eq(projects.projectId, PROJECT));
+    try {
+      await earlier({ browser_accounts: true, session_browser: false });
+      const off = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'platinum_browser', enabled: false }));
+      expect(off.status).toBe(200);
+      expect((await off.json()).experimental.platinum_browser).toBe(false);
+      expect(await storedOverrides(PROJECT)).toEqual({ platinum_browser: false });
+
+      await earlier({ session_browser: true });
+      const reset = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'platinum_browser', enabled: null }));
+      expect(reset.status).toBe(200);
+      expect((await reset.json()).experimental.platinum_browser).toBe(false);
+      expect(await storedOverrides(PROJECT)).toBeUndefined();
+
+      for (const key of ['browser_accounts', 'session_browser']) {
+        const old = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: key, enabled: true }));
+        expect(old.status).toBe(400);
+      }
+    } finally {
+      platinum.PLATINUM_API_URL = before.url;
+      platinum.PLATINUM_API_KEY = before.key;
+    }
   });
 
   test('an unknown flag is a 400', async () => {

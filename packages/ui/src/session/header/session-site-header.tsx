@@ -69,8 +69,6 @@ import { Kbd, KbdGroup } from '../../primitives/kbd';
 import { createProjectSession, directSubsessions, restartProjectSession, stopProjectSession } from '@kortix/sdk';
 import {
   qk,
-  useFeatureFlag,
-  useHasSessionDesktop,
   useProjectSession,
   useRuntimeSupports,
   useSessionChildren,
@@ -89,8 +87,6 @@ import {
   CodeSimpleIcon as Code2,
   FolderSimpleIcon,
   AppWindowIcon,
-  BrowserIcon,
-  MonitorIcon,
   StackIcon as Layers,
   PencilSimpleIcon,
   PushPinIcon,
@@ -116,11 +112,9 @@ const DEV_TOOLS: {
   Icon: React.ComponentType<{ className?: string }>;
 }[] = [
     { view: 'terminal', label: 'Terminal', Icon: TerminalIcon },
-    { view: 'browser', label: 'Browser', Icon: AppWindowIcon },
-    // The computer's live screen (`session-desktop.tsx`).
-    { view: 'desktop', label: 'Desktop', Icon: MonitorIcon },
-    // The session's cloud browser (`session-cloud-browser.tsx`), flag `session_browser`.
-    { view: 'cloud-browser', label: 'Cloud browser', Icon: BrowserIcon },
+    // Everything live in one place: the session's artifacts and ports, the
+    // agent's browser and desktop (`browser-live-row.tsx`), then the person's own browsing.
+    { view: 'browser', label: 'Preview', Icon: AppWindowIcon },
     { view: 'files', label: 'Files', Icon: FolderSimpleIcon },
   ];
 
@@ -151,19 +145,9 @@ export function SessionSiteHeader({
   const localizedDevTools = useLocalizedUiCatalog(DEV_TOOLS);
   // A host that cannot reach the pty WebSocket turns the terminal off (`config.terminalEnabled`).
   const { terminalEnabled, publicSharesEnabled } = useUiHostConfig();
-  // A template on a base other than Ubuntu 24.04, or an old image, has no desktop.
-  const hasDesktop = useHasSessionDesktop() === true;
-  // The session's cloud browser panel exists only while the workspace has the flag on.
-  const cloudBrowser = useFeatureFlag(useSessionIds().projectId ?? null, 'session_browser').enabled;
   const devTools = useMemo(
-    () =>
-      localizedDevTools.filter(
-        (tool) =>
-          (tool.view !== 'terminal' || terminalEnabled) &&
-          (tool.view !== 'desktop' || hasDesktop) &&
-          (tool.view !== 'cloud-browser' || cloudBrowser),
-      ),
-    [localizedDevTools, terminalEnabled, hasDesktop, cloudBrowser],
+    () => localizedDevTools.filter((tool) => tool.view !== 'terminal' || terminalEnabled),
+    [localizedDevTools, terminalEnabled],
   );
   const router = useUiRouter();
   const pathname = useUiPathname();
@@ -835,7 +819,7 @@ export function SessionSiteHeader({
                 </DropdownMenuTrigger>
               </Hint>
 
-              <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuContent align="end" className="min-w-40">
                 {devTools.map(({ view, label, Icon }) => (
                   <DropdownMenuItem
                     key={view}

@@ -5,6 +5,43 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added (the git export of the config, Config Volume Plan P7.2)
+- `getConfigExport`, `runConfigExport` and `setConfigExportPaused`, on the client
+  `kortix.workspace(id).config.{export, exportNow, setExportPaused}`, and the hook
+  `useConfigExport(workspaceId)` (`run`, `setPaused`), with the types `ConfigExportState` and
+  `ConfigExportRunResult`. A paused export answers `runConfigExport` with 409
+  `config_export_paused`.
+
+### Added (config versions, Config Volume Plan P4.6)
+- A workspace that keeps its config on its config volume saves it as versions:
+  `saveConfigChange`, `listConfigVersions`, `getConfigVersion`, `restoreConfigVersion` and
+  `revertConfigVersion`, and on the client `kortix.workspace(id).config.{save, versions, version,
+  restore, revert}`. A write answers `ConfigChangeResult`, a union on `status`:
+  `ConfigChangeApplied` (200, the head `version`, `noop`) or `ConfigChangeHeld` (202: an agent
+  session's change waits as a change request, nothing saved). A refusal rejects with `ApiError`
+  whose `.details` is a `ConfigRefusal`. A workspace that keeps its config in git answers 409
+  `config_volume_off`, which reaches no `onError` handler.
+- React: `useConfigVersions(workspaceId, { limit })` pages the versions and returns `save`,
+  `restore` and `revert`; `useConfigVersion(workspaceId, versionId)` reads one version. Writes
+  never retry; an applied or failed write refreshes every read of the workspace, a `noop` nothing,
+  a held change the change requests. The `useChangeRequests` merge now refreshes every read of the
+  workspace too: a merged change changes the config.
+
+### Deprecated (Daytona was removed; non-breaking)
+- Platinum is the only sandbox provider (2026-12-06). Every name and union member stays, so
+  historical rows and older APIs still type-check.
+- The `'daytona'` members of `SandboxProviderName`, `AppHostingProvider` and
+  `ChangelogArtifact['target']` are marked `@deprecated`. The API refuses `'daytona'` as an
+  input and returns it only on historical sessions, sandboxes and Apps.
+- `SandboxTemplate.daytona_state` is marked `@deprecated`: read `provider_state`, which
+  carries the same value.
+- `SANDBOX_STATE_CHANGE_IN_PROGRESS_CODE` is marked `@deprecated`: the current API never
+  returns it. The SDK still treats it as an expected 409, for an older API.
+- The inline `'platinum' | 'daytona'` unions in the sandbox, session and template types now
+  name `SandboxProviderName`. The type is the same.
+- `createInstance` rejects with `Create a project session on platinum.` (the text no longer
+  names Daytona).
+
 ### Added (App icons)
 - `App.icon_url` (optional, `string | null`): the image the App's own browser tab shows. A
   static App's icon is the file its `index.html` links as `rel="icon"`, else its

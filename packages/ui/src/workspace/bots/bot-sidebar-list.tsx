@@ -1,9 +1,9 @@
 'use client';
 
 import type { Bot } from '@kortix/sdk';
-import { useBots, useFeatureFlag } from '@kortix/sdk/react';
+import { useBots, useFeatureFlag, usePrefetchBot } from '@kortix/sdk/react';
 import { DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { create } from 'zustand';
 
 import { useTranslations } from '../../i18n';
@@ -24,6 +24,7 @@ import { InputGroupSearch, InputGroupSearchIcon, InputGroupSearchInput } from '.
 import Loading from '../../primitives/loading';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useOptionalSidebar } from '../../primitives/sidebar';
 import { UiLink as Link, useUiPathname, useUiRouter } from '../../providers/ui-provider';
+import { createSessionOpenIntent } from '../sidebar/session-open-intent';
 import { BotMarkTile, BotRowState, useBotRowPreview } from './bot-status';
 import { CreateBotDialog } from './create-bot-dialog';
 
@@ -48,6 +49,36 @@ export function botIdFromPath(projectId: string, pathname: string | null | undef
   return segment ? decodeURIComponent(segment) : null;
 }
 
+/**
+ * Event handlers for a link that opens a Bot: on intent (a resting pointer,
+ * focus, touch) they start the Bot's read and, when its chat is cached, the
+ * chat session's open read (`usePrefetchBot`). A pointer that sweeps past
+ * starts nothing (the session rows' rest delay). Never opens the chat.
+ */
+export function useBotOpenIntent(projectId: string, botId: string) {
+  // One function per project (`usePrefetchBot`): the intent is made once per Bot.
+  const prefetchBot = usePrefetchBot(projectId);
+  const intent = useMemo(() => createSessionOpenIntent(() => prefetchBot(botId)), [prefetchBot, botId]);
+  useEffect(() => () => intent.dispose(), [intent]);
+  return {
+    onMouseEnter: intent.pointerEnter,
+    onMouseLeave: intent.pointerLeave,
+    onFocus: intent.immediate,
+    onTouchStart: intent.immediate,
+  };
+}
+
+/** The Bot rows of a list: ArrowUp and ArrowDown move focus from one to the next. */
+function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-bot-row]')];
+  const index = rows.indexOf(document.activeElement as HTMLElement);
+  if (index < 0) return;
+  const next = rows[event.key === 'ArrowDown' ? Math.min(rows.length - 1, index + 1) : Math.max(0, index - 1)];
+  event.preventDefault();
+  next?.focus();
+}
+
 /** The order of every Bot list: open items first (most first), then the latest activity. */
 export function sortBots(bots: readonly Bot[]): Bot[] {
   return [...bots].sort(
@@ -65,7 +96,7 @@ export function sortBots(bots: readonly Bot[]): Bot[] {
  *
  * One list, two hosts: the sidebar panel beside the rail, and the Bots page's
  * own column where the rail is off. It reads the same `useBots` cache entry
- * as the page and the rail.
+ * as the page and the rail. ArrowUp and ArrowDown move between the rows.
  */
 export function BotSidebarList({ projectId }: { projectId: string }) {
   const t = useTranslations('botPage');
@@ -144,7 +175,7 @@ export function BotSidebarList({ projectId }: { projectId: string }) {
         </div>
       ) : null}
       <FadedScrollArea fadeColor="from-sidebar" rootClassName="min-h-0 flex-1" className="h-full min-h-0">
-        <SidebarMenu aria-label={t('title')} className="gap-0.5">
+        <SidebarMenu aria-label={t('title')} className="gap-0.5" onKeyDown={moveBetweenRows}>
           {body}
         </SidebarMenu>
       </FadedScrollArea>
@@ -163,6 +194,7 @@ export function BotSidebarList({ projectId }: { projectId: string }) {
 function BotSidebarRow({ projectId, bot, open }: { projectId: string; bot: Bot; open: boolean }) {
   const sidebar = useOptionalSidebar();
   const preview = useBotRowPreview(bot);
+  const intent = useBotOpenIntent(projectId, bot.bot_id);
   const href = uiRoutes().bots?.(projectId, bot.bot_id);
   if (!href) return null;
   const archived = !!bot.archived_at;
@@ -174,8 +206,10 @@ function BotSidebarRow({ projectId, bot, open }: { projectId: string; bot: Bot; 
         className="text-sidebar-foreground h-13 gap-3 rounded-lg px-2 [&_[data-slot=agent-mark]>svg]:size-auto!"
       >
         <HoverPrefetchLink
+          {...intent}
           href={href}
           prefetch
+          data-bot-row=""
           aria-current={open ? 'page' : undefined}
           onClick={() => {
             if (sidebar?.isMobile) sidebar.setOpenMobile(false);
@@ -233,7 +267,7 @@ export function BotRailActions({ projectId, onCreate }: { projectId: string; onC
       <Hint label={t('sidebar.allBots')} side="bottom">
         <Button asChild variant="ghost" size="icon-base" className={control}>
           <Link href={href} prefetch aria-label={t('sidebar.allBots')}>
-            <SquaresFourIcon className="size-4" />
+            <SquaresFourIcon />
           </Link>
         </Button>
       </Hint>
@@ -245,7 +279,7 @@ export function BotRailActions({ projectId, onCreate }: { projectId: string; onC
           aria-label={t('newBot')}
           onClick={() => (onCreate ? onCreate() : setCreating(true))}
         >
-          <PlusIcon className="size-4" />
+          <PlusIcon />
         </Button>
       </Hint>
       {templatesHref || hasArchived ? (
@@ -253,7 +287,7 @@ export function BotRailActions({ projectId, onCreate }: { projectId: string; onC
           <Hint label={t('sidebar.moreOptions')} side="bottom">
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-base" className={control} aria-label={t('sidebar.moreOptions')}>
-                <DotsThreeIcon weight="bold" className="size-4" />
+                <DotsThreeIcon weight="bold" />
               </Button>
             </DropdownMenuTrigger>
           </Hint>

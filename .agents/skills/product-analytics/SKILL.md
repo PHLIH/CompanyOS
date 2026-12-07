@@ -6,7 +6,11 @@ description: "Kortix product analytics and campaign attribution in PostHog (EU C
 # Product analytics
 
 One PostHog project on EU Cloud collects kortix.com: **Kortix**, project
-`334925` (https://eu.posthog.com/project/334925, free plan). The web app, the
+`334925` (https://eu.posthog.com/project/334925, free plan). Dev and staging
+send to a second project in a separate organization, **Kortix Dev**, project
+`387053` (https://eu.posthog.com/project/387053, free plan): agents test
+analytics work there, and it never shares a key or a person with production
+(rule 4). The web app, the
 desktop app (it renders the web app), the mobile app and the API send to it
 with the same distinct id, the Supabase user id, so the browser and phone
 journeys, the server events and the first-touch campaign meet on one person.
@@ -44,11 +48,26 @@ Every client event carries `platform`: `web`, `desktop`, `ios` or `android`.
 3. **A business fact is an API event.** Sign-up, project, session, message,
    checkout and payment events fire on the server after the database write. The
    browser loses events to ad blockers; the server does not.
-4. **Only production reports** (decision 2026-11-06; the free plan has one
-   project). The web client reports on `kortix.com` only; dev, staging, self-host,
-   white-label and preview hosts never download posthog-js. The API sends only
-   where `POSTHOG_PROJECT_KEY` is set: the prod blob, not dev or staging.
-   Every event carries `environment`.
+4. **Production and dev/staging are two projects in two organizations**
+   (decision 2026-12-07; it replaced "only production reports" from
+   2026-11-06). The keys and the guard are in
+   `packages/shared/src/posthog-projects.ts`.
+   - Production (`Kortix`, 334925): the web client on `kortix.com` and
+     `loopmaxxing.sh`, and the prod API.
+   - Dev and staging (`Kortix Dev`, 387053): the web client on
+     `dev.kortix.com` and `staging.kortix.com`, and the dev and staging APIs.
+     Events carry `environment=dev` or `environment=staging`. Bot traffic
+     (an agent's scripted browser) is kept, tagged `$browser_type: bot`.
+   - The production key is never sent from anywhere but production. The web
+     client picks the key by host. The API reads `POSTHOG_PROJECT_KEY` and
+     `posthogKeyAllowed` refuses the other side's key: a dev, staging, local
+     or preview API that holds the production key, or a prod API that holds
+     the dev key, sends nothing and logs `POSTHOG_PROJECT_KEY belongs to the
+     other PostHog project`.
+   - The production project also drops, at ingestion, every event whose
+     `environment` is `dev`, `staging`, `local` or `preview` (Data pipelines →
+     Transformations → "Drop non-production events").
+   - Every event carries `environment`.
    A self-hosted, white-label or preview host never downloads posthog-js. The
    API sends only when `POSTHOG_PROJECT_KEY` is set. The desktop app loads
    kortix.com, so it reports through the web client. The mobile app reports
@@ -72,8 +91,10 @@ Every client event carries `platform`: `web`, `desktop`, `ios` or `android`.
      banner. `REPLAY_RATES`: every session of a person in their first 14 days
      after sign-up, 10 % of other signed-in sessions, 2 % of anonymous ones.
      The free plan stops at 5,000 recordings a month; change the rates there.
-   - Where: kortix.com only (`REPLAY_HOSTS`). loopmaxxing.sh joins when its
-     CookieYes banner loads there; until then a visitor there cannot reject.
+   - Where: kortix.com (`HOST_PROJECTS`, `replay`). loopmaxxing.sh joins when
+     its CookieYes banner loads there; until then a visitor there cannot
+     reject. Dev, staging and a local run record every session that is not
+     rejected, with the same hiding rules, so an agent can test replay work.
    - What is hidden: for a signed-in person, and on private and `/auth` pages,
      every text node becomes `*` and every attribute that can carry text
      becomes `***` (`replayAttribute`), except our own interface text. Every
@@ -155,15 +176,21 @@ Every client event carries `platform`: `web`, `desktop`, `ios` or `android`.
 | `app_opened` | mobile | the app comes to the foreground | `launch` (`cold`, `resume`) |
 | `auth_completed` | mobile | a sign-in started in this launch finishes and the app lets the person in (a restored session does not count) | `kind` (`signup`: the account is under 10 min old, a web registration handed back; else `login`), `method` (apple, google, github, email, sso, other) |
 | `auth_rejected` | mobile | a new person signed in with Apple or Google on the phone and the app signed them out (login-only) | `method`, `reason` (`no_account`) |
-| `cta_signup_clicked` | web | a sign-up button on a marketing page | `location` |
+| `cta_signup_clicked` | web | a sign-up button on a marketing page | `location`; `source` on a page that names its buttons (`story-<slug>-bar`, `story-<slug>-end`, `stories-bar`) |
+| `demo_opened` | web | the demo form opens ("Book a call", "Talk to sales") | `source` (the button; `request-demo` when unnamed), `location` |
+| `demo_requested` | web | the demo form was stored (`/api/demo-request` 2xx) | `source`, `qualified`, `location` |
+| `demo_booked` | web | a call was booked in the form's calendar | `source`, `location` |
+| `story_progress` | web | a scroll story (`/stories/<slug>`) passed 25, 50 or 75 % of the way to its last frame, or its last frame shows (100); once each per page view | `story` (slug), `percent` |
 | `auth_completed` | web | the browser lands after sign-up or sign-in | `kind` (`signup`/`login`), `method` |
 | `screen_ready` | web | an app screen (signed-in and token pages; Speed Insights covers the rest) shows its data, once per navigation (`lib/analytics/screen-timing.ts`): the React Query reads behind it settled (no request for 0.5 s), or, on the session screen, the saved conversation is visible. A new session, a fully cached screen, a hidden tab and anything over 60 s send nothing | `screen` (route template, `/workspaces/:id`), `duration_ms`, `navigation` (`load`: from the browser's navigation start; `route`: from the in-app route change), `fetches` (React Query fetches it took) |
 | `setup_prompt_copied` | web | a Loopmaxxing copy button (or its C key) put the setup prompt on the clipboard | `template` (the one the prompt names, else `none`), `method` (`button`/`key`), `location` |
+| `demo_requested` | web | the demo form was stored (`/api/demo-request` 2xx; `features/contact/demo-qualifier-modal.tsx`). Browser only: an ad blocker drops some, so `kortix.contact_forms` holds the count and this event splits it by campaign | `source` (the button: `story-<slug>-end`, `stories-bar`, `pricing`), `qualified`, `location` |
+| `demo_booked` | web | a call was booked in the demo form's Cal.com calendar. Browser only, as above | `source`, `location` |
 | panel events (`panel_opened`, …) | web (`@kortix/ui`) | session panel and conversation UI | `source`, `kind`, `count` |
 | `user_signed_up` | API | a new person's first `GET /v1/accounts` with no workspace (`accounts/core/signup-event.ts`) | `method` (email, google, github, apple), `invited` (an invitation to the email was open at sign-up), `source` (since 2026-11-30); sets the person property `signup_kind` (`invited`, `self_serve`) once |
 | `account_created` | API | an account, owner membership and owner role were persisted (`accounts/core/create-account.ts`); fixed event uuid per account, not signup or invited join | `account_id` |
 | `user_logged_in` | API | a CLI device login or a headless sign-in (not a token refresh) | `method` |
-| `project_created` | API | a project is provisioned or linked | `origin` (blank, template, github_import; `marketplace` until 2026-11-20), `provider`, `source` (provisioned projects, since 2026-11-30) |
+| `project_created` | API | a project is provisioned or linked | `origin` (blank, template, github_import; `marketplace` until 2026-11-20), `provider` (`none`: a workspace created with no repository, its config on its config volume), `source` (provisioned projects, since 2026-11-30) |
 | `session_created` | API | a person creates a session (not triggers, channels, agents) | `session_id`, `source`, `with_prompt` |
 | `session_started` | API | the session's runtime answers for the first time in one boot: first open, every wake after sleep, every restart. It counts boots, not sessions | `provider`, `boot_ms` |
 | `session_restarted` | API | a person restarts a session | `provider` |
@@ -322,13 +349,14 @@ README). They follow the design of the closed PR #7144.
 | How workspaces use triggers, connectors, apps and artifacts, and who does the work (person, agent, automation); secrets, flags, billing gates | Kortix · Setup & adoption |
 | How long screens take to show their data, by continent, country and screen (`screen_ready`) | Kortix · Speed |
 | Visitors, referrers, UTM, landing pages, first-touch signups, survey answers | Kortix · Acquisition |
+| Each scroll story: visitors, how far they scroll (all, phone vs desktop), which button they press, demo opened → requested → booked, signups | Kortix · Stories |
 | Goals, visitor → paid, signup → paid, time to paid, billing gate → paid (by workspace), billing modal → paid (by trigger) | Kortix · Conversion |
 | Does the setup prompt end in working loops, which coding agent ran it, where onboard stops | Kortix · Setup |
 | One person's journey | PostHog → People → the person → Events |
 
 Every insight sets `filterTestAccounts`: `environment = production`, and the
-person is not in the cohort "Internal / Test users" (311084). Local, dev and
-staging events never reach the charts.
+person is not in the cohort "Internal / Test users" (311084). Dev and
+staging events go to the Kortix Dev project and never reach these charts.
 
 ### Kortix staff are out of every chart
 
@@ -363,17 +391,37 @@ staging events never reach the charts.
 - A survey created through the API with `start_date` keeps its targeting flag
   inactive. Activate the flag (`PATCH /api/projects/334925/feature_flags/<id>/
   {"active": true}`) or launch from the UI.
+- Data pipelines → Transformations: "Drop non-production events" drops every
+  event whose `environment` is `dev`, `staging`, `local` or `preview` before
+  it is stored (set 2026-12-07). It is the second guard behind rule 4.
+
+## Kortix Dev project settings (set 2026-12-07)
+
+- Organization "Kortix Dev", project 387053, EU Cloud, free plan: its own
+  1 M events and 5,000 recordings a month, apart from production's.
+- Session replay on: recording domains `https://dev.kortix.com`,
+  `https://staging.kortix.com` and `http://localhost` (every port), the same
+  minimum, masking and capture settings as production.
+- Authorized URLs: the same three.
+- Data pipelines → Transformations: "Drop production events" drops every
+  event whose `environment` is `production` or `prod`, so the project agents
+  read never holds a customer event.
+- IP anonymization on.
+- No dashboards. Query events directly (Verify an event, step 1).
 
 ## Where the key lives
 
-- Web: `POSTHOG_PROJECT_KEY` in `posthog-config.ts`, used on `kortix.com` only.
-  No hosting setting is involved.
+- Web: `POSTHOG_PRODUCTION_KEY` and `POSTHOG_DEV_KEY` in
+  `packages/shared/src/posthog-projects.ts`; `posthog-config.ts` maps each
+  host to one of them. No hosting setting is involved.
 - Mobile: the same key in `apps/mobile/lib/analytics/config.ts`, used only by
   a release build on `api.kortix.com`.
-- API: `POSTHOG_PROJECT_KEY` in the prod Secrets Manager blob `kortix-prod-env`
-  (eu-west-2), mirrored in `apps/api/.env.prod` (the dotenvx-secrets skill).
-  `kortix-dev-env` and `kortix-staging-env` do not carry it (removed
-  2026-11-06), so dev and staging send nothing. Unset = no server events.
+- API: `POSTHOG_PROJECT_KEY` in the Secrets Manager blobs (eu-central-1),
+  mirrored in `apps/api/.env.<env>` (the dotenvx-secrets skill). `kortix-prod-env`
+  holds the production key; `kortix-dev-env` and `kortix-staging-env` hold
+  the dev key (added 2026-12-07). Unset = no server events.
+- Agents: `POSTHOG_DEV_PROJECT_API_KEY` in `apps/api/.env` (the local profile)
+  is a read key of the Kortix Dev project only. It cannot read production.
 
 ## PostHog MCP
 
@@ -383,16 +431,33 @@ analytics questions and edits insights, dashboards and surveys directly.
 
 ## Verify an event
 
-Never point a test at the Kortix project. Use your own free PostHog project,
-or a local capture sink that logs what the API sends.
+Never point a test at the Kortix project. Test on dev or staging (they report
+to Kortix Dev), on a local run with the dev key, or against a local capture
+sink that logs what the API sends.
 
-1. Web, local: put your own project's `NEXT_PUBLIC_POSTHOG_KEY=phc_…` in
-   `apps/web/.env.local`. A localhost run reports only with this variable, as
-   `environment=local`, and keeps bot traffic (scripted browsers) tagged
-   `$browser_type: bot`.
-2. In the browser console run `localStorage.setItem('ph_debug', 'true')` and
+1. Dev or staging: do the action on `dev.kortix.com` or against
+   `dev-api.kortix.com`, then read the event from the Kortix Dev project:
+
+   ```sh
+   KEY=$(dotenvx get POSTHOG_DEV_PROJECT_API_KEY -f apps/api/.env)
+   curl -s https://eu.posthog.com/api/projects/387053/query/ \
+     -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+     -d '{"query":{"kind":"HogQLQuery","query":"select event, timestamp, properties.environment, properties.$lib from events where timestamp > now() - interval 1 hour order by timestamp desc limit 20"}}'
+   ```
+
+   Web events take ~1 min to show. Replays: PostHog → Kortix Dev → Session
+   replay, or `GET /api/projects/387053/session_recordings/`. A headless
+   browser uploads no replay snapshots: test replay with
+   `agent-browser --headed` (it uploads `/ingest/s/`) or a real Chrome.
+
+2. Web, local: put the dev key (`POSTHOG_DEV_KEY`) or your own project's key
+   as `NEXT_PUBLIC_POSTHOG_KEY=phc_…` in `apps/web/.env.local`. A localhost run
+   reports only with this variable, as `environment=local`, and keeps bot
+   traffic (scripted browsers) tagged `$browser_type: bot`. The production
+   key is refused.
+3. In the browser console run `localStorage.setItem('ph_debug', 'true')` and
    reload: posthog-js logs every event with its properties before it sends it.
-3. Web, local, with a sink: also set `POSTHOG_INGEST_ORIGIN=http://127.0.0.1:<port>`
+4. Web, local, with a sink: also set `POSTHOG_INGEST_ORIGIN=http://127.0.0.1:<port>`
    in `apps/web/.env.local`. The `/ingest` rewrite then sends there. The sink
    answers `/array/<key>/config` and `/flags/` with
    `{"sessionRecording": {"endpoint": "/s/"}, "supportedCompression": ["gzip-js"]}`
@@ -400,17 +465,18 @@ or a local capture sink that logs what the API sends.
    too). To prove replay masking, sign in as a user whose email, name and
    workspace name are unique strings, then search the logged `/s/` bodies for
    them: the count must be 0.
-4. API, local: set `POSTHOG_PROJECT_KEY` (your project, or any `phc_` value)
-   and `POSTHOG_HOST=http://localhost:<port>` (a sink that logs each `/batch/`
-   body) in `apps/api/.env.local`, trigger the action, read the sink.
-5. Mobile, without a device: `bun test lib/analytics/` in `apps/mobile` runs
+5. API, local: set `POSTHOG_PROJECT_KEY` (the dev key, your project, or any
+   `phc_` value; never the production key) in `apps/api/.env.local`. Add
+   `POSTHOG_HOST=http://localhost:<port>` (a sink that logs each `/batch/`
+   body) to read what it sends without PostHog.
+6. Mobile, without a device: `bun test lib/analytics/` in `apps/mobile` runs
    the real posthog-react-native against a sink and asserts every body. With
    the app: put `EXPO_PUBLIC_POSTHOG_KEY=phc_…` (your project) and
    `EXPO_PUBLIC_POSTHOG_HOST=http://127.0.0.1:<port>` in `apps/mobile/.env`;
    a dev build then reports as `local` to that host.
-6. Desktop: the web client tags `platform: desktop` when the user agent holds
+7. Desktop: the web client tags `platform: desktop` when the user agent holds
    `KortixDesktop`; a browser with that user agent against the local stack
    sends `X-Kortix-Client-Version: desktop/…`, and the API sink shows
    `source: desktop`.
-7. Production: PostHog → Activity, filter `environment = production`. The
+8. Production: PostHog → Activity, filter `environment = production`. The
    dashboards apply the project's test-account filter by default.

@@ -26,7 +26,7 @@
  * the ungoverned projects this whole change exists to protect. So a session
  * principal must find the leaf EXPLICITLY listed in its grant; absent is denied.
  */
-import { agentMayPerform } from '../iam/agent-scope';
+import { agentListAllows as agentMayPerform } from '../iam/kortix-rules';
 import type { AgentGrant } from '@kortix/db';
 
 import { holdsEveryGrant } from '../iam/agent-grant-ceiling';

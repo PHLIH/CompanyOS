@@ -5,7 +5,8 @@
  *
  * Four kinds. An App is deployed and shows up on the Apps page. Slides,
  * Sheets and Docs are artifacts: the agent publishes them to Artifacts
- * (`kortix-artifacts` skill: a doc, or an html page for a deck or a sheet).
+ * (`kortix-artifacts` skill: a deck is a .pptx with a PDF copy, a sheet an
+ * .xlsx, a doc Markdown; each opens in the Files viewer).
  */
 export const APP_CREATE_KINDS = ['app', 'slides', 'sheet', 'doc'] as const;
 export type AppCreateKind = (typeof APP_CREATE_KINDS)[number];

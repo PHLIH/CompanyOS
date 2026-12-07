@@ -1056,10 +1056,10 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'change_request_lifecycle',
     'agent_vault',
     'agent_payments',
-    'browser_accounts',
-    'session_browser',
+    'platinum_browser',
     'library',
     'desktop_toolbar',
+    'untrusted_sessions',
   ];
   expect([...FEATURE_FLAG_KEYS].sort()).toEqual(expected.sort());
   expect(new Set(FEATURE_FLAG_KEYS).size).toBe(FEATURE_FLAG_KEYS.length);

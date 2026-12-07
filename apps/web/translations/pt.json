@@ -30,6 +30,8 @@
     "verifyAgain": "Verificar o GitHub novamente",
     "verify": "Verificar acesso ao GitHub",
     "noInstallation": "Não há uma instalação do app Kortix disponível para o proprietário deste repositório. Adicione o repositório à instalação do app no GitHub e verifique novamente.",
+    "enterRepositoryUrl": "Introduza o URL do repositório para escolher a instalação da app.",
+    "installApp": "Instalar a app Kortix no GitHub",
     "installation": "Instalação do app GitHub",
     "selectInstallation": "Selecionar instalação",
     "manifestRequirement": "O novo repositório precisa de {manifest} na branch padrão. Primeiro, pare as sessões ativas e feche as solicitações de alteração abertas.",
@@ -361,7 +363,7 @@
       "repositoryLabel": "Repositório",
       "loadingOptions": "A carregar opções de repositório…",
       "managedUnavailable": "Os repositórios geridos pelo Kortix não estão disponíveis nesta instância. Um administrador da plataforma configura isto na consola de administração.",
-      "githubAfterCreate": "Para usar o seu próprio GitHub nos próximos espaços de trabalho, ligue-o em Definições do espaço de trabalho › Git quando este existir.",
+      "githubAfterCreate": "Para usar o seu próprio GitHub, abra Definições do espaço de trabalho › Git › Migrar repositório quando este existir.",
       "installationUnreachable": "Esta ligação do GitHub já não funciona. Volte a ligá-la para listar repositórios.",
       "reconnect": "Voltar a ligar nas definições de Git",
       "managedImportLabel": "Importar um repositório gerido existente",
@@ -1100,10 +1102,6 @@
         "description": "Isto remove o modelo do espaço de trabalho. As sessões que já o usam não são alteradas.",
         "confirm": "Excluir"
       },
-      "provider": {
-        "legacy": "Legado",
-        "legacyNote": "O Daytona é um provedor alternativo legado. A remoção dele está programada. As sessões existentes do Daytona continuam funcionando por enquanto, mas o Daytona não recebe novos recursos nem garantia de suporte. Use o Platinum."
-      },
       "loadFailed": "Não foi possível carregar os modelos de sandbox:",
       "retry": "Tentar novamente",
       "descriptionStart": "Cada sessão começa com um modelo de sandbox, uma máquina preparada com seu repositório já disponível em",
@@ -1406,6 +1404,10 @@
           "name": "Mesclagem automática de solicitações de alteração",
           "description": "Uma solicitação de alteração de um agente com a permissão `project.config.automerge` é mesclada sozinha em vez de esperar uma revisão. A Kortix ativa, um espaço de trabalho por vez."
         },
+        "untrusted_sessions": {
+          "name": "Sessões não confiáveis",
+          "description": "Uma sessão que leu uma mensagem de alguém fora do workspace (um e-mail, uma mensagem do Telegram ou do Discord, um utilizador de chat sem identidade Kortix) pergunta a uma pessoa antes de cada escrita e não chega a segredos, chaves, membros nem faturação. A mensagem pode tentar sequestrar o agente. Desligado: as sessões continuam marcadas e nada fica retido."
+        },
         "change_request_lifecycle": {
           "name": "Ciclo de vida das solicitações de alteração",
           "description": "A Kortix recusa uma solicitação de alteração de um agente quando o kortix.yaml dela não é válido ou o branch dela entra em conflito com o branch base. Uma sessão de agente mantém uma única solicitação de alteração aberta: abri-la de novo a atualiza, e a Kortix a fecha após 7 dias sem atividade. A Kortix ativa, um espaço de trabalho por vez."
@@ -1422,13 +1424,9 @@
           "name": "Kortix Agentic Payments",
           "description": "Cartões de pagamento para agentes: uma pessoa dá a um agente um cartão com uma nota sobre o que ele pode comprar, como se o enviasse a um colega de trabalho, e o agente paga com ele no checkout. Em desenvolvimento: o cartão é guardado inteiro, com CVC."
         },
-        "browser_accounts": {
-          "name": "Conector Browser",
-          "description": "O conector Browser: cada conta é um perfil de navegador na nuvem que continua conectado a um site. Você entra uma vez por uma visualização ao vivo; os agentes usam o site como essa conta e nunca veem a senha. Em desenvolvimento."
-        },
-        "session_browser": {
-          "name": "Navegador na nuvem para sessões",
-          "description": "Os agentes navegam num navegador na nuvem em vez do navegador do computador. Você acompanha ao vivo no painel “Navegador na nuvem” da sessão e assume o controle quando uma página precisa de você. O tráfego sai por uma rede residencial no país do espaço de trabalho. Em desenvolvimento."
+        "platinum_browser": {
+          "name": "Navegador do agente",
+          "description": "Os agentes navegam no navegador do agente, que você pode acompanhar ao vivo e assumir, e podem usar suas contas de sites salvas sem ver as senhas."
         },
         "phone_channel": {
           "name": "Canal telefônico",
@@ -3434,6 +3432,11 @@
         "title": "Este link está incompleto",
         "description": "Solicite um novo e-mail na página de login."
       }
+    },
+    "routeErrors": {
+      "crossSite": "Solicitação entre sites recusada",
+      "invalidRequest": "Solicitação inválida",
+      "missingSession": "Nenhuma sessão após a verificação"
     }
   },
   "onboarding": {
@@ -11062,7 +11065,6 @@
       "text05cc7bb328c6": "git commit -am \"Describe your change\"",
       "text05da7af7e394": "Falha ao revogar o teste",
       "text05dcf5ae7043": "SHA-256 da saída",
-      "text888237b5222c": "As sessões nunca compartilham um sistema de arquivos, uma tabela de processos ou um namespace de rede. No Platinum, a computação própria da Kortix e o provedor de referência, o limite é uma microVM do Cloud Hypervisor. O Daytona continua como alternativa legada, e diremos em qual você está.",
       "text05e7bb1645cd": "A ida e volta",
       "text05fa2e3b0a10": "Número da página",
       "text05fb96e3f84d": "Página de configurações do aplicativo com a aba Sign On selecionada",
@@ -11693,7 +11695,6 @@
       "text192173c3beda": "cobrado nas suas próprias chaves de provedor",
       "text19229283a276": "gatilhos do kortix",
       "text1931491100e0": "Documento do Word",
-      "text9c282c968d5e": "A computação de sandbox roda no Platinum. O Daytona continua como alternativa legada, com remoção programada. Topologias totalmente isoladas são definidas conosco, não em autoatendimento.",
       "text19466f874498": "Veja como os triggers funcionam",
       "text194e9fe656a1": "Cabeçalhos",
       "text1955194aaa79": "Um usuário enviado aparece em Members (como um convite pendente até o primeiro login).",
@@ -11930,7 +11931,7 @@
       "text1ff57a29d7c9": "Próximo",
       "text1ff8ad6301d4": "todos os espaços de trabalho",
       "text1ffa9ae5b248": "URL de autorização do dispositivo",
-      "text2005290ddda9": "A senha deve ter pelo menos 6 caracteres",
+      "text2005290ddda9": "A senha deve ter pelo menos 8 caracteres",
       "text202141442ce8": "com o agente",
       "text20432b11333f": "Uma renderização de partículas em hard-pixel no estilo Rauch do símbolo do Kortix.",
       "text204a5eb2cd28": "Custo",
@@ -15280,7 +15281,6 @@
       "text83536ce31c42": "gmail.send_email",
       "text8353713597b6": "Primeiro, o problema",
       "text83622a3d7d8e": "Como a conexão atua",
-      "text4752074ca727": "No Platinum, a computação própria da Kortix e o provedor de referência, um sandbox é uma microVM do Cloud Hypervisor. O Daytona continua como alternativa legada, com remoção programada. Diremos em qual você está, sem misturar os dois.",
       "text836cd8e8a791": "Instruções e scripts que este agente pode carregar em uma sessão. Clique em uma habilidade para lê-la.",
       "text837988d39c32": "Em qual sessão uma execução será feita.",
       "text838198290fbc": "Atribua o app: Users → abra um usuário → \"Applications\" → \"+\" → adicione \"Kortix\" (ou atribua o app a uma Role para provisionar todos nessa Role).",
@@ -20053,7 +20053,6 @@
       "text2f117e01e356": "Rotação anual de créditos executada",
       "text83ab3fb9b2a2": "Eventos de auditoria da sessão limitados por taxa",
       "text689b17c24936": "Assinatura reativada",
-      "text9cb53a5e9417": "Evento de ciclo de vida do sandbox Daytona recebido",
       "text16fc1646649f": "Evento de ciclo de vida do sandbox Platinum recebido",
       "text195566b17137": "Evento do Slack recebido",
       "text3d6839e05f1c": "Interação do Slack recebida",
@@ -21631,6 +21630,7 @@
       "texte608495c45ce": "Mesclada em {branch}",
       "text80ca527b0d55": "Gatilho de solicitação de mudança criado",
       "authEmailAlreadySent": "Já enviado. Verifique sua caixa de entrada e o spam.",
+      "authPasswordBreached": "Esta senha aparece em um vazamento de dados conhecido. Escolha outra.",
       "textfe0dab79db43": "Converse com o Kortix em um único chat: cada mensagem é uma conversa, e a resposta mais recente do Kortix aparece abaixo dela.",
       "text2e914b62b832": "Links em Markdown",
       "text7bed093239f3": "Recursos reconhecidos mostram um ícone do app e um rótulo compacto. Passe o mouse para ver o URL original.",
@@ -22527,13 +22527,18 @@
       },
       "channels": {
         "name": "Canais",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord, e-mail e telefone continuam funcionando. As mensagens passam pelo serviço que você conecta: onde ele as guarda depende desse serviço e do seu plano com ele. As caixas de e-mail e os números de telefone do Kortix funcionam nos Estados Unidos.",
-        "open": "As mensagens passam pelo serviço que você conecta: onde ele as guarda depende desse serviço e do seu plano com ele. As caixas de e-mail e os números de telefone do Kortix funcionam nos Estados Unidos."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, e-mail, telefone e iMessage continuam funcionando. As mensagens passam pelo serviço que você conecta: onde ele as guarda depende desse serviço e do seu plano com ele. As caixas de e-mail e os números de telefone do Kortix funcionam nos Estados Unidos. O Kortix Bot no iMessage também funciona nos Estados Unidos.",
+        "open": "As mensagens passam pelo serviço que você conecta: onde ele as guarda depende desse serviço e do seu plano com ele. As caixas de e-mail e os números de telefone do Kortix funcionam nos Estados Unidos. O Kortix Bot no iMessage também funciona nos Estados Unidos."
       },
       "web_search": {
         "name": "Busca na web",
         "depends": "Os agentes continuam buscando na web e lendo páginas, por meio do Tavily, do Serper e do Firecrawl nos Estados Unidos.",
         "open": "O Tavily, o Serper e o Firecrawl cuidam disso, nos Estados Unidos."
+      },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "Os agentes continuam a usar as ferramentas de dados pagas do Toolbox, através da Treg e do fornecedor de cada ferramenta nos Estados Unidos.",
+        "open": "A Treg e o fornecedor de cada ferramenta executam as suas ferramentas de dados pagas, nos Estados Unidos."
       },
       "push_notifications": {
         "name": "Notificações push",
@@ -22541,7 +22546,7 @@
         "open": "Notificações do app móvel do Kortix. As notificações de qualquer app chegam ao iPhone pela Apple e aos celulares Android pelo Google. As nossas chegam lá pelo Expo, nos Estados Unidos. As notificações do navegador são criptografadas: só o seu navegador pode lê-las."
       },
       "browser_accounts": {
-        "name": "Conector Browser",
+        "name": "Navegador do agente",
         "in_eu": "As contas de navegador acessam seus sites apenas a partir de países da UE. Outros países são recusados.",
         "open": "Cada conta de navegador acessa seu site a partir do país escolhido para ela."
       }
@@ -22920,6 +22925,8 @@
     "toolsChanged": "Alterada",
     "statusNeedsAccount": "Precisa de conta",
     "toolsLockedByProject": "Uma regra do espaço de trabalho já decide esta ferramenta. Altere-a nas regras de aprovação.",
+    "toolsDecisionAlwaysAsks": "sempre pede",
+    "toolsAlwaysAsks": "Um agente sempre precisa da aprovação de uma pessoa para isso. Você pode bloquear, não permitir.",
     "toolsProjectLockedBody": "As regras do espaço de trabalho valem primeiro para todos os conectores, então estas ferramentas não podem ser alteradas aqui.",
     "toolsOpenRules": "Abrir Regras",
     "scopeConnectors": "Conectores",
@@ -23109,7 +23116,7 @@
     "browserAccountsNotConnected": "Não conectada",
     "browserAccountsUsage": "{minutes} min · {megabytes} MB de proxy",
     "browserAccountsAddTitle": "Adicionar uma conta de navegador",
-    "browserAccountsAddDescription": "Um perfil de navegador na nuvem que continua conectado a um site. Você entra uma vez; os agentes usam o site como esta conta.",
+    "browserAccountsAddDescription": "Um perfil do navegador do agente que continua conectado a um site. Você entra uma vez; os agentes usam o site como esta conta.",
     "browserAccountsSignInTitle": "Entrar em {site}",
     "browserAccountsSignInDescription": "Entre em {site} com a conta que os agentes devem usar, com o código se o site pedir. Depois pressione Concluído.",
     "browserAccountsSite": "Página de login",
@@ -23138,6 +23145,7 @@
     "browserAccountsRemoveDescription": "Os agentes não podem mais usá-la. O Kortix exclui o perfil de navegador e o login que ele contém.",
     "browserAccountsAdvanced": "Avançado",
     "browserAccountsNetwork": "Rede",
+    "browserAccountsNetworkAuto": "Automático (residencial só para os sites que precisam)",
     "browserAccountsNetworkManaged": "Endereço residencial (sempre o mesmo)",
     "browserAccountsNetworkNone": "Sem proxy (endereço na nuvem)",
     "browserAccountsNetworkCustom": "Seu próprio proxy",
@@ -23158,7 +23166,7 @@
     "browserAccountsRegionDefault": "Região padrão",
     "browserAccountsIdle": "Pausar quando ocioso (minutos)",
     "browserAccountsMax": "Uso máximo por um agente (minutos)",
-    "browserAccountsIdleHint": "Um navegador de agente ocioso pausa após estes minutos (0: nunca) e volta na próxima ação do agente.",
+    "browserAccountsIdleHint": "Um navegador do agente ocioso pausa após estes minutos (0: nunca) e volta na próxima ação do agente.",
     "browserAccountsSettings": "Configurações",
     "browserAccountsSettingsTitle": "Configurações de {label}",
     "browserAccountsSettingsDescription": "As alterações valem na próxima vez que o navegador da conta abrir.",
@@ -23486,7 +23494,7 @@
     "needsReconnectHint": "Este computador foi desconectado do Kortix. Conecte-o de novo para usá-lo.",
     "actionFailed": "Algo deu errado. Tente novamente.",
     "alsoShareWith": "Compartilhar também com {project}",
-    "approvedEverywhere": "Seu computador está conectado. Você pode usá-lo em todos os espaços de trabalho, nas suas sessões privadas. Você pode fechar esta aba.",
+    "approvedEverywhere": "Seu computador está conectado. Suas sessões privadas em todos os workspaces agora podem abrir os arquivos dele. Você pode fechar esta aba.",
     "approvedShared": "Seu computador está conectado e compartilhado com {project}. Você pode fechar esta aba.",
     "access": {
       "title": "Acesso",
@@ -23522,11 +23530,11 @@
     "capabilitiesHint": "Ative ou desative qualquer um a qualquer momento. A próxima solicitação segue a escolha.",
     "capability": {
       "filesystem": "Arquivos",
-      "filesystemDescription": "Sua pasta pessoal",
+      "filesystemDescription": "Qualquer caminho deste computador funciona nas suas sessões privadas. Nunca chaves ou logins.",
       "shell": "Terminal",
       "shellDescription": "Executar comandos",
       "desktop": "Tela e teclado",
-      "desktopDescription": "Ver e usar seus apps",
+      "desktopDescription": "Ver e usar seus apps, além da área de transferência e dos links do terminal da sua sessão.",
       "allowed": "Permitido",
       "notAllowed": "Não permitido",
       "needsSetup": "Requer configuração",
@@ -23570,7 +23578,13 @@
       "confirmTitle": "Remover todas as conexões antigas?",
       "confirmDescription": "O Kortix as remove com suas contas de todos os espaços de trabalho. Um computador que ainda use uma pode se conectar de novo."
     },
-    "capabilitiesSaved": "Acesso atualizado"
+    "capabilitiesSaved": "Acesso atualizado",
+    "ready": {
+      "title": "{name} está conectado",
+      "description": "Suas sessões privadas agora podem abrir arquivos em {name}.",
+      "tryIt": "Experimente em uma sessão privada",
+      "pasteHint": "Cole um caminho de {name} em uma sessão privada. Ele abre como está."
+    }
   },
   "messageFrom": {
     "from": "De",
@@ -25904,7 +25918,8 @@
     "title": "Artefatos",
     "type": {
       "doc": "Documento",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Arquivo"
     },
     "scope": {
       "all": "Todos",
@@ -25933,7 +25948,6 @@
     "actions": "Ações",
     "actionsFor": "Ações para {name}",
     "openNewTab": "Abrir em nova guia",
-    "downloadOriginal": "Baixar original",
     "downloadFailed": "Não foi possível baixar “{title}”. Tente novamente.",
     "pin": "Fixar",
     "unpin": "Desafixar",
@@ -26064,7 +26078,19 @@
     "linkCopyFailed": "Não foi possível copiar o link. Selecione-o no campo e copie.",
     "shareDropsPeople": "{count, plural, one {Ao salvar, a pessoa adicionada é removida. Somente Privado mantém uma lista de pessoas.} other {Ao salvar, as # pessoas adicionadas são removidas. Somente Privado mantém uma lista de pessoas.}}",
     "askAgentHistoryError": "Não foi possível carregar as conversas anteriores.",
-    "embedUnavailable": "Este link não tem prévia, então continua sendo um link."
+    "embedUnavailable": "Este link não tem prévia, então continua sendo um link.",
+    "download": "Baixar",
+    "downloadAs": {
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (.pdf)",
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)",
+      "docx": "Word (.docx)",
+      "md": "Markdown (.md)",
+      "html": "Página HTML (.html)"
+    },
+    "downloadZip": "Todos os arquivos (.zip)",
+    "downloadPreparing": "Preparando o download…"
   },
   "emailConnect": {
     "homeTitle": "Onde a caixa fica",
@@ -27232,7 +27258,7 @@
     "escape": "Esc"
   },
   "sessionCloudBrowser": {
-    "title": "Navegador na nuvem",
+    "title": "Navegador do agente",
     "account": "Conta: {name}",
     "residential": "Residencial, {country}",
     "customProxy": "Proxy próprio",
@@ -27242,20 +27268,49 @@
     "returnControl": "Devolver o controle",
     "takeOver": "Assumir o controle",
     "openTab": "Abrir em nova aba",
-    "none": "Ainda não há navegador na nuvem.",
+    "none": "Ainda não há navegador do agente.",
     "noneHint": "Ele inicia quando o agente abre uma página.",
-    "starting": "Iniciando o navegador na nuvem…",
+    "starting": "Iniciando o navegador do agente…",
+    "startingIn": "Iniciando o navegador do agente… (~{seconds} s)",
     "startingHint": "Uma inicialização a frio pode levar até um minuto.",
-    "stopped": "O navegador na nuvem parou.",
-    "stoppedHint": "Ficou ocioso ou foi fechado. Ele inicia de novo quando o agente abre uma página."
+    "stopped": "O navegador do agente parou.",
+    "stoppedHint": "Ficou ocioso ou foi fechado. Ele inicia de novo quando o agente abre uma página.",
+    "requested": "Aguardando você: {reason}",
+    "done": "Concluído",
+    "captchaAuto": "Captcha: automático · {solved} resolvidos",
+    "captchaAsk": "Captcha: você será chamado",
+    "captchaSolving": "Resolvendo um captcha…",
+    "captchaSolved": "Captcha resolvido",
+    "captchaFailed": "O captcha precisa de você",
+    "onPage": "Em {host}"
+  },
+  "browserLive": {
+    "title": "Ao vivo",
+    "artifact": "Artefato",
+    "port": "Porta {port}",
+    "desktop": "Desktop do agente",
+    "notRunning": "Não está em execução",
+    "browserIdle": "Inicia quando o agente abre uma página",
+    "browserStopped": "Parado",
+    "watching": "Ao vivo"
+  },
+  "browserRequest": {
+    "waiting": "Sua vez",
+    "finished": "Concluído: de volta ao Kortix",
+    "fallbackReason": "Uma etapa que só você pode fazer",
+    "subtitleWaiting": "Assuma o controle, faça esta etapa e pressione Concluído.",
+    "subtitleHolding": "Você está no controle. Pressione Concluído no painel Navegador do agente ao terminar.",
+    "subtitleDone": "O Kortix continua na mesma página.",
+    "takeOver": "Assumir o controle",
+    "preparing": "Preparando…"
   },
   "browserDefaults": {
-    "title": "Navegador na nuvem",
-    "description": "Como é o navegador na nuvem de cada sessão: rede, tela, impressão digital e tempos limite. Uma sessão que usa uma conta de navegador usa as configurações dessa conta. As alterações valem para navegadores iniciados depois de salvar.",
+    "title": "Navegador do agente",
+    "description": "Como é o navegador do agente de cada sessão: rede, tela, impressão digital e tempos limite. Uma sessão que usa uma conta de navegador usa as configurações dessa conta. As alterações valem para navegadores iniciados depois de salvar.",
     "headlessHint": "Uma sessão que ninguém acompanha (um gatilho, um agendamento, um canal) sempre roda sem interface. Mesmo tamanho e preço.",
     "save": "Salvar",
     "saving": "Salvando…",
-    "saved": "Padrões do navegador na nuvem salvos"
+    "saved": "Padrões do navegador do agente salvos"
   },
   "voiceCall": {
     "title": "Chamada de voz",
@@ -27849,6 +27904,7 @@
         "general": "Geral",
         "branding": "Marca",
         "git": "Git",
+        "versions": "Versões",
         "sandbox": "Sandbox",
         "featureFlags": "Recursos experimentais",
         "apiKeys": "Chaves de API",
@@ -28096,7 +28152,12 @@
     "doneFailedDescription": "Inicie o login novamente pelo Kortix. Se falhar de novo, envie o código abaixo ao suporte.",
     "doneErrorCode": "Código de erro: {code}",
     "doneOpenKortix": "Abrir o Kortix",
-    "doneFallbackApp": "o app"
+    "doneFallbackApp": "o app",
+    "launchTitle": "Abrindo o login",
+    "launchForbiddenTitle": "Este login pertence a outra pessoa",
+    "launchForbiddenDescription": "Entre no Kortix como a pessoa que o iniciou ou inicie um novo login pelo Kortix.",
+    "launchFailedTitle": "Não foi possível iniciar o login",
+    "launchFailedDescription": "Inicie o login novamente pelo Kortix."
   },
   "evals": {
     "title": "Evals",
@@ -28775,32 +28836,32 @@
       "pitchDeck": {
         "title": "Pitch deck",
         "description": "O problema, o produto, a tração e o pedido, em dez slides",
-        "prompt": "Faça uma apresentação que apresente nossa empresa em dez slides: o problema, nosso produto, como funciona, a tração, o mercado, a equipe e o pedido. Use fatos reais de Files quando existirem. Publique como artefato."
+        "prompt": "Faça uma apresentação que apresente nossa empresa em dez slides: o problema, nosso produto, como funciona, a tração, o mercado, a equipe e o pedido. Use fatos reais de Files quando existirem. Entregue na Biblioteca como arquivo do PowerPoint com uma cópia em PDF."
       },
       "quarterlyReview": {
         "title": "Revisão trimestral",
         "description": "Resultados contra as metas, com gráficos e o plano do próximo trimestre",
-        "prompt": "Faça uma apresentação para nossa revisão trimestral: resultados por meta com um gráfico, o que deu certo, o que não deu e o plano do próximo trimestre. Use números reais de Files ou das nossas ferramentas conectadas. Publique como artefato."
+        "prompt": "Faça uma apresentação para nossa revisão trimestral: resultados por meta com um gráfico, o que deu certo, o que não deu e o plano do próximo trimestre. Use números reais de Files ou das nossas ferramentas conectadas. Entregue na Biblioteca como arquivo do PowerPoint com uma cópia em PDF."
       },
       "productLaunch": {
         "title": "Lançamento de produto",
         "description": "O que será lançado, para quem é e como vamos anunciar",
-        "prompt": "Faça uma apresentação para um lançamento de produto: o que será lançado, para quem é, o problema que resolve, um roteiro de demo, o preço e o plano de anúncio. Publique como artefato."
+        "prompt": "Faça uma apresentação para um lançamento de produto: o que será lançado, para quem é, o problema que resolve, um roteiro de demo, o preço e o plano de anúncio. Entregue na Biblioteca como arquivo do PowerPoint com uma cópia em PDF."
       },
       "budget": {
         "title": "Orçamento",
         "description": "Gasto previsto e real por categoria, com totais",
-        "prompt": "Faça uma planilha para nosso orçamento: uma linha por categoria com gasto previsto, gasto real e a diferença, colunas por mês e uma linha de totais. Publique como artefato."
+        "prompt": "Faça uma planilha para nosso orçamento: uma linha por categoria com gasto previsto, gasto real e a diferença, colunas por mês e uma linha de totais. Entregue na Biblioteca como arquivo do Excel."
       },
       "salesPipeline": {
         "title": "Funil de vendas",
         "description": "Negócios por etapa com valor, responsável e próximo passo",
-        "prompt": "Faça uma planilha para nosso funil de vendas: uma linha por negócio com empresa, etapa, valor, responsável, próximo passo e data de fechamento, ordenada por etapa. Use os negócios do nosso CRM conectado, se houver. Publique como artefato."
+        "prompt": "Faça uma planilha para nosso funil de vendas: uma linha por negócio com empresa, etapa, valor, responsável, próximo passo e data de fechamento, ordenada por etapa. Use os negócios do nosso CRM conectado, se houver. Entregue na Biblioteca como arquivo do Excel."
       },
       "contentCalendar": {
         "title": "Calendário de conteúdo",
         "description": "Posts por data, canal e responsável no mês",
-        "prompt": "Faça uma planilha para o calendário de conteúdo do próximo mês: uma linha por post com data, canal, tema, responsável e status. Publique como artefato."
+        "prompt": "Faça uma planilha para o calendário de conteúdo do próximo mês: uma linha por post com data, canal, tema, responsável e status. Entregue na Biblioteca como arquivo do Excel."
       },
       "projectBrief": {
         "title": "Resumo de projeto",
@@ -28997,8 +29058,8 @@
       "intro": {
         "hello": "Olá, eu sou {name}.",
         "ask": "Em que devo trabalhar primeiro?",
-        "putToWork": "Ponha este bot para trabalhar",
-        "ownTitle": "Escreva a sua…",
+        "putToWork": "Ponha {name} para trabalhar",
+        "ownTitle": "Escreva a sua",
         "ownHint": "Escreva o que você quer na caixa de mensagem"
       },
       "examples": {
@@ -29020,7 +29081,8 @@
       "unarchive": "Desarquivar",
       "unarchiveFailed": "Não foi possível desarquivar o bot",
       "rememberThis": "Lembrar isto",
-      "remembered": "Salvo na memória",
+      "rememberedShared": "Salvo na memória compartilhada. Todos que usam {name} veem.",
+      "rememberedMine": "Salvo na sua memória. Só você vê.",
       "rememberFailed": "Não foi possível salvar na memória",
       "sendFailed": "Não foi possível enviar a mensagem",
       "reply": "Responder",
@@ -29037,7 +29099,6 @@
       "discard": "Descartar",
       "save": "Salvar",
       "saveFailed": "Não foi possível salvar o bot",
-      "editDetails": "Editar detalhes",
       "browser": "Navegador",
       "files": "Arquivos",
       "terminal": "Terminal"
@@ -29051,7 +29112,6 @@
     },
     "inbox": {
       "emptyTitle": "Nada precisa de você",
-      "emptyDescription": "{name} pergunta aqui quando precisa de uma decisão.",
       "loadFailed": "As solicitações não carregaram",
       "kind": {
         "decision": "Decisão",
@@ -29059,7 +29119,7 @@
         "permission": "Permissão",
         "report": "Relatório"
       },
-      "recommended": "Recomendado: {option}",
+      "recommended": "{option} (recomendado)",
       "openLink": "Abrir link",
       "answerLabel": "Sua resposta",
       "markRead": "Marcar como lido",
@@ -29081,7 +29141,6 @@
       "memoryMine": "Só você",
       "channels": "Canais",
       "addChannel": "Adicionar a um canal",
-      "noChannels": "Ainda não está em nenhum canal.",
       "noChannelsToAdd": "Nenhum outro canal",
       "channelsLoadFailed": "Não foi possível carregar os canais.",
       "remove": "Remover",
@@ -29090,6 +29149,7 @@
       "channelRemoved": "Removido de #{channel}",
       "channelAddFailed": "Não foi possível adicionar o bot a #{channel}",
       "channelRemoveFailed": "Não foi possível remover o bot de #{channel}",
+      "undo": "Desfazer",
       "archiveLabel": "Arquivar bot",
       "archiveButton": "Arquivar…",
       "archive": "Arquivar",
@@ -29124,17 +29184,53 @@
       "bot": "Bot",
       "people": "Pessoas",
       "invitePeople": "Convidar pessoas",
+      "editPeople": "Editar pessoas",
       "inviteDescription": "Elas conversam com {name} no mesmo chat e veem todas as mensagens.",
       "peopleEveryone": "Todos no workspace",
+      "everyoneOffTitle": "Desativar o acesso para todos?",
+      "everyoneOffDescription": "Só as pessoas convidadas mantêm o acesso.",
+      "everyoneOffConfirm": "Desativar",
       "peopleOwner": "Proprietário",
       "peopleMember": "Membro",
       "peopleGroup": "Grupo",
       "peopleLoadFailed": "Não foi possível carregar as pessoas.",
       "peopleRemoveFailed": "Não foi possível remover {name}",
+      "peopleRemoved": "{name} removido",
       "peopleSaveFailed": "Não foi possível salvar as pessoas",
       "peopleSaved": "Pessoas salvas",
-      "peopleSave": "Salvar",
-      "peopleCancel": "Cancelar"
+      "peopleAdd": "Adicionar {count}",
+      "peopleSaveChanges": "Salvar alterações",
+      "peopleCancel": "Cancelar",
+      "imessageThisDevice": "Configurar neste dispositivo",
+      "imessageThisDeviceHint": "Abre o Mensagens com o código já preenchido. Envie a mensagem para conectar.",
+      "imessageOpenMessages": "Abrir Mensagens",
+      "imessageIphone": "Configurar no seu iPhone",
+      "imessageIphoneHint": "Leia o código QR com a câmera do iPhone e envie a mensagem.",
+      "imessageShowQr": "Mostrar código QR",
+      "imessageHideQr": "Ocultar código QR",
+      "imessageQrLabel": "Código QR que abre o Mensagens para conectar a {name}",
+      "imessageManual": "Envie “{text}”. De um número novo, basta o código.",
+      "imessageNewCode": "Obter um novo código",
+      "imessagePairFailed": "Não foi possível criar um código.",
+      "imessageNumbers": "Números conectados",
+      "imessageNumbersEmpty": "Os números que você conectar aparecerão aqui.",
+      "imessageNumbersLoadFailed": "Não foi possível carregar os números conectados.",
+      "imessageConnectedOn": "Conectado em {date}",
+      "imessageLastText": "Última mensagem em {date}",
+      "imessageDisconnect": "Desconectar",
+      "imessageDisconnectLabel": "Desconectar {handle}",
+      "imessageRemoved": "{handle} desconectado",
+      "imessageRemoveFailed": "Não foi possível desconectar {handle}",
+      "imessageUnavailable": "O iMessage não está disponível neste espaço de trabalho.",
+      "imessageConnect": "Conectar um telefone",
+      "imessageCode": "Código",
+      "imessageTextTo": "Envie para",
+      "imessageCopyMessage": "Copiar a mensagem",
+      "imessageCopyLine": "Copiar o número",
+      "imessageExpiresIn": "Expira em {minutes} min",
+      "imessageConnected": "{handle} conectado. Envie mensagens para {name} quando quiser.",
+      "imessageDisconnectTitle": "Desconectar {handle}?",
+      "imessageDisconnectDescription": "{name} deixa de responder às mensagens deste número."
     },
     "startFromTemplate": "Ou comece com um modelo",
     "rail": {
@@ -29144,7 +29240,7 @@
       "search": "Pesquisar bots",
       "noMatch": "Nenhum bot corresponde",
       "empty": "Ainda não há bots",
-      "loadFailed": "Os bots não carregaram",
+      "loadFailed": "Não foi possível carregar os bots",
       "archived": "Arquivados",
       "allBots": "Todos os bots",
       "moreOptions": "Mais opções",
@@ -29154,7 +29250,7 @@
       "emptyTitle": "Seu primeiro bot",
       "emptyDescription": "Um bot trabalha em segundo plano e traz o resultado.",
       "templates": "Começar com um modelo",
-      "loadFailed": "Os bots não carregaram",
+      "loadFailed": "Não foi possível carregar os bots",
       "loadFailedDescription": "Os bots continuam trabalhando em segundo plano.",
       "groups": {
         "needsYou": "Precisa de você",
@@ -29168,7 +29264,7 @@
       "settings": "Configurações",
       "needsYou": "Precisa de você",
       "archived": "Arquivado",
-      "editDetails": "Editar detalhes"
+      "textFromPhone": "Escreva pelo telefone"
     },
     "work": {
       "emptyTitle": "Nenhum trabalho ainda",
@@ -29208,9 +29304,6 @@
       "descriptionLabel": "Descrição",
       "descriptionPlaceholder": "O que este bot faz, em uma linha",
       "nameRequired": "O nome é obrigatório",
-      "title": "Editar detalhes",
-      "cancel": "Cancelar",
-      "save": "Salvar",
       "failed": "Não foi possível salvar o bot"
     },
     "media": {
@@ -29238,13 +29331,14 @@
       "channelsEmptyDescription": "Adicione {name} a um canal para trabalhar lá com os membros.",
       "everyoneHint": "Todos neste workspace podem usar {name} e escrever no chat dele.",
       "agentRowHint": "As configurações dele definem quais apps este bot pode usar.",
-      "memoryEmptyTitle": "Nada na memória ainda",
       "memoryEmptyShared": "{name} salva aqui o que aprende enquanto trabalha.",
       "memoryEmptyMine": "O que {name} guarda sobre você aparece aqui.",
       "memoryPages": "Páginas de memória",
       "memoryUpdated": "Atualizado {time}",
       "discardTitle": "Descartar as alterações?",
-      "discardDescription": "Suas alterações nas instruções não estão salvas."
+      "discardDescription": "Suas alterações nas instruções não estão salvas.",
+      "navImessage": "iMessage",
+      "imessageSubtitle": "Envie mensagens para {name} pelo seu telefone. As respostas chegam na mesma conversa."
     },
     "meter": {
       "title": "Tamanho da conversa",
@@ -29269,20 +29363,20 @@
       "all": "Todos",
       "featured": "Destaques",
       "allTemplates": "Todos os modelos",
-      "create": "Criar",
+      "create": "Usar modelo",
       "createFrom": "Criar um bot a partir de {name}"
     },
     "tasks": {
-      "working": "Em andamento · {time}",
-      "done": "Concluído · {time}",
-      "failed": "Falhou · {time}",
-      "viewWork": "Ver trabalho",
-      "bar": "{count, plural, one {Trabalhando em # tarefa} other {Trabalhando em # tarefas}}",
-      "more": "{count, plural, one {+# outra} other {+# outras}}",
-      "allFiles": "{count, plural, other {Ver os # arquivos}}",
-      "fewerFiles": "Ver menos",
       "app": "App ao vivo",
-      "appPort": "Rodando na porta {port}"
+      "appPort": "Rodando na porta {port}",
+      "subagents": "{count, plural, one {# subagente trabalhando} other {# subagentes trabalhando}}",
+      "stepsLabel": "Plano, {done} de {total} etapas feitas",
+      "step": {
+        "done": "Feito",
+        "now": "Em andamento",
+        "todo": "A fazer",
+        "stopped": "Parou aqui"
+      }
     }
   },
   "gitHosting": {
@@ -29325,6 +29419,99 @@
     "connectRowTitle": "Conectar um repositório existente",
     "connectRowDescription": "Aponte este workspace para um repositório do GitHub que você já tem. Ele precisa de um arquivo de manifesto na raiz.",
     "connectAction": "Conectar"
+  },
+  "configExport": {
+    "title": "Exportação para Git",
+    "description": "Cada versão salva da configuração se torna um commit neste repositório.",
+    "statusLabel": "Status",
+    "status": {
+      "upToDate": "Atualizado",
+      "queued": "Na fila",
+      "paused": "Pausado",
+      "retrying": "Tentando de novo",
+      "failed": "Falhou",
+      "noRepository": "Sem repositório",
+      "noVersions": "Sem versões",
+      "archived": "Arquivado"
+    },
+    "detail": {
+      "upToDate": "A versão mais recente é o commit <code>{commit}</code> em <code>{branch}</code>.",
+      "upToDateNoCommit": "Todas as versões salvas foram exportadas.",
+      "pathSkipped": "Caminhos que o git não consegue manter ficaram de fora.",
+      "queued": "A versão mais recente é exportada na próxima execução.",
+      "paused": "Novas versões são salvas, mas não exportadas.",
+      "retryingAt": "{reason} A próxima tentativa é às {time}.",
+      "retrying": "{reason} Uma nova tentativa ocorre na próxima execução.",
+      "noRepository": "Conecte um repositório para exportar versões.",
+      "noVersions": "Nada é exportado até a primeira alteração ser salva.",
+      "archived": "Um workspace arquivado não exporta nada."
+    },
+    "reason": {
+      "auth": "O repositório recusou as credenciais do Kortix.",
+      "rejected": "O repositório recusou o commit.",
+      "tooLarge": "A versão mais recente é grande demais para exportar.",
+      "other": "A exportação parou com um erro."
+    },
+    "runLabel": "Exportar a versão mais recente",
+    "runDescription": "Inicia a próxima execução agora.",
+    "runAction": "Exportar agora",
+    "runQueued": "Exportação na fila",
+    "runNothing": "Nada para exportar",
+    "runFailed": "Não foi possível iniciar a exportação",
+    "pauseLabel": "Exportar novas versões",
+    "pauseDescription": "Desativado, as versões continuam salvas e o repositório continua conectado.",
+    "pausedToast": "Exportação pausada",
+    "resumedToast": "Exportação retomada",
+    "pauseFailed": "Não foi possível pausar a exportação",
+    "resumeFailed": "Não foi possível retomar a exportação"
+  },
+  "configVersions": {
+    "title": "Versões",
+    "description": "Cada alteração na configuração: quem fez, por quê e quais arquivos mudaram.",
+    "gitTitle": "Nenhuma versão aqui",
+    "gitDescription": "Este workspace mantém a configuração no git. O histórico dela são os commits do repositório.",
+    "errorTitle": "Não foi possível carregar as versões",
+    "errorDescription": "Os agentes continuam lendo a configuração atual.",
+    "tryAgain": "Tentar de novo",
+    "heldTitle": "Aguardando uma pessoa",
+    "heldDescription": "Alterações de um agente que uma pessoa precisa aprovar.",
+    "heldReview": "Revisar",
+    "heldAutomerge": "O agente não pode aplicar alterações de configuração por conta própria.",
+    "historyTitle": "Todas as versões",
+    "showMore": "Mostrar mais",
+    "current": "Atual",
+    "noMessage": "Sem mensagem",
+    "loadingTitle": "Versão",
+    "detailErrorTitle": "Não foi possível carregar esta versão",
+    "detailErrorDescription": "A versão em si não mudou.",
+    "filesChanged": "{count, plural, one {# arquivo alterado} other {# arquivos alterados}}",
+    "status": {
+      "added": "Adicionado",
+      "removed": "Removido",
+      "changed": "Alterado"
+    },
+    "restoreFile": "Restaurar arquivo",
+    "restoreFileNamed": "Restaurar {path}",
+    "noPreviewBinary": "Sem prévia: um arquivo binário.",
+    "noPreviewLarge": "Sem prévia: a alteração é grande demais.",
+    "close": "Fechar",
+    "revertVersion": "Reverter versão",
+    "restoreVersion": "Restaurar versão",
+    "revertTitle": "Reverter esta versão?",
+    "revertDescription": "As alterações dela são desfeitas na configuração atual, como uma nova versão. Todas as versões continuam na lista.",
+    "revertConfirm": "Reverter",
+    "restoreFileTitle": "Restaurar este arquivo?",
+    "restoreFileDescription": "{path} volta para esta versão, como uma nova versão. Todas as versões continuam na lista.",
+    "restoreTitle": "Restaurar esta versão?",
+    "restoreDescription": "A configuração volta para esta versão, como uma nova versão. Todas as versões continuam na lista.",
+    "restoreConfirm": "Restaurar",
+    "heldToast": "Aguardando uma pessoa",
+    "noopToast": "Nada mudou",
+    "revertedToast": "Versão revertida",
+    "fileRestoredToast": "Arquivo restaurado",
+    "restoredToast": "Versão restaurada",
+    "revertFailed": "Não foi possível reverter a versão",
+    "restoreFailed": "Não foi possível restaurar a versão"
   },
   "connectorEvents": {
     "intro": "Os eventos que este conector emite. Um trigger pode executar um agente ou um app em qualquer um deles.",

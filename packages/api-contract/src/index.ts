@@ -89,14 +89,14 @@ export const FeatureFlagMapSchema = z.object({
   agent_vault: z.boolean(),
   /** Kortix Agentic Payments: payment cards for agents with limits and a ledger. Work in progress, off by default. */
   agent_payments: z.boolean(),
-  /** Browser connector: each account is a Platinum browser profile signed in to one site, which agents open. Work in progress, off by default. */
-  browser_accounts: z.boolean(),
-  /** Session browser: agent sessions browse in a Platinum cloud browser a person can watch and take over, instead of the sandbox's Chromium. Work in progress, off by default. */
-  session_browser: z.boolean(),
+  /** Platinum browser: agents browse in a Platinum browser a person can watch and take over, through the Browser connector (a fresh browser, or a saved website account). Work in progress, off by default. */
+  platinum_browser: z.boolean(),
   /** Library: Apps and artifacts in one page at /apps. Client-only, off by default. */
   library: z.boolean(),
   /** Desktop toolbar: the desktop app's title bar holds the sidebar toggle with Back and Forward. Client-only, off by default. */
   desktop_toolbar: z.boolean(),
+  /** Untrusted sessions: a session that read a message from outside the workspace asks a person before every write. Off by default. */
+  untrusted_sessions: z.boolean(),
 });
 export type FeatureFlagMap = z.infer<typeof FeatureFlagMapSchema>;
 
@@ -164,12 +164,24 @@ export const PROJECT_ROLES = ['manager', 'member'] as const;
 export const ProjectRoleSchema = z.enum(PROJECT_ROLES);
 export type ProjectRole = z.infer<typeof ProjectRoleSchema>;
 
-/** Every sandbox provider the current platform can select or emit. */
-// Platinum is the reference provider; Daytona is a legacy fallback (removal
-// scheduled). E2B support is discontinued.
-export const SANDBOX_PROVIDERS = ['platinum', 'daytona'] as const;
+/**
+ * Every sandbox provider a request may select. Platinum is the only one:
+ * Daytona was removed in 2026-12 and E2B in 2026-10.
+ */
+export const SANDBOX_PROVIDERS = ['platinum'] as const;
 export const SandboxProviderSchema = z.enum(SANDBOX_PROVIDERS);
 export type SandboxProvider = z.infer<typeof SandboxProviderSchema>;
+
+/**
+ * Every sandbox provider a response may name. A row stored before Daytona's
+ * removal still names `daytona`.
+ *
+ * `daytona` is deprecated: it appears only on historical rows, and no request
+ * may select it. A session that names it opens on Platinum.
+ */
+export const STORED_SANDBOX_PROVIDERS = ['platinum', 'daytona'] as const;
+export const StoredSandboxProviderSchema = z.enum(STORED_SANDBOX_PROVIDERS);
+export type StoredSandboxProvider = z.infer<typeof StoredSandboxProviderSchema>;
 
 /**
  * The dashboard's three sharing options, as emitted on sessions
@@ -258,8 +270,8 @@ export const ProjectSchema = z.object({
   }),
   experimental_features: z.array(FeatureFlagViewSchema),
   /** Per-project provider pin, surfaced only while still usable. */
-  default_sandbox_provider: SandboxProviderSchema.nullable(),
-  available_sandbox_providers: z.array(SandboxProviderSchema),
+  default_sandbox_provider: StoredSandboxProviderSchema.nullable(),
+  available_sandbox_providers: z.array(StoredSandboxProviderSchema),
   /** Per-project default reasoning effort (a models.dev effort label such as
    *  `low`/`high`/`xhigh`), or null for automatic. Delivery injects it as the
    *  prompt's `variant` whenever the prompt carries none; re-validated on read
@@ -777,6 +789,8 @@ const OAuth2HttpsUrlSchema = z
   .url()
   .refine((value) => value.startsWith('https://'), 'OAuth2 endpoints must use https');
 
+/** A sign-in's return page: https, http on loopback, or the Kortix app's
+ *  `kortix:` scheme (mobile and desktop). The API also checks the origin. */
 const OAuth2RedirectUrlSchema = z
   .string()
   .url()
@@ -784,9 +798,10 @@ const OAuth2RedirectUrlSchema = z
     const url = new URL(value);
     return (
       url.protocol === 'https:' ||
+      url.protocol === 'kortix:' ||
       (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'))
     );
-  }, 'redirect URI must use https except on loopback');
+  }, 'redirect URI must use https (or kortix:) except on loopback');
 
 export const OAuth2TokenEndpointAuthMethodSchema = z.enum([
   'none',
@@ -1281,7 +1296,7 @@ export const ProjectSessionSchema = z.object({
   project_id: z.string(),
   branch_name: z.string(),
   base_ref: z.string(),
-  sandbox_provider: SandboxProviderSchema,
+  sandbox_provider: StoredSandboxProviderSchema,
   sandbox_id: z.string().nullable(),
   sandbox_url: z.string().nullable(),
   /** The session's root conversation in its runtime. */
@@ -1979,7 +1994,7 @@ export const ProjectSessionSandboxSchema = z.object({
   session_id: z.string(),
   project_id: z.string(),
   account_id: z.string(),
-  provider: SandboxProviderSchema,
+  provider: StoredSandboxProviderSchema,
   external_id: z.string().nullable(),
   base_url: z.string().nullable(),
   status: SessionSandboxStatusSchema,
@@ -2039,7 +2054,7 @@ export const SessionStartFailureSchema = z
       // (host, header), or a policy the boundary cannot enforce. Never retryable.
       'invalid-secret-boundary-policy',
       // The PROJECT's custom sandbox image is over the provider's snapshot
-      // ceiling (Daytona caps at 10 GB). Permanent until the image is slimmed,
+      // ceiling. Permanent until the image is slimmed,
       // so never retryable.
       'snapshot-too-large',
       // Kortix Drive: the session's drives did not mount (storage down, or a

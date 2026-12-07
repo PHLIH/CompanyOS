@@ -22,7 +22,8 @@
  *      X-Kortix-User-Context, auto-wake retries.
  */
 
-import { authenticatePreviewPrincipalDetailed, extractPreviewToken } from './preview-auth';
+import { authenticatePreviewPrincipalResult, extractPreviewToken } from './preview-auth';
+import { ADMIN_MFA_REQUIRED_CODE, ADMIN_MFA_REQUIRED_MESSAGE } from '../shared/admin-mfa';
 import { bindPreviewResource, bindPreviewSession } from './preview-audit';
 import { forwardToSandbox } from './forward';
 import { resolveExternalIdFromHostLabel } from './backend';
@@ -250,6 +251,8 @@ export interface PreviewRefusal {
   status: number;
   state: PreviewState;
   message: string;
+  /** A machine-readable reason a JSON caller can act on: `admin_mfa_required`. */
+  code?: string;
 }
 
 /**
@@ -324,7 +327,13 @@ async function authorizePreviewSession(
     };
   }
 
-  const principal = await authenticatePreviewPrincipalDetailed(previewToken, sandboxId);
+  const authenticated = await authenticatePreviewPrincipalResult(previewToken, sandboxId);
+  // A platform admin whose session did not pass TOTP: only the step-up would
+  // admit them (CASA ASVS 3.3.1).
+  if ('refusal' in authenticated && authenticated.refusal === 'admin_mfa_required') {
+    return { refusal: { status: 403, state: 'forbidden', message: ADMIN_MFA_REQUIRED_MESSAGE, code: ADMIN_MFA_REQUIRED_CODE } };
+  }
+  const principal = 'principal' in authenticated ? authenticated.principal : null;
   if (!principal?.userId) {
     // The share token named a link that no longer exists (revoked, expired,
     // deleted): that is why the visit fails, and it is what the visitor should
@@ -356,7 +365,11 @@ async function authorizePreviewSession(
       // branch returns null, and dropping it would let a sandbox-authored
       // request extend its own deadline.
       callerSessionId: principal.sessionId,
-      sandboxAuthored: principal.sessionId !== null,
+      // The principal's own verdict: it also covers a sandbox key, which has
+      // no bound session.
+      sandboxAuthored: principal.sandboxAuthored,
+      // The cookie keeps the platform-admin override only for a session at aal2.
+      ...(principal.adminMfaVerified ? { adminMfaVerified: true } : {}),
       exp: 0,
     },
     opener: `user:${principal.userId}`,
@@ -580,6 +593,8 @@ export async function handlePreviewOriginRequest(
             // A person's credential (never bound to a session) starting a turn
             // on this origin binds the session token to them.
             bindTurnIdentity: session.callerSessionId === null,
+            // The override is the cookie's claim: no JWT rides on this request.
+            adminMfaVerified: session.adminMfaVerified === true,
           }
         : { kind: 'public_share' },
       req.method,

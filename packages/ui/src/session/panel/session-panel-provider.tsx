@@ -53,10 +53,8 @@ import { useUserPreferencesStore } from '../../internal/stores/user-preferences-
 import { getProjectSession, SANDBOX_PORTS } from '@kortix/sdk';
 import { FileTextIcon as FileText } from '@phosphor-icons/react';
 import {
-  createContext,
   type ReactNode,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -73,7 +71,7 @@ import {
 } from './easy/easy-panel-logic';
 import { FilePreview, reportsIntrinsicSize } from './easy/file-preview';
 import { forgetFrameHistory, noteBrowserApps, resumableFrameHistory } from './easy/frame-history';
-import { type deriveContext, type OutputItem, type TurnSource } from './shared/derive-panels';
+import type { OutputItem } from './shared/derive-panels';
 import { usePanelDerivations } from './shared/use-panel-derivations';
 import { usePanelHandoffs } from './shared/use-panel-handoffs';
 import { useDeliverableReadiness } from './shared/use-deliverable-readiness';
@@ -85,59 +83,9 @@ export type OpenSource = 'row' | 'auto' | 'chip' | 'nav' | 'quick' | 'restore';
 /** How long a remembered file preview waits for the transcript to derive its output. */
 const FILE_RESTORE_WAIT_MS = 10_000;
 
-export interface SessionPanelValue {
-  sessionId: string;
-  projectId?: string;
-  projectSessionId?: string;
-  /** The session's computer is still starting (the boot shell). Tool cards
-   *  draw their chrome around a status body until it is up. */
-  booting?: boolean;
-
-  /** Card data — everything the floating overlay renders. */
-  files: OutputItem[];
-  context: ReturnType<typeof deriveContext>;
-  /** Every web page the session read (`deriveTurnSources`): the Sources card. */
-  sources: TurnSource[];
-  apps: OutputItem[];
-  /** The session works now: lists that poll (Background tasks) poll faster. */
-  isSessionBusy: boolean;
-
-  /** Detail-panel state — everything the side panel renders. */
-  detail: Detail | null;
-  terminalOpen: boolean;
-  terminalSwap: boolean;
-
-  openDetail: (next: Detail) => void;
-  handleOpenOutput: (output: OutputItem, siblings?: OutputItem[], source?: OpenSource) => void;
-  closeDetail: () => void;
-  openTerminal: () => void;
-  closeTerminal: () => void;
-  openBrowser: (target?: { url?: string; title?: string; sandboxId?: string }) => void;
-  openFiles: (changes?: boolean) => void;
-  openAudit: () => void;
-  openReminders: () => void;
-  openDesktop: () => void;
-}
-
-/**
- * Exported so a test can inject a stub value and render the cards (or
- * `ActionPanel`) without standing up the whole provider — which pulls in the
- * sandbox proxy, react-query and four stores for behavior those tests are not
- * about. That seam is the main practical dividend of hoisting the state here.
- */
-export const SessionPanelContext = createContext<SessionPanelValue | null>(null);
-
-/**
- * The panel value, or null outside a provider.
- *
- * Optional on purpose, exactly as `useOptionalSidebar` is: `SessionChat` has a
- * second call site in `legacy-subagent-chat.tsx` that renders it read-only and
- * OUTSIDE `SessionLayout`. The floating overlay self-gates to null there rather
- * than every call site having to know which tree it is in.
- */
-export function useOptionalSessionPanel(): SessionPanelValue | null {
-  return useContext(SessionPanelContext);
-}
+export { SessionPanelContext, useOptionalSessionPanel } from '../../internal/stores/session-panel-context';
+export type { SessionPanelValue } from '../../internal/stores/session-panel-context';
+import { SessionPanelContext, useOptionalSessionPanel, type SessionPanelValue } from '../../internal/stores/session-panel-context';
 
 /**
  * A tool card's body: `boot` while the session's computer starts, `children`

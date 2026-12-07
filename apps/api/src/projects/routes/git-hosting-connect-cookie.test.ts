@@ -12,7 +12,7 @@ mock.module('../lib/git-admin-scope', () => ({
   gitAdminScope: async () => ({ projectId: PROJECT_ID, accountId: 'account-1', userId: 'user-1', projectRole: 'owner', effectiveRole: 'owner' }),
 }));
 const hosting = await import('../git-hosting');
-mock.module('../git-hosting', () => ({ ...hosting, startGitHostingConnection: async () => ({ authorization_url: 'https://gitlab.com/oauth/authorize', connection_id: 'connection-1' }) }));
+mock.module('../git-hosting', () => ({ ...hosting, startGitHostingConnection: async () => ({ authorization_url: 'https://gitlab.com/oauth/authorize', connection_id: 'connection-1', stateHash: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', callbackUrl: hosting.gitHostingCallbackUrl('http://internal.example/') }) }));
 
 const { projectsApp } = await import('../lib/app');
 (await import('./git-hosting')).registerGitHostingRoutes();
@@ -22,8 +22,9 @@ test('the binding cookie is Secure and scoped to the public callback path, prefi
     method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
   });
   expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ authorization_url: 'https://gitlab.com/oauth/authorize', connection_id: 'connection-1' });
   const cookie = response.headers.get('set-cookie') ?? '';
-  expect(cookie).toStartWith('kortix_git_oauth=');
+  expect(cookie).toStartWith('kortix_oauth_a1b2c3d4e5f60718=');
   expect(cookie).toContain('Path=/prefix/v1/connectors/oauth2/callback');
   expect(cookie).toContain('Secure');
   expect(cookie).toContain('HttpOnly');

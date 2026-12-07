@@ -114,5 +114,44 @@ export async function seedConfigWriters(projectId: string, accountId: string, pr
   const person = (userId: string): Actor => ({ userId, accountId, credential: { kind: 'jwt' }, ctx: {} });
   const agent: Actor = { userId: owner, accountId, credential: await tokenCredential(token.tokenId, accountId, sessionId), ctx: {} };
   const automerger: Actor = { userId: owner, accountId, credential: await tokenCredential(automergeToken.tokenId, accountId, automergeSessionId), ctx: {} };
-  return { owner: person(owner), editor: person(editor), filer: person(filer), agentWriter: person(agentWriter), agent, automerger, sessionId, ownerId: owner };
+  return {
+    owner: person(owner),
+    editor: person(editor),
+    filer: person(filer),
+    agentWriter: person(agentWriter),
+    agent,
+    automerger,
+    sessionId,
+    ownerId: owner,
+    filerId: filer,
+    /** The governed session's bearer, for a request over HTTP. */
+    agentToken: token.secretKey,
+  };
+}
+
+/**
+ * A new member of `accountId` whose role on `projectId` holds every Manager
+ * action except `without`, as a person actor. Synthetic name and
+ * `@example.test` address only.
+ */
+export async function seedMemberWithout(projectId: string, accountId: string, prefix: string, without: readonly string[]): Promise<Actor> {
+  const userId = crypto.randomUUID();
+  await db.execute(sql`
+    insert into auth.users (id, email, instance_id, aud, role, raw_user_meta_data)
+    values (${userId}::uuid, ${`${prefix}-${userId.slice(0, 8)}@example.test`}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', ${JSON.stringify({ name: 'Synthetic Member' })}::jsonb)`);
+  await insertIntoView(db, accountMembers, [{ userId, accountId, accountRole: 'member', isSuperAdmin: false }]);
+  const role = crypto.randomUUID();
+  await db.execute(sql`
+    insert into kortix.roles (role_id, account_id, key, name, scope_type, is_system)
+    values (${role}, ${accountId}, ${`${prefix}-without-${role.slice(0, 8)}`}, 'Manager without some actions', 'project', false)`);
+  await db.execute(sql`
+    insert into kortix.role_permissions (role_id, action)
+    select ${role}::uuid, rp.action from kortix.role_permissions rp
+      join kortix.roles r on r.role_id = rp.role_id
+     where r.account_id is null and r.key = 'manager' and rp.action not in (${sql.join(without.map((action) => sql`${action}`), sql`, `)})`);
+  await db.execute(sql`
+    insert into kortix.role_assignments (account_id, principal_type, principal_id, role_id, scope_type, scope_id)
+    values (${accountId}, 'user', ${userId}, ${role}, 'project', ${projectId})`);
+  clearAuthorizeCaches();
+  return { userId, accountId, credential: { kind: 'jwt' }, ctx: {} };
 }

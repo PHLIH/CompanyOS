@@ -1,9 +1,10 @@
 import { areValidConditions, isValidMatcher, MAX_POLICY_SETS_PER_CONNECTOR, MAX_RULES_PER_POLICY_SET, POLICY_SETS_UNSUPPORTED_PROVIDERS, policySetNameError } from '@kortix/manifest-schema';
-import { type DefaultMode, type ProjectPolicySpec, configReaderAt, extractProjectPolicies, projectPoliciesToManifestEntries, projectPolicySettingsToManifest, type ConnectorPolicyAction, type ConnectorPolicySpec, extractConnectors, extractAgents, grantsByAgent, loadManifestForEdit } from '../projects/surface';
+import { ConfigVolumeNoManifestError, synthesizeBlankManifest, type DefaultMode, type ProjectPolicySpec, configReaderAt, extractProjectPolicies, projectPoliciesToManifestEntries, projectPolicySettingsToManifest, type ConnectorPolicyAction, type ConnectorPolicySpec, extractConnectors, extractAgents, grantsByAgent, loadManifestForEdit, type ConfigWriterRef } from '../projects/surface';
 import { type RulesMatrix, rulesMatrix } from './agent-rules-matrix';
 import { normalizeConditions } from './policy';
 import { canonicalConnectorAlias } from '../shared/connector-alias';
 import { loadRow, mutateProjectConnectorManifest, type CrudResult } from './manifest-mutation';
+import { platformConnectorEntry } from './kortix-agent/host';
 
 const CONNECTOR_POLICY_ACTIONS: readonly ConnectorPolicyAction[] = [
   'always_run',
@@ -30,7 +31,14 @@ export async function readRulesManifest(
 ): Promise<Awaited<ReturnType<typeof loadManifestForEdit>> | null> {
   // `lazy`: picking the store reads no git; the git credential resolves inside the read.
   const reader = await configReaderAt(row, row.defaultBranch, { gitAuth: 'lazy' });
-  if (reader.store === 'volume') return loadManifestForEdit(row, reader, { rethrowReadErrors: true });
+  if (reader.store === 'volume') {
+    return loadManifestForEdit(row, reader).catch((error: unknown) => {
+      // A version with no kortix.yaml reads as no rule. This view is never saved:
+      // every writer re-reads through `loadManifestForEdit`, which refuses it.
+      if (error instanceof ConfigVolumeNoManifestError) return synthesizeBlankManifest({ name: row.name, manifestPath: row.manifestPath });
+      throw error;
+    });
+  }
   return loadManifestForEdit(row, reader).catch(() => null);
 }
 
@@ -122,6 +130,17 @@ function cleanRules(
 }
 
 /**
+ * A platform connector (`kortix`, `kortix_toolbox`) is in every project with
+ * no kortix.yaml entry: the first rule a person saves on it adds the entry to
+ * `current`. Null for any other slug.
+ */
+function withPlatformEntry(current: Record<string, unknown>[], slug: string): Record<string, unknown> | null {
+  const entry = platformConnectorEntry(slug);
+  if (entry) current.push(entry);
+  return entry;
+}
+
+/**
  * Replace a connector's rules in kortix.yaml, commit, re-sync (→
  * connector_policies / connector_policy_sets, which the gateway enforces).
  * Without `policySet` it replaces the base `policies:`; with it, the rules of
@@ -133,6 +152,8 @@ export async function setConnectorPoliciesInManifest(
   slug: string,
   policies: ConnectorPolicySpec[],
   policySet?: string | null,
+  /** Who writes: a manifest read from the config volume is saved there as this writer. */
+  writer?: ConfigWriterRef,
 ): Promise<CrudResult> {
   const clean = cleanRules(policies);
   if (!clean.ok) return clean;
@@ -146,7 +167,7 @@ export async function setConnectorPoliciesInManifest(
     `the connector ${slug} policies were being updated`,
     (manifest) => {
       const current = connectorEntries(manifest);
-      const entry = current.find((candidate) => candidate?.slug === slug);
+      const entry = current.find((candidate) => candidate?.slug === slug) ?? withPlatformEntry(current, slug);
       if (!entry) return { ok: false, error: 'connector not found', status: 404 };
 
       if (policySet) {
@@ -172,6 +193,7 @@ export async function setConnectorPoliciesInManifest(
       };
     },
     slug,
+    writer,
   );
 }
 
@@ -246,7 +268,7 @@ function policySetTarget(
   | { ok: true; current: Record<string, unknown>[]; entry: Record<string, unknown> }
   | ReturnType<typeof policySetError> {
   const current = connectorEntries(manifest);
-  const entry = current.find((candidate) => candidate?.slug === slug);
+  const entry = current.find((candidate) => candidate?.slug === slug) ?? withPlatformEntry(current, slug);
   if (!entry) return policySetError(404, 'connector_not_found', 'connector not found');
   const provider = typeof entry.provider === 'string' ? entry.provider.trim().toLowerCase() : '';
   if ((POLICY_SETS_UNSUPPORTED_PROVIDERS as readonly string[]).includes(provider)) {
@@ -297,6 +319,8 @@ export async function upsertConnectorPolicySetInManifest(
   description: string | null | undefined,
   /** Replace the set's rules in the same commit (a template). */
   policies?: Array<{ match: string; action: ConnectorPolicyAction }>,
+  /** Who writes: a manifest read from the config volume is saved there as this writer. */
+  writer?: ConfigWriterRef,
 ): Promise<CrudResult & { created?: boolean }> {
   const bad = checkSetName(name);
   if (bad) return bad;
@@ -331,6 +355,7 @@ export async function upsertConnectorPolicySetInManifest(
       };
     },
     slug,
+    writer,
   );
   return result.ok ? { ...result, created } : result;
 }
@@ -345,6 +370,8 @@ export async function renameConnectorPolicySetInManifest(
   slug: string,
   from: string,
   to: string,
+  /** Who writes: a manifest read from the config volume is saved there as this writer. */
+  writer?: ConfigWriterRef,
 ): Promise<CrudResult> {
   const bad = checkSetName(to);
   if (bad) return bad;
@@ -372,6 +399,7 @@ export async function renameConnectorPolicySetInManifest(
       return { ok: true, commitMessage: `chore: rename ${slug} policy set ${from} to ${to}` };
     },
     slug,
+    writer,
   );
 }
 
@@ -385,6 +413,8 @@ export async function deleteConnectorPolicySetInManifest(
   accountId: string,
   slug: string,
   name: string,
+  /** Who writes: a manifest read from the config volume is saved there as this writer. */
+  writer?: ConfigWriterRef,
 ): Promise<CrudResult> {
   return mutateProjectConnectorManifest(
     projectId,
@@ -410,6 +440,7 @@ export async function deleteConnectorPolicySetInManifest(
       return { ok: true, commitMessage: `chore: delete ${slug} policy set ${name}` };
     },
     slug,
+    writer,
   );
 }
 
@@ -456,6 +487,8 @@ export async function setProjectPoliciesInManifest(
   accountId: string,
   policies: ProjectPolicySpec[],
   defaultMode: DefaultMode,
+  /** Who writes: a manifest read from the config volume is saved there as this writer. */
+  writer?: ConfigWriterRef,
 ): Promise<CrudResult> {
   // Validate against the parser before writing — same rules the runtime enforces.
   for (const [i, p] of policies.entries()) {
@@ -500,6 +533,8 @@ export async function setProjectPoliciesInManifest(
 
       return { ok: true, commitMessage: 'chore: update connector policies' };
     },
+    undefined,
+    writer,
   );
 }
 

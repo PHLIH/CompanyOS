@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { db } from '../shared/db';
 import { encryptProjectSecret } from '../projects/secrets';
-import { browserBoundVerifier } from './oauth2-browser-binding';
+import { browserBoundVerifier, browserBindingCookieName } from './oauth2-browser-binding';
 import { createHash } from 'node:crypto';
 import { nativeOAuth2CallbackApp } from './oauth2-callback';
 import { resolveConnectionCredentialValue } from './credentials';
@@ -30,7 +30,8 @@ beforeAll(async () => {
 });
 afterAll(async () => { await db.delete(accounts).where(eq(accounts.accountId, accountId)); });
 test('native callback HTTP refuses absent and mismatched browser cookies without consuming state', async () => {
-  for (const cookie of ['', 'kortix_git_oauth=wrong-browser']) {
+  const cookieName = browserBindingCookieName(createHash('sha256').update(state).digest('hex'));
+  for (const cookie of ['', `${cookieName}=wrong-browser`]) {
     const response = await app.request(`/v1/connectors/oauth2/callback?state=${state}&code=synthetic-code`, { headers: cookie ? { cookie } : {} });
     expect(response.status).toBe(302);
     expect(new URL(response.headers.get('location') ?? '').searchParams.get('oauth2_error')).toBe('invalid_state');

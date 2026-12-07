@@ -288,7 +288,7 @@ function TemplateCard({
     onError: (err: Error) => errorToast(err.message || tI18nComplete('texta422c2e168e4')),
   });
 
-  const stateInfo = describeState(template.provider_state || template.daytona_state, {
+  const stateInfo = describeState(template.provider_state, {
     active: t('states.ready'),
     pulling: t('states.pulling'),
     building: t('states.building'),
@@ -324,12 +324,12 @@ function TemplateCard({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-foreground truncate text-sm font-medium">{template.name}</span>
               {header.showSlug ? (
-                <Badge variant="secondary" size="sm">
+                <Badge variant="secondary">
                   {template.slug}
                 </Badge>
               ) : null}
               {header.showDefaultBadge ? (
-                <Badge variant="muted" size="sm">
+                <Badge variant="muted">
                   {t('defaultBadge')}
                 </Badge>
               ) : null}

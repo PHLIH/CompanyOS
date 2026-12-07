@@ -19,8 +19,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { eq, and, desc, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../shared/db';
 import { anyAccountMembershipOf } from '../iam/membership-read';
-import { hashSecretKey, randomAlphanumeric, verifySecretKey } from '../shared/crypto';
-import { hashSecretKeyAsync } from '../shared/token-hash';
+import { hashSecretKey, randomAlphanumeric, secretKeyHashIsCurrent, verifySecretKey } from '../shared/crypto';
+import { scryptHashCandidatesAsync } from '../shared/token-hash';
 import { supabaseAuth } from '../middleware/auth';
 import { config } from '../config';
 import {
@@ -187,7 +187,17 @@ function isPublicClient(client: ClientRow): boolean {
 function authenticateClient(client: ClientRow, clientSecret: string | undefined): boolean {
   if (isPublicClient(client)) return !clientSecret;
   if (!clientSecret) return false;
-  return verifySecretKey(clientSecret, client.clientSecretHash);
+  if (!verifySecretKey(clientSecret, client.clientSecretHash)) return false;
+  // A secret hashed with the previous master key moves to the current one
+  // (shared/master-key.ts); the guard leaves a concurrent change alone.
+  if (!secretKeyHashIsCurrent(clientSecret, client.clientSecretHash)) {
+    void db
+      .update(oauthClients)
+      .set({ clientSecretHash: hashSecretKey(clientSecret) })
+      .where(and(eq(oauthClients.clientId, client.clientId), eq(oauthClients.clientSecretHash, client.clientSecretHash)))
+      .catch(() => {});
+  }
+  return true;
 }
 
 /**
@@ -449,6 +459,9 @@ oauthApp.openapi(
   createRoute({
     method: 'get',
     path: '/.well-known/oauth-authorization-server',
+    operationId: 'oauth.metadata.get',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['oauth'],
     summary: 'RFC 8414 authorization-server metadata (mirror of the API-root document)',
     responses: {
@@ -469,6 +482,9 @@ oauthApp.openapi(
   createRoute({
     method: 'get',
     path: '/authorize',
+    operationId: 'oauth.authorize.start',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'human',
     tags: ['oauth'],
     summary: 'OAuth 2.1 authorization endpoint (PKCE) — redirects to consent',
     request: {
@@ -583,6 +599,9 @@ oauthApp.openapi(
   createRoute({
     method: 'get',
     path: '/authorize/consent/{requestId}',
+    operationId: 'oauth.authorize.consent.get',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'human',
     tags: ['oauth'],
     summary: 'Fetch a pending authorization request for the consent screen',
     ...auth,
@@ -652,6 +671,9 @@ oauthApp.openapi(
   createRoute({
     method: 'post',
     path: '/authorize/consent',
+    operationId: 'oauth.authorize.consent.submit',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'human',
     tags: ['oauth'],
     summary: 'Approve or deny a pending authorization request',
     ...auth,
@@ -792,6 +814,9 @@ oauthApp.openapi(
   createRoute({
     method: 'post',
     path: '/register',
+    operationId: 'oauth.clients.register',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['oauth'],
     summary: 'RFC 7591 dynamic client registration (public PKCE clients, e.g. MCP clients)',
     request: { body: { content: { 'application/json': { schema: z.any() } } } },
@@ -891,6 +916,9 @@ oauthApp.openapi(
   createRoute({
     method: 'post',
     path: '/token',
+    operationId: 'oauth.tokens.exchange',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['oauth'],
     summary: 'OAuth 2.1 token endpoint (authorization_code / refresh_token grants)',
     request: {
@@ -1086,13 +1114,13 @@ async function handleRefreshTokenGrant(c: Context, body: Record<string, any>, cl
   if (!refreshTokenRaw)
     return c.json({ error: 'invalid_request', error_description: 'Missing refresh_token' }, 400);
 
-  const refreshHash = await hashSecretKeyAsync(refreshTokenRaw);
+  const refreshHashes = await scryptHashCandidatesAsync(refreshTokenRaw);
   const [refreshRow] = await db
     .select()
     .from(oauthRefreshTokens)
     .where(
       and(
-        eq(oauthRefreshTokens.tokenHash, refreshHash),
+        inArray(oauthRefreshTokens.tokenHash, refreshHashes),
         eq(oauthRefreshTokens.clientId, client.clientId),
       ),
     )
@@ -1165,6 +1193,9 @@ oauthApp.openapi(
   createRoute({
     method: 'post',
     path: '/revoke',
+    operationId: 'oauth.tokens.revoke',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['oauth'],
     summary: 'Revoke an access or refresh token (RFC 7009)',
     request: {
@@ -1197,13 +1228,13 @@ oauthApp.openapi(
     const now = new Date();
     let revoked = false;
     if (isOAuthRefreshToken(token)) {
-      const tokenHash = await hashSecretKeyAsync(token);
+      const tokenHashes = await scryptHashCandidatesAsync(token);
       const rows = await db
         .update(oauthRefreshTokens)
         .set({ revokedAt: now })
         .where(
           and(
-            eq(oauthRefreshTokens.tokenHash, tokenHash),
+            inArray(oauthRefreshTokens.tokenHash, tokenHashes),
             eq(oauthRefreshTokens.clientId, client.clientId),
             isNull(oauthRefreshTokens.revokedAt),
           ),
@@ -1217,13 +1248,13 @@ oauthApp.openapi(
       }
       revoked = rows.length > 0;
     } else if (isOAuthAccessToken(token)) {
-      const tokenHash = await hashSecretKeyAsync(token);
+      const tokenHashes = await scryptHashCandidatesAsync(token);
       const rows = await db
         .update(oauthAccessTokens)
         .set({ revokedAt: now })
         .where(
           and(
-            eq(oauthAccessTokens.tokenHash, tokenHash),
+            inArray(oauthAccessTokens.tokenHash, tokenHashes),
             eq(oauthAccessTokens.clientId, client.clientId),
             isNull(oauthAccessTokens.revokedAt),
           ),
@@ -1300,6 +1331,9 @@ oauthApp.openapi(
   createRoute({
     method: 'get',
     path: '/grants',
+    operationId: 'oauth.grants.list',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'human',
     tags: ['oauth'],
     summary: 'List the apps you approved (connected apps)',
     ...auth,
@@ -1383,6 +1417,9 @@ oauthApp.openapi(
   createRoute({
     method: 'delete',
     path: '/grants/{clientId}',
+    operationId: 'oauth.grants.delete',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'human',
     tags: ['oauth'],
     summary: 'Revoke an app you approved: its consent and every live token it holds for you',
     ...auth,
@@ -1444,6 +1481,9 @@ oauthApp.openapi(
   createRoute({
     method: 'get',
     path: '/userinfo',
+    operationId: 'oauth.userinfo.get',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['oauth'],
     summary: 'OAuth userinfo (requires the `profile` or `email` scope)',
     ...auth,

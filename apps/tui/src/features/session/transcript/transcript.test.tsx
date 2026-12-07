@@ -618,6 +618,31 @@ describe('<Transcript/> scroll follow', () => {
   }, 15_000);
 });
 
+describe('<Transcript/> scroll follow, one line up', () => {
+  test('a reader one line above the bottom is not pulled back down by the next delta', async () => {
+    const thread = () =>
+      Array.from({ length: 12 }, (_, index) =>
+        message(`m${index}`, index % 2 ? 'assistant' : 'user', [textPart(`p${index}`, `line ${index}`)]),
+      );
+    const session = fakeSession({ messages: thread(), isBusy: true });
+    const { flush, renderer } = await render(session);
+    await settle(flush);
+    const box = () => findScrollBox(renderer.root);
+    await act(async () => box().scrollBy(-1));
+    await flush();
+    const reading = box().scrollTop;
+    await act(async () => {
+      useSessionStateStore.getState().hydrate('s1', [
+        ...thread(),
+        message('m12', 'assistant', [textPart('p12', 'a streamed\nreply')]),
+      ] as unknown as MessageWithParts[]);
+    });
+    await settle(flush);
+    expect(box().scrollTop).toBe(reading);
+    renderer.destroy();
+  }, 15_000);
+});
+
 describe('<Transcript/> show card', () => {
   test('a show after other tools is its own card with its title and link, never folded into the steps', async () => {
     const url = 'https://kortix.test/projects/11111111-2222-4333-8444-555555555555/artifacts/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';

@@ -1,15 +1,18 @@
 'use client';
 
 /**
- * Workspace settings › General › Cloud browser (flag `session_browser`): the
- * settings each session's own cloud browser is created with. A session that
- * uses a Browser account takes that account's settings instead. The fields
- * are the Browser connector's (`BrowserSettingsFields`, one settings model for
- * every Kortix browser); the API checks every value. A change applies to
- * session browsers started after it.
+ * The Browser connector's page › Cloud browser (flag `platinum_browser`): the
+ * settings a fresh browser (`open` with no account, and agent-browser in a
+ * session) is created with. A Browser account's browser takes that account's
+ * settings instead. The fields are the Browser connector's
+ * (`BrowserSettingsFields`, one settings model for every Kortix browser); the
+ * API checks every value. A change applies to browsers started after it.
+ * Saving needs project.settings.write.
  */
 
 import { useBrowserDefaults, useFeatureFlag, useUpdateBrowserDefaults } from '@kortix/sdk/react';
+import { PROJECT_ACTIONS } from '../../internal/lib/project-actions';
+import { useProjectCan } from '../../internal/lib/use-project-can';
 import { useEffect, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
@@ -20,9 +23,10 @@ import { Skeleton } from '../../primitives/skeleton';
 import { successToast } from '../../primitives/toast';
 import { BrowserSettingsFields, draftFrom, draftToInput, type SettingsDraft } from './browser-accounts';
 
-export function WorkspaceBrowserDefaults({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
+export function WorkspaceBrowserDefaults({ projectId }: { projectId: string }) {
   const t = useTranslations('browserDefaults');
-  const enabled = useFeatureFlag(projectId, 'session_browser').enabled;
+  const enabled = useFeatureFlag(projectId, 'platinum_browser').enabled;
+  const canEdit = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE).allowed === true;
   const defaults = useBrowserDefaults(projectId, { enabled });
   const update = useUpdateBrowserDefaults(projectId);
   const [draft, setDraft] = useState<SettingsDraft | null>(null);
@@ -68,6 +72,7 @@ export function WorkspaceBrowserDefaults({ projectId, canEdit }: { projectId: st
               countries={defaults.data.countries}
               withCountry
               customProxy={false}
+              autoNetwork
             />
           </fieldset>
           <p className="text-muted-foreground text-xs">{t('headlessHint')}</p>

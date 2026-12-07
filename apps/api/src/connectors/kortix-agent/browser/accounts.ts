@@ -27,6 +27,8 @@ import { connectConnection, revokeConnections } from '../../connection-status';
 import { upsertConnectorInManifest } from '../../manifest-crud';
 import { KORTIX_AGENT_SLUGS, KORTIX_AGENT_TITLES, kortixAgentMcpUrl, kortixAgentServiceForUrl } from '../host';
 import { ensureKortixAgentAccount } from '../provision';
+import { CAPTCHA_CREATE_FIELD } from './captcha';
+import { notifyBrowserRequestEnded } from './handoff';
 import { CONNECT_LEASE_MINUTES, agentLeaseMinutes, decideLease, holderFor, type LeaseKind } from './lease';
 import { placeNextToBoxes } from './placement';
 import * as platinum from './platinum';
@@ -277,7 +279,11 @@ async function ensureBrowser(
   // The settings as they are now: a change since the last open applies here.
   const settings = accountSettings(current);
   // Chromium next to the session boxes unless the account names a region; its exit stays the account's (./placement.ts).
-  const fields = await placeNextToBoxes(browserCreateFields(settings, { purpose, customProxy: await customProxyFor(current, settings) }), current.projectId);
+  // CAPTCHAs solved where Platinum grants it (./captcha.ts); Platinum never moves a profile's exit for one.
+  const fields = await placeNextToBoxes(
+    { ...browserCreateFields(settings, { purpose, customProxy: await customProxyFor(current, settings) }), ...CAPTCHA_CREATE_FIELD },
+    current.projectId,
+  );
   if (!current.pendingBrowserKey) {
     const claimed = await claimCreate(current, purpose);
     if (!claimed.pendingBrowserKey) {
@@ -326,7 +332,7 @@ async function ensureBrowser(
   if (!bound) {
     // The lease that started this create ended (or changed hands) while Platinum was creating the browser:
     // binding it would hand another holder's lease a browser it never asked for. Charge it and delete it.
-    if (!run.closedAt) await meterBrowserOpened(run, connectionId, (await timesRequest)?.startedAt ?? null);
+    if (!run.closedAt) await meterBrowserOpened(run, connectionId, platinum.billedFrom(browser, (await timesRequest)?.startedAt ?? null));
     const usage = await platinum.getBrowser(browser.id).then((b) => b?.usage ?? null).catch(() => null);
     await platinum.deleteBrowser(browser.id);
     await closeRun(browser.id, 'stray', usage);
@@ -335,9 +341,9 @@ async function ensureBrowser(
   const updated = bound;
   // A run already closed (a concurrent cleanup recorded this browser as a stray and deleted it) was charged there.
   if (!run.closedAt) {
-    // Platinum bills from its sandbox's start, seconds (on a slow start, a minute) before the create answers.
+    // Platinum bills from the browser's hand-out (platinum.billedFrom), the instant the create answered with it.
     const times = await timesRequest;
-    await meterBrowserOpened(run, connectionId, times?.startedAt ?? null);
+    await meterBrowserOpened(run, connectionId, platinum.billedFrom(browser, times?.startedAt ?? null));
   }
   return { row: updated, browser };
 }
@@ -473,8 +479,9 @@ async function recordStrayRun(row: AccountRow, browser: platinum.PlatinumBrowser
     .limit(1);
   if (known) return;
   const times = browser.sandbox_id ? await platinum.getSandboxTimes(browser.sandbox_id) : null;
-  // A sandbox that never started is not billed by Platinum.
-  if (!times?.startedAt) return;
+  // A sandbox that never started, or a browser never handed out (a create that failed), is not billed by Platinum.
+  const from = platinum.billedFrom(browser, times?.startedAt ?? null);
+  if (!times?.startedAt || !from) return;
   const metadata = (browser as { metadata?: Record<string, unknown> }).metadata ?? {};
   const purpose: LeaseKind = metadata.kortix_purpose === 'connect' ? 'connect' : 'agent';
   const sessionId = typeof metadata.kortix_session === 'string' && metadata.kortix_session ? metadata.kortix_session : null;
@@ -487,11 +494,11 @@ async function recordStrayRun(row: AccountRow, browser: platinum.PlatinumBrowser
     purpose,
     platinumBrowserId: browser.id,
     platinumSandboxId: browser.sandbox_id ?? null,
-    openedAt: times.startedAt,
+    openedAt: from,
   });
   // A create that answered meanwhile recorded it first: that run carries its charge.
   if (!created) return;
-  await meterBrowserOpened(run, row.connectionId, times.startedAt);
+  await meterBrowserOpened(run, row.connectionId, from);
   if (times.stoppedAt && times.stoppedAt > times.startedAt && (times.state === 'stopped' || times.state === 'archived')) {
     await meterBrowserPaused(run.runId, times.stoppedAt);
   } else {
@@ -961,6 +968,25 @@ export async function completeConnect(input: { projectId: string; connectionId: 
   const updated = await updateAccount(row.browserAccountId, { state: 'connected', stateReason: null, lastSavedAt: new Date() });
   // The account reads as signed in wherever connector accounts are listed.
   await ensureKortixAgentAccount({ projectId: row.projectId, connectorId: row.connectorId, connectionId: connection.connectionId, service: 'browser' });
+  // The session whose agent added the account waits for this sign-in: resume it, once, as Done on request_human does.
+  // Best effort, like the notice itself: the sign-in is saved either way.
+  const waiting = await takeSigninSession(connection.connectionId).catch((error) => {
+    logger.warn('[browser-connector] could not read the session waiting for this sign-in', { connection_id: connection.connectionId, error: String(error).slice(0, 300) });
+    return null;
+  });
+  // Only a private session of this workspace that works for the person who pressed Done: a stale or foreign key resumes nothing.
+  const resumes =
+    waiting !== null &&
+    (await resolveSessionPersonalOwner({ projectId: row.projectId, sessionId: waiting, legacyUserId: null, strict: true }).catch(() => null)) === input.userId;
+  if (waiting && resumes) {
+    await notifyBrowserRequestEnded({
+      sessionId: waiting,
+      handoffId: `signin-${connection.connectionId}-${updated.lastSavedAt?.getTime() ?? Date.now()}`,
+      reason: connection.label,
+      outcome: 'signed_in',
+      actorUserId: input.userId,
+    });
+  }
   return { account: await viewOne(updated, connection, holder), saved };
 }
 
@@ -1115,6 +1141,31 @@ export async function getBrowserAccountView(projectId: string, connectionId: str
 /** The settings an agent may choose when it adds an account. A custom proxy and its sign-in stay a person's to enter. */
 const AGENT_CREATE_SETTINGS = ['display', 'os', 'proxy', 'idle_minutes', 'max_minutes'] as const;
 
+/** The connection's metadata key that names the session waiting for the account's first sign-in. */
+const SIGNIN_SESSION_KEY = 'browser_signin_session';
+
+/** Remember the session that added the account, so Done on the sign-in resumes it. */
+async function recordSigninSession(connectionId: string, sessionId: string): Promise<void> {
+  await db
+    .update(connectorConnections)
+    .set({ metadata: sql`coalesce(${connectorConnections.metadata}, '{}'::jsonb) || jsonb_build_object(${SIGNIN_SESSION_KEY}::text, ${sessionId}::text)` })
+    .where(eq(connectorConnections.connectionId, connectionId));
+}
+
+/** Clear the waiting session and answer it, or null when there is none (or another Done took it first: one UPDATE). */
+async function takeSigninSession(connectionId: string): Promise<string | null> {
+  const rows = (await db.execute(sql`
+    update kortix.connector_connections c
+       set metadata = c.metadata - ${SIGNIN_SESSION_KEY}::text
+      from (select connection_id, metadata->>${SIGNIN_SESSION_KEY}::text as session_id
+              from kortix.connector_connections
+             where connection_id = ${connectionId}
+               for update) old
+     where c.connection_id = old.connection_id and old.session_id is not null
+    returning old.session_id as session_id`)) as unknown as Array<{ session_id: string | null }>;
+  return rows[0]?.session_id ?? null;
+}
+
 /**
  * `create_account`: an agent adds an account for the person its session works for, through
  * {@link createBrowserAccount}, the Add account route's create. That person is the one whose own accounts
@@ -1150,6 +1201,8 @@ export async function createForCaller(input: { projectId: string; caller: Browse
     euBoundary: (await accountDataBoundary(accountId)) === 'eu',
   });
   const base = { account: account.label, connection_id: account.connection_id, state: account.state };
+  // Done on the sign-in resumes this session (completeConnect).
+  if (connect.status !== 'not_needed' && caller.sessionId) await recordSigninSession(account.connection_id, caller.sessionId);
   if (connect.status === 'not_needed') {
     return { ...base, sign_in_needed: false, next: `A blank profile, signed in to nothing. Call open with --account "${account.label}" now.` };
   }
@@ -1159,7 +1212,7 @@ export async function createForCaller(input: { projectId: string; caller: Browse
     person_url: personUrl(projectId, account.connection_id),
     next:
       `Post person_url in the chat: it opens the live browser on ${account.site.host}, where the person signs in (two-factor included) and presses Done. ` +
-      `Then call status with --account "${account.label}" until state is "connected", and open it. Never type a password for them.`,
+      `Then end your turn: say only what the person must do; never mention timers, waking or schedules (sign in there, press Done). Set no follow-up. After their Done, open it with --account "${account.label}". Never type a password for them.`,
   };
 }
 
@@ -1268,6 +1321,9 @@ export async function closeForCaller(input: { projectId: string; connectionId: s
         return null;
       });
   }
+  // A clean close for the session's agent-browser (CDP close 1008), so its next command launches again at once:
+  // a browser deleted under an open connection left it waiting ~3 s first (dev, 2026-12-05).
+  if (row.platinumBrowserId) await platinum.dropCdpClients(row.platinumBrowserId).catch(() => {});
   await closeBrowser(row, 'closed');
   if (saved) await updateAccount(row.browserAccountId, { lastSavedAt: new Date() });
   return { closed: true, saved };

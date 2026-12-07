@@ -707,8 +707,13 @@ jobs:
       # residential charges from credits. Staging and prod leave it unset, so a
       # template that asks for it fails the session closed there. Rollback:
       # remove the key and redeploy.
+      #
+      # DB_POOL_MAX=4: dev's database pooler admits 50 session clients, and a
+      # roll of 2 API tasks beside 2 new ones plus the worker must fit with
+      # room for the migration job (apps/api/src/shared/database-capacity.ts,
+      # DEV_DB_POOL_MAX). Staging runs 4 too; the lock holders stay below it.
       KORTIX_ECS_ENV_OVERRIDES: >-
-        {"KORTIX_PREVIEW_BASE_DOMAIN":"p.kortix.com","KORTIX_PROJECT_SNAPSHOT_MODE":"prefer-s3","KORTIX_PROJECT_SNAPSHOT_S3_BUCKET":"kortix-dev-euc1-project-snapshots","KORTIX_PROJECT_SNAPSHOT_S3_REGION":"eu-central-1","KORTIX_PROJECT_SNAPSHOT_S3_ACCELERATE":"false","KORTIX_CAPTURE_S3_BUCKET":"kortix-dev-euc1-capture-store","KORTIX_CAPTURE_S3_REGION":"eu-central-1","KORTIX_CAPTURE_SQS_QUEUE_URL":"https://sqs.eu-central-1.amazonaws.com/935064898258/kortix-dev-euc1-capture-store-manifests","KORTIX_CAPTURE_STS_ROLE_ARN":"arn:aws:iam::935064898258:role/kortix-dev-euc1-capture-store-device","AUDIT_ARCHIVE_BUCKET":"kortix-dev-euc1-audit-archive","AUDIT_ARCHIVE_REGION":"eu-central-1","KORTIX_CONFIG_ARCHIVE_S3_BUCKET":"kortix-dev-euc1-project-snapshots","KORTIX_CONFIG_ARCHIVE_S3_REGION":"eu-central-1","KORTIX_CONFIG_ARCHIVE_RETAIN_PER_PROJECT":"0","KORTIX_PLATINUM_US_REGION":"us-east","KORTIX_PLATINUM_US_REGION_DEFAULT":"true","KORTIX_WORKSPACE_VOLUMES":"on","KORTIX_SHARED_DRIVES":"true","KORTIX_CHROME_ENABLED":"true","KORTIX_PLATINUM_RESIDENTIAL_PROXY":"true"}
+        {"KORTIX_PREVIEW_BASE_DOMAIN":"p.kortix.com","KORTIX_PROJECT_SNAPSHOT_MODE":"prefer-s3","KORTIX_PROJECT_SNAPSHOT_S3_BUCKET":"kortix-dev-euc1-project-snapshots","KORTIX_PROJECT_SNAPSHOT_S3_REGION":"eu-central-1","KORTIX_PROJECT_SNAPSHOT_S3_ACCELERATE":"false","KORTIX_CAPTURE_S3_BUCKET":"kortix-dev-euc1-capture-store","KORTIX_CAPTURE_S3_REGION":"eu-central-1","KORTIX_CAPTURE_SQS_QUEUE_URL":"https://sqs.eu-central-1.amazonaws.com/935064898258/kortix-dev-euc1-capture-store-manifests","KORTIX_CAPTURE_STS_ROLE_ARN":"arn:aws:iam::935064898258:role/kortix-dev-euc1-capture-store-device","AUDIT_ARCHIVE_BUCKET":"kortix-dev-euc1-audit-archive","AUDIT_ARCHIVE_REGION":"eu-central-1","KORTIX_CONFIG_ARCHIVE_S3_BUCKET":"kortix-dev-euc1-project-snapshots","KORTIX_CONFIG_ARCHIVE_S3_REGION":"eu-central-1","KORTIX_CONFIG_ARCHIVE_RETAIN_PER_PROJECT":"0","KORTIX_PLATINUM_US_REGION":"us-east","KORTIX_PLATINUM_US_REGION_DEFAULT":"true","KORTIX_WORKSPACE_VOLUMES":"on","KORTIX_SHARED_DRIVES":"true","KORTIX_CHROME_ENABLED":"true","KORTIX_PLATINUM_RESIDENTIAL_PROXY":"true","DB_POOL_MAX":"4"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure AWS credentials (OIDC)

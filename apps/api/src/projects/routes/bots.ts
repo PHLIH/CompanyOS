@@ -16,6 +16,8 @@ import {
   BotChannelSchema,
   BotChatSchema,
   BotCreateInputSchema,
+  BotImessageHandleListResponseSchema,
+  BotImessagePairingSchema,
   BotInboxCreateInputSchema,
   BotInboxItemSchema,
   BotInboxListResponseSchema,
@@ -24,6 +26,8 @@ import {
   BotMemberListResponseSchema,
   BotMemberSchema,
   BotRunListResponseSchema,
+  BotRunPlanBodySchema,
+  BotRunSchema,
   BotSchema,
   BotUpdateInputSchema,
 } from '@kortix/api-contract';
@@ -40,6 +44,7 @@ import { projectsApp } from '../lib/app';
 import type { ProjectRow } from '../lib/serializers';
 import { botActorGroupIds } from '../lib/bots/members';
 import * as bots from '../lib/bots/service';
+import { issueImessagePairing, listImessageHandles, removeImessageHandle } from '../lib/bots/imessage';
 
 type BotContextC = Context<AppEnv>;
 
@@ -47,6 +52,7 @@ const projectParams = z.object({ workspaceId: z.string() });
 const botParams = projectParams.extend({ botId: z.string() });
 const itemParams = botParams.extend({ itemId: z.string() });
 const channelParams = botParams.extend({ spaceId: z.string() });
+const handleParams = botParams.extend({ handle: z.string() });
 const memberParams = botParams.extend({ principalType: z.enum(['member', 'group']), principalId: z.string() });
 const BOT_ERRORS = errors(400, 403, 404);
 
@@ -109,6 +115,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots',
+      operationId: 'bots.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List the Bots the caller can use',
       description: 'Bots the caller can use, oldest first. `?archived=1` adds the archived Bots the caller can configure. Flag `kortix_bot`.',
@@ -126,6 +135,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/bots',
+      operationId: 'bots.create',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Create a Bot',
       description: 'The caller owns the new Bot. `agent_name` must be an agent of the workspace (null = the project default). `visibility` defaults to `private`. Flag `kortix_bot`.',
@@ -144,6 +156,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}',
+      operationId: 'bots.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'Read one Bot',
       description: 'The Bot with the caller\'s rights (`access`), its status and memory folders. Flag `kortix_bot`.',
@@ -158,6 +173,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/bots/{botId}',
+      operationId: 'bots.update',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Change a Bot',
       description: 'Needs `configure` (the owner or a workspace admin); a `visibility` change needs `share`. Flag `kortix_bot`.',
@@ -177,6 +195,9 @@ export function registerBotRoutes(): void {
       createRoute({
         method: 'post',
         path: `/{workspaceId}/bots/{botId}/${verb}`,
+        operationId: `bots.${verb}`,
+        'x-kortix-action': 'project.write',
+        'x-kortix-exposure': 'human',
         tags: ['bots'],
         summary: archived ? 'Archive a Bot' : 'Unarchive a Bot',
         description: `Needs \`configure\`. ${archived ? 'An archived Bot takes no chat and raises no inbox item; only people who can configure it see it.' : 'The Bot takes chats again.'} Idempotent. Flag \`kortix_bot\`.`,
@@ -192,6 +213,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/bots/{botId}/chat',
+      operationId: 'bots.chat.open',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'Get or create the Bot\'s chat',
       description:
@@ -209,6 +233,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}/runs',
+      operationId: 'bots.runs.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List a Bot\'s runs',
       description: 'Newest first. `configure`: every run. Otherwise the caller\'s own runs and the runs of channels the caller sees. Flag `kortix_bot`.',
@@ -221,8 +248,37 @@ export function registerBotRoutes(): void {
 
   projectsApp.openapi(
     createRoute({
+      method: 'put',
+      path: '/{workspaceId}/sessions/{sessionId}/plan',
+      operationId: 'bots.runs.plan.set',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
+      tags: ['bots'],
+      summary: "Set a Bot task's plan",
+      description:
+        "The task's session sends its whole plan, replacing the last one: at most 12 steps, each a title and `pending`, `in_progress` or `completed`. " +
+        "Only the task's own session token: `403` for any other caller, `404` when the session is no task of a Bot. Flag `kortix_bot`.",
+      ...auth,
+      request: {
+        params: projectParams.extend({ sessionId: z.string().min(1).max(128) }),
+        body: { content: { 'application/json': { schema: BotRunPlanBodySchema } }, required: true },
+      },
+      responses: { 200: json(BotRunSchema, 'The task with its plan'), ...BOT_ERRORS },
+    }),
+    handler(async (c, scope) => {
+      const body = await parseBody(c, BotRunPlanBodySchema);
+      if (body instanceof Response) return body;
+      return c.json(await bots.setBotRunPlan(scope.project, scope.actor, param(c, 'sessionId'), body.steps), 200);
+    }),
+  );
+
+  projectsApp.openapi(
+    createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}/inbox',
+      operationId: 'bots.inbox.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List a Bot\'s inbox',
       description: 'Newest first: the items for the caller and the items for anyone who can use the Bot. `?status=open|resolved` filters. Flag `kortix_bot`.',
@@ -241,6 +297,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/bots/{botId}/inbox',
+      operationId: 'bots.inbox.create',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'Raise an inbox item',
       description:
@@ -261,6 +320,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/bots/{botId}/inbox/{itemId}/resolve',
+      operationId: 'bots.inbox.resolve',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Answer an inbox item',
       description:
@@ -281,6 +343,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}/channels',
+      operationId: 'bots.channels.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List a Bot\'s channels',
       description: 'The channels the Bot is a member of that the caller sees. Flag `kortix_bot`.',
@@ -295,6 +360,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/bots/{botId}/channels/{spaceId}',
+      operationId: 'bots.channels.set',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Add a Bot to a channel',
       description: 'Needs `configure`, and the caller sees the channel (a member of a private one). A DM is not a channel: `400`. Idempotent. Flag `kortix_bot`.',
@@ -309,6 +377,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/bots/{botId}/channels/{spaceId}',
+      operationId: 'bots.channels.remove',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Remove a Bot from a channel',
       description: 'Needs `configure`. Removing a channel the Bot is not in is a no-op. Flag `kortix_bot`.',
@@ -326,6 +397,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}/members',
+      operationId: 'bots.members.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List the people and groups a Bot is shared with',
       description: 'Oldest first. The owner has no row. Needs `use` or `share`. Flag `kortix_bot`.',
@@ -340,6 +414,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/bots/{botId}/members/{principalType}/{principalId}',
+      operationId: 'bots.members.set',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Share a Bot with a person or a group',
       description:
@@ -358,6 +435,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/bots/{botId}/members/{principalType}/{principalId}',
+      operationId: 'bots.members.remove',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Stop sharing a Bot with a person or a group',
       description:
@@ -369,6 +449,64 @@ export function registerBotRoutes(): void {
     }),
     handler(async (c, scope) => {
       await bots.removeBotMember(scope.project, scope.actor, param(c, 'botId'), param(c, 'principalType'), param(c, 'principalId'));
+      return c.body(null, 204);
+    }),
+  );
+
+  // ─── iMessage (`kortix_bot` plus a configured iMessage provider) ────────────
+
+  projectsApp.openapi(
+    createRoute({
+      method: 'post',
+      path: '/{workspaceId}/bots/{botId}/imessage/pairing',
+      tags: ['bots'],
+      summary: 'Issue an iMessage pairing code for a Bot',
+      description:
+        'A single-use code for the caller and this Bot, valid 15 minutes. The caller texts `Connect to <Bot name>: <code>` to `line_handle` ' +
+        '(`sms_url` opens Messages with that text) and the number that sends it is paired with the Bot as the caller. A fourth live code ' +
+        'expires the oldest. Needs `use`. A session token is `403 bot_forbidden`. Flag `kortix_bot`; with no iMessage provider on the server, `404 imessage_unavailable`.',
+      ...auth,
+      request: { params: botParams },
+      responses: { 201: json(BotImessagePairingSchema, 'The pairing code'), ...BOT_ERRORS },
+    }),
+    handler(async (c, scope) => {
+      return c.json(await issueImessagePairing(scope.project, scope.actor, param(c, 'botId')), 201);
+    }),
+  );
+
+  projectsApp.openapi(
+    createRoute({
+      method: 'get',
+      path: '/{workspaceId}/bots/{botId}/imessage/handles',
+      tags: ['bots'],
+      summary: "List the caller's iMessage numbers paired with a Bot",
+      description:
+        "The caller's own paired numbers (E.164) and Apple ID emails, oldest first. Needs `use`. A session token is `403 bot_forbidden`. " +
+        'Flag `kortix_bot`. `available` is false (and `handles` empty) when the server has no iMessage provider.',
+      ...auth,
+      request: { params: botParams },
+      responses: { 200: json(BotImessageHandleListResponseSchema, 'The paired numbers'), ...BOT_ERRORS },
+    }),
+    handler(async (c, scope) => {
+      return c.json(await listImessageHandles(scope.project, scope.actor, param(c, 'botId')), 200);
+    }),
+  );
+
+  projectsApp.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/{workspaceId}/bots/{botId}/imessage/handles/{handle}',
+      tags: ['bots'],
+      summary: 'Unpair an iMessage number from a Bot',
+      description:
+        '`handle` is URL-encoded (`%2B15551230001`). Needs to be the person who paired the number, or `configure`. A number not paired ' +
+        'with this Bot is `404 bot_not_found`. A session token is `403 bot_forbidden`. Later texts from it are not delivered. Flag `kortix_bot`; with no iMessage provider on the server, `404 imessage_unavailable`.',
+      ...auth,
+      request: { params: handleParams },
+      responses: { 204: { description: 'Unpaired' }, ...BOT_ERRORS },
+    }),
+    handler(async (c, scope) => {
+      await removeImessageHandle(scope.project, scope.actor, param(c, 'botId'), param(c, 'handle'));
       return c.body(null, 204);
     }),
   );

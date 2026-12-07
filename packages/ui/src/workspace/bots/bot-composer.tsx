@@ -296,13 +296,9 @@ function ReplyChip({ target, onCancel }: { target: BotReplyTarget; onCancel: () 
         </span>
         <span className="text-muted-foreground">{` ${target.quote.replace(/\s+/g, ' ')}`}</span>
       </p>
-      <button type="button" className={REPLY_ICON_BUTTON} aria-label={t('chat.cancelReply')} onClick={cancel}>
-        <Close className="size-3.5" />
-      </button>
+      <Button variant="ghost" size="icon-xs" className="text-muted-foreground rounded-full" aria-label={t('chat.cancelReply')} onClick={cancel}>
+        <Close />
+      </Button>
     </div>
   );
 }
-
-/** The question tray's icon button, round to sit concentric in the pill. */
-const REPLY_ICON_BUTTON =
-  'text-muted-foreground hover:text-foreground hover:bg-muted inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors';

@@ -7,8 +7,8 @@
  * `gitCommitFiles` (the write path's read of its base), this file adds no
  * git call and no SQL.
  */
-import { manifestCandidatePaths } from '@kortix/manifest-schema';
-import { listRepoDirectory, listRepoFiles, prefetchRepoFiles, readManifestFromRepo, readRepoFile, readRepoFileBytes, resolveCommitSha } from '../git';
+import { manifestCandidatePaths, parseManifestText } from '@kortix/manifest-schema';
+import { isRepoFileNotFoundError, listRepoDirectory, listRepoFiles, prefetchRepoFiles, readManifestFromRepo, readRepoFile, readRepoFileBytes, resolveCommitSha } from '../git';
 import { resolveCommitShaAt } from '../git/commits';
 import { GitFileRevisionConflictError, commitMultipleFilesToBranch } from '../git/commit-writer';
 import { normalizeTreePath, refreshMirror } from '../git/mirror';
@@ -104,9 +104,58 @@ function assertChangePaths(write: ConfigWrite): void {
   }
 }
 
+/**
+ * What a manifest says about `config_validator`: `declared` when it parses
+ * and has the key; `unreadable` when it does not parse and the word appears
+ * anywhere in its text (it may declare one: fail closed); null otherwise.
+ */
+export type ManifestValidator = 'declared' | 'unreadable' | null;
+
+/**
+ * What the manifests at `ref` say about `config_validator`
+ * ({@link ManifestValidator}). Every file a reader could take as the manifest
+ * is read: the workspace's `manifestCandidatePaths(manifestPath)` and the
+ * root `kortix.yaml` / `kortix.yml` (a `manifest_path` naming a missing file
+ * must not hide the root one). `declared` from any file wins over
+ * `unreadable` from another. A read that fails for another reason than a
+ * missing file throws. The config git export (`config-git-export/`) checks
+ * the default branch with it.
+ */
+export async function gitManifestValidator(project: GitBackedProject, manifestPath: string | null, ref: string): Promise<ManifestValidator> {
+  const paths = [...new Set([...manifestCandidatePaths(manifestPath), 'kortix.yaml', 'kortix.yml'])];
+  let found: ManifestValidator = null;
+  for (const path of paths) {
+    let text: string;
+    try {
+      if (!normalizeTreePath(path)) continue;
+      text = await readRepoFile(project, path, ref);
+    } catch (err) {
+      // Absent, or a path no file can have (`manifest_path` with `..`): it declares nothing.
+      if (isRepoFileNotFoundError(err) || (err instanceof Error && err.message === 'Invalid path')) continue;
+      throw err;
+    }
+    const said = manifestTextValidator(text);
+    if (said === 'declared') return said;
+    found ??= said;
+  }
+  return found;
+}
+
+/** One manifest file's text: what it says about `config_validator` ({@link ManifestValidator}). */
+export function manifestTextValidator(text: string): ManifestValidator {
+  let raw: unknown;
+  try {
+    raw = parseManifestText(text);
+  } catch {
+    return text.includes('config_validator') ? 'unreadable' : null;
+  }
+  const declared = raw !== null && typeof raw === 'object' && !Array.isArray(raw) && (raw as Record<string, unknown>).config_validator !== undefined;
+  return declared ? 'declared' : null;
+}
+
 /** Git refuses an author name with no usable character (`' '`, `'.'`): `commit-tree` exits 128. */
 const NAMED = /[\p{L}\p{N}]/u;
-function gitAuthorName(label: string): string {
+export function gitAuthorName(label: string): string {
   return NAMED.test(label) ? label : 'Kortix';
 }
 

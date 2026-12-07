@@ -355,19 +355,21 @@ describe('path-form public shares delegate to the shared sandbox forwarder', () 
     expect(ingressResolves).toBe(2);
   });
 
-  test('a dead-signal 400 wakes the sandbox and re-resolves the ingress', async () => {
+  // Every upstream 400 is the box's own answer. This body was a provider's
+  // sandbox-down signal (Daytona, since removed); it no longer wakes the box.
+  test('an upstream 400 passes through with no wake and no re-resolve', async () => {
     let calls = 0;
     globalThis.fetch = (async () => {
       calls += 1;
-      return calls === 1
-        ? new Response('no IP address found', { status: 400 })
-        : new Response('ok', { status: 200 });
+      return new Response('no IP address found', { status: 400 });
     }) as unknown as typeof fetch;
 
     const res = await app().request(`/v1/p/public-share/${SHARE_TOKEN}/3000/`);
-    expect(res.status).toBe(200);
-    expect(wakes).toBe(1);
-    expect(ingressResolves).toBe(2);
+    expect(res.status).toBe(400);
+    expect(await res.text()).toBe('no IP address found');
+    expect(calls).toBe(1);
+    expect(wakes).toBe(0);
+    expect(ingressResolves).toBe(1);
   });
 });
 

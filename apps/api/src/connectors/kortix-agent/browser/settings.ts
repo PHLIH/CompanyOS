@@ -9,8 +9,18 @@
  * Mapped onto Platinum's POST /v1/browsers as Platinum Prod accepts it
  * (Platinum docs: browsers.md "Create a browser", browsers-identity.md):
  *
- *   country          fingerprint.country (languages and timezone), and the
+  *   country          fingerprint.country (languages and timezone), and the
  *                    managed proxy's exit country
+ *   proxy auto       a session's own browser only (no profile; the workspace default,
+ *                    ./session.ts SESSION_BROWSER_DEFAULTS): Platinum's mode "auto"
+ *                    picks the network per site: the browser's datacenter address first,
+ *                    a checked residential exit in `country` once a site blocks it,
+ *                    Google search kept direct, back to the datacenter address after
+ *                    clean loads, and CAPTCHAs solved where Platinum grants it. A
+ *                    Platinum that refuses it (not granted to the org, or older) gets
+ *                    proxy managed, as before (./platinum.ts createBrowser). Never a
+ *                    Browser account: an account is a profile, and a profile keeps one
+ *                    address for life (a sign-in that changes IP reads as stolen)
  *   proxy managed    proxy {type: managed, country}: one residential exit per
  *                    profile and country (sticky across opens)
  *   proxy custom     proxy {type: custom, server, username, password, country}:
@@ -37,11 +47,11 @@
  */
 import { BROWSER_COUNTRIES, type BrowserCountry, EU_BOUNDARY_COUNTRIES, parseCountry } from './site';
 
-export type BrowserProxyMode = 'managed' | 'none' | 'custom';
+export type BrowserProxyMode = 'auto' | 'managed' | 'none' | 'custom';
 export type BrowserDisplay = 'headful' | 'headless';
 export type BrowserOs = 'auto' | 'windows' | 'mac' | 'linux';
 
-export const BROWSER_PROXY_MODES: readonly BrowserProxyMode[] = ['managed', 'none', 'custom'];
+export const BROWSER_PROXY_MODES: readonly BrowserProxyMode[] = ['auto', 'managed', 'none', 'custom'];
 export const BROWSER_DISPLAYS: readonly BrowserDisplay[] = ['headful', 'headless'];
 export const BROWSER_OSES: readonly BrowserOs[] = ['auto', 'windows', 'mac', 'linux'];
 
@@ -103,6 +113,8 @@ export interface SettingsContext {
   regions: readonly string[] | null;
   /** The Kortix account's EU data boundary is on. */
   euBoundary: boolean;
+  /** The settings are the workspace's session-browser defaults, which may be `auto`; an account's never are. */
+  sessionDefaults?: boolean;
 }
 
 const has = (o: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(o, k) && o[k] !== undefined;
@@ -219,7 +231,10 @@ export function parseBrowserSettings(raw: unknown, ctx: SettingsContext): Settin
   }
 
   if (has(input, 'proxy')) {
-    if (!BROWSER_PROXY_MODES.includes(input.proxy as BrowserProxyMode)) return refuse('proxy', 'Pick managed, none or custom.');
+    if (!BROWSER_PROXY_MODES.includes(input.proxy as BrowserProxyMode)) return refuse('proxy', ctx.sessionDefaults ? 'Pick auto, managed or none.' : 'Pick managed, none or custom.');
+    if (input.proxy === 'auto' && !ctx.sessionDefaults) {
+      return refuse('proxy', 'A Browser account keeps one address for its sign-in: pick managed (a residential address that stays the same), none or custom.');
+    }
     next.proxy = input.proxy as BrowserProxyMode;
   }
   let customProxy: CustomProxyCredentials | null = null;
@@ -322,10 +337,14 @@ export function identityChanges(before: BrowserSettings, after: BrowserSettings)
   return changed;
 }
 
-/** The fields of POST /v1/browsers these settings set. `customProxy`: the account's sealed credentials, read at open. */
+/**
+ * The fields of POST /v1/browsers these settings set. `customProxy`: the account's sealed credentials,
+ * read at open. `profile` false: a session's own browser, the only one network `auto` reaches Platinum
+ * as mode "auto" for; with a profile (an account) `auto` is the managed exit, never a moving one.
+ */
 export function browserCreateFields(
   settings: BrowserSettings,
-  opts: { purpose: 'connect' | 'agent'; customProxy: CustomProxyCredentials | null },
+  opts: { purpose: 'connect' | 'agent'; customProxy: CustomProxyCredentials | null; profile?: boolean },
 ): Record<string, unknown> {
   const fingerprint: Record<string, string> = { country: settings.country };
   if (settings.os !== 'auto') fingerprint.platform = settings.os;
@@ -333,7 +352,8 @@ export function browserCreateFields(
   if (settings.timezone) fingerprint.timezone = settings.timezone;
   // A person signs in through the live view: that browser is headful whatever the account's display says.
   const fields: Record<string, unknown> = { headful: opts.purpose === 'connect' || settings.display === 'headful', fingerprint };
-  if (settings.proxy === 'managed') fields.proxy = { type: 'managed', country: settings.country };
+  if (settings.proxy === 'auto' && opts.profile === false) fields.mode = 'auto';
+  else if (settings.proxy === 'managed' || settings.proxy === 'auto') fields.proxy = { type: 'managed', country: settings.country };
   else if (settings.proxy === 'custom') {
     if (!opts.customProxy) throw new Error('a custom proxy needs its server');
     fields.proxy = { type: 'custom', ...opts.customProxy, country: settings.country };

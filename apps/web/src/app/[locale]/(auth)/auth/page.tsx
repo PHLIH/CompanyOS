@@ -22,7 +22,8 @@ import { errorToast } from '@kortix/ui/toast';
 import { AuthFrame } from '@kortix/ui/internal/auth/auth-card-shell';
 import { useKortixAuthFrame } from '@/features/auth/kortix-auth-frame';
 import { useAuth } from '@/features/providers/auth-provider';
-import { buildMobileSessionHandoffUrl } from '@/lib/auth/mobile-handoff';
+import { getBrowserSession, invalidateBrowserSession } from '@/lib/auth/browser-session';
+import { endServerSession } from '@/lib/auth/session-api';
 import {
   armPkceResumeGuard,
   consumePkceResumeGuard,
@@ -42,7 +43,7 @@ function AuthContent() {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { supabase, user, session, isLoading, bootstrapError } = useAuth();
+  const { user, session, isLoading, bootstrapError } = useAuth();
   const returnUrl = sanitizeAuthReturnUrl(
     searchParams.get('returnUrl') || searchParams.get('redirect'),
   );
@@ -54,6 +55,7 @@ function AuthContent() {
       : null;
   const hasStartedMobileHandoff = useRef(false);
   const hasResumedPkceCode = useRef(false);
+  const hasRecheckedExpiredSession = useRef(false);
 
   // A bounced-back PKCE code: the server-side exchange in /auth/callback failed
   // because this browser's verifier cookie did not survive the mailbox detour,
@@ -128,25 +130,33 @@ function AuthContent() {
     if (isLoading) return;
 
     if (user && sessionExpired) {
-      // Dead session, proven locally — clear it now and fall through to the
-      // real form on this same render pass rather than the placeholder.
+      // The access token this tab holds is past its expiry (the tab slept).
+      // Ask the server once: it refreshes from the HttpOnly cookie when the
+      // refresh token still lives (the user goes straight back), and answers
+      // no session when it does not (the form shows). The 2.5 s safety net
+      // below still shows the form if the answer never comes.
       //
       // NOT `performSignOut()`, which every logout CONTROL goes through. This
       // is session repair, not a logout: the user is already on `/auth`, and
       // the document navigation a logout performs would reload this page
       // without its `redirect`/`returnUrl` query — discarding the destination
-      // the middleware bounce carried here. `scope: 'local'` is the whole job,
-      // because the session is already dead server-side and there is nothing
-      // left to revoke.
-      setForceForm(true);
-      void supabase.auth.signOut({ scope: 'local' });
+      // the middleware bounce carried here.
+      if (hasRecheckedExpiredSession.current) {
+        setForceForm(true);
+        return;
+      }
+      hasRecheckedExpiredSession.current = true;
+      invalidateBrowserSession();
+      void getBrowserSession().catch(() => setForceForm(true));
       return;
     }
 
     if (refusedForMobileSso) {
       if (hasClearedForMobileSso.current) return;
       hasClearedForMobileSso.current = true;
-      void supabase.auth.signOut({ scope: 'local' }).finally(() => setMobileSsoCleared(true));
+      // Revoke this browser's session at GoTrue and expire its HttpOnly
+      // cookie; SSO starts once that has finished.
+      void endServerSession('local').finally(() => setMobileSsoCleared(true));
       return;
     }
 
@@ -157,19 +167,13 @@ function AuthContent() {
       // Do not fall through to the web dashboard on that second pass: it can
       // cancel the native handoff before the OS claims the app link.
       if (hasStartedMobileHandoff.current) return;
-      if (!session?.access_token || !session.refresh_token) return;
-
-      const handoffUrl = buildMobileSessionHandoffUrl({
-        origin: window.location.origin,
-        state: mobileCallbackState,
-        accessToken: session.access_token,
-        refreshToken: session.refresh_token,
-      });
-      if (handoffUrl) {
-        hasStartedMobileHandoff.current = true;
-        window.location.assign(handoffUrl);
-        return;
-      }
+      // The tokens the app needs live in the HttpOnly cookie: the server
+      // reads them and redirects to the hand-off URL (`/api/auth/mobile-handoff`).
+      hasStartedMobileHandoff.current = true;
+      const handoff = new URL('/api/auth/mobile-handoff', window.location.origin);
+      handoff.searchParams.set('state', mobileCallbackState);
+      window.location.assign(handoff.toString());
+      return;
     }
 
     router.replace(returnUrl);
@@ -179,9 +183,7 @@ function AuthContent() {
     refusedForMobileSso,
     returnUrl,
     router,
-    session,
     sessionExpired,
-    supabase,
     trustedUser,
     user,
   ]);

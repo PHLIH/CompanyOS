@@ -1,5 +1,5 @@
 /**
- * The session browser (flag `session_browser`): the box's launch/close/status
+ * The session browser (flag `platinum_browser`): the box's launch/close/status
  * routes, the person's Cloud browser panel routes and the workspace defaults.
  * Spec: tests/spec/end-to-end.md § Session browser. Source of truth:
  * apps/api/src/projects/routes/session-browser.ts and
@@ -100,11 +100,11 @@ flow(
           await owner.post(R.live, {}, { params: sessionParams }),
           await owner.get(R.defaults, { params }),
         ]) {
-          r.status(403).body().has('$.code', 'feature_disabled').has('$.feature', 'session_browser');
+          r.status(403).body().has('$.code', 'feature_disabled').has('$.feature', 'platinum_browser');
         }
       });
 
-      await world.setFeature('session_browser', true);
+      await world.setFeature('platinum_browser', true);
 
       await ctx.step('only the session launches its browser; only a person watches it', async () => {
         expectCode(await owner.post(R.launch, {}, { params }), 403, 'session_browser_session_only');
@@ -133,7 +133,7 @@ flow(
       await ctx.step('workspace defaults: the session defaults, every value checked server-side, a change kept', async () => {
         const d = (await owner.get(R.defaults, { params })).status(200).json<{ settings: Record<string, unknown>; countries: string[]; regions: unknown[] }>();
         const s = d.settings;
-        if (s.country !== 'US' || s.proxy !== 'managed' || s.display !== 'headless' || s.idle_minutes !== 10 || s.max_minutes !== 240) {
+        if (s.country !== 'US' || s.proxy !== 'auto' || s.display !== 'headless' || s.idle_minutes !== 10 || s.max_minutes !== 240) {
           throw new Error(`defaults: ${JSON.stringify(s)}`);
         }
         if (!d.countries.includes('DE') || !Array.isArray(d.regions) || d.regions.length !== 0) throw new Error(JSON.stringify(d));
@@ -144,8 +144,10 @@ flow(
         expectCode(await put({ proxy: 'custom', custom_proxy: { server: 'socks5://127.0.0.1:1080' } }), 400, 'browser_settings_invalid', 'custom_proxy');
         // Proxy credentials live only on a Browser account: the workspace default refuses any custom proxy.
         expectCode(await put({ proxy: 'custom', custom_proxy: { server: 'socks5://user:pass@proxy.example.com:1080' } }), 400, 'browser_settings_invalid', 'proxy');
-        (await put({ country: 'DE', display: 'headful', idle_minutes: 5 })).status(200).body().has('$.settings.country', 'DE').has('$.settings.display', 'headful');
-        (await owner.get(R.defaults, { params })).status(200).body().has('$.settings.country', 'DE').has('$.settings.idle_minutes', 5).has('$.settings.max_minutes', 240);
+        (await put({ country: 'DE', proxy: 'none', display: 'headful', idle_minutes: 5 })).status(200).body().has('$.settings.country', 'DE').has('$.settings.proxy', 'none').has('$.settings.display', 'headful');
+        (await owner.get(R.defaults, { params })).status(200).body().has('$.settings.country', 'DE').has('$.settings.proxy', 'none').has('$.settings.idle_minutes', 5).has('$.settings.max_minutes', 240);
+        (await put({ proxy: 'auto' })).status(200).body().has('$.settings.proxy', 'auto');
+        (await owner.get(R.defaults, { params })).status(200).body().has('$.settings.proxy', 'auto').has('$.settings.country', 'DE');
       });
     } finally {
       const cleanup = await openDb(ctx);

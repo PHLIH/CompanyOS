@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { configureKortix } from '../../http/config';
-import { createArtifact, saveArtifact, shareArtifactPath, updateArtifact, type Artifact, type ArtifactKind } from './artifacts';
+import { createArtifact, saveArtifact, shareArtifactPath, updateArtifact, type Artifact, type ArtifactKind, type ArtifactType } from './artifacts';
 
 const originalFetch = globalThis.fetch;
 let calls: { url: string; method: string; body: unknown }[] = [];
@@ -40,4 +40,16 @@ test('an artifact carries the kind the server resolved; an older server omits it
   reply = { artifact_id: 'a1' };
   const older: Artifact = await updateArtifact('p1', 'a1', {});
   expect(older.kind).toBeUndefined();
+});
+
+test('a file artifact publishes its document and names the entry', async () => {
+  const type: ArtifactType = 'file';
+  reply = { artifact_id: 'a1', type, kind: 'slides', entry: 'Pitch.pptx' };
+  const created = await createArtifact('p1', {
+    entry: 'Pitch.pptx',
+    files: { 'Pitch.pptx': { content_base64: 'UEsDBA==' }, 'Pitch.pdf': { content_base64: 'JVBERi0=' } },
+  });
+  expect(last()).toMatchObject({ method: 'POST', url: BASE, body: { entry: 'Pitch.pptx' } });
+  expect(created.type).toBe('file');
+  expect(created.kind).toBe('slides');
 });

@@ -28,6 +28,11 @@ import {
   connectionCredentialExists,
 } from './credentials';
 import type { ConnectorAuth } from './call';
+import { loadProjectPoliciesFor, policiesOfStoredSet, toPolicy } from './project-policies';
+
+export { policiesOfStoredSet };
+
+export { loadProjectPoliciesFor };
 import { type DefaultMode, type Policy, type PolicyAction, type Risk, parseStoredConditions, resolveEffectiveAction } from './policy';
 import type { ConnectorPrincipal } from './router-contract';
 
@@ -276,16 +281,6 @@ export async function connectorActionAlwaysRuns(input: {
 
 /** One stored rule row → the engine's `Policy`. `connector_policies`,
  *  `connector_project_policies` and a stored set's rules carry the same shape. */
-function toPolicy(r: { match: string; action: PolicyAction; position: number; conditions: unknown }): Policy {
-  return {
-    match: r.match,
-    action: r.action,
-    position: r.position,
-    // Conditions are re-validated on READ, never trusted from storage.
-    ...parseStoredConditions(r.conditions),
-  };
-}
-
 export async function loadConnectorPoliciesFor(connectorId: string): Promise<Policy[]> {
   const rows = await db
     .select()
@@ -312,22 +307,6 @@ export async function loadConnectorPoliciesForMany(
     else map.set(r.connectorId, [policy]);
   }
   return map;
-}
-
-/** One stored set's rules → `Policy[]`, or null when the stored shape is not
- *  a rule list (read as a missing set: the caller blocks). */
-export function policiesOfStoredSet(raw: unknown): Policy[] | null {
-  if (!Array.isArray(raw)) return null;
-  const out: Policy[] = [];
-  for (const [position, rule] of raw.entries()) {
-    if (!rule || typeof rule !== 'object') return null;
-    const { match, action, conditions } = rule as Record<string, unknown>;
-    if (typeof match !== 'string' || (action !== 'always_run' && action !== 'require_approval' && action !== 'block')) {
-      return null;
-    }
-    out.push(toPolicy({ match, action, position, conditions }));
-  }
-  return out;
 }
 
 /**
@@ -359,14 +338,6 @@ export async function loadConnectorPolicySetsForMany(
     map.set(r.connectorId, sets);
   }
   return map;
-}
-
-export async function loadProjectPoliciesFor(projectId: string): Promise<Policy[]> {
-  const rows = await db
-    .select()
-    .from(connectorProjectPolicies)
-    .where(eq(connectorProjectPolicies.projectId, projectId));
-  return rows.map(toPolicy);
 }
 
 export async function loadDefaultModeFor(projectId: string): Promise<DefaultMode> {

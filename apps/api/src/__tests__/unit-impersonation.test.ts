@@ -92,6 +92,7 @@ function decide(overrides: Record<string, unknown> = {}) {
     realUserId: ADMIN,
     authType: 'supabase',
     isPlatformAdmin: true,
+    mfaAal: 'aal2',
     path: '/v1/projects',
     // The durable-access entries are method-aware, so the default here is the
     // method they refuse. `/v1/admin/*` is refused for every method.
@@ -154,8 +155,35 @@ const DURABLE_ACCESS_PATHS = [
   // login, App deploys.
   '/v1/projects/p1/sandbox-templates/t1/build',
   '/v1/projects/p1/change-requests/cr1/merge',
+  // A revert pushes a commit that rewrites the same files on the base branch, as a merge does.
+  '/v1/projects/p1/change-requests/cr1/revert',
   '/v1/projects/p1/oauth/codex/start',
   '/v1/projects/p1/apps',
+  // Config versions: a change, a restore or a revert saves `kortix.yaml` and
+  // the config files as a new version at once, as a change-request merge does.
+  '/v1/projects/p1/config/changes',
+  '/v1/projects/p1/config/restore',
+  '/v1/projects/p1/config/versions/vc_x/revert',
+  // The file editor writes any file, kortix.yaml included: a commit, or a new config version.
+  '/v1/projects/p1/files/content',
+  // Every other route that writes the config: the agent editor (a whole agent block, its permissions
+  // included), the default agent, the skills form, a connector's catalog install and move, the export settings.
+  '/v1/projects/p1/agents/a1/config',
+  '/v1/projects/p1/default-agent',
+  '/v1/projects/p1/skills',
+  '/v1/projects/p1/skills/remove',
+  '/v1/projects/p1/config/export',
+  '/v1/projects/p1/config/export/run',
+  '/v1/projects/p1/connectors/c1/move',
+  '/v1/connectors/projects/p1/discover/install',
+  // Every git write: a collaborator invite (push access to the repository), a provider connect, a repository
+  // created on the provider, a migration, a repository replacement, a stored git credential.
+  '/v1/projects/p1/git/collaborators',
+  '/v1/projects/p1/git/providers/github/connect',
+  '/v1/projects/p1/git/providers/github/repositories',
+  '/v1/projects/p1/git/migrate',
+  '/v1/projects/p1/git/repository',
+  '/v1/projects/p1/git-credential',
   // Machine credentials minted per workspace or account.
   `${ACC_PREFIX}/iam/service-accounts`,
   '/v1/projects/p1/cli-token',
@@ -206,6 +234,23 @@ describe('decideImpersonation', () => {
 
   test('an unknown grant id is denied', () => {
     expect(decide({ grant: null })).toEqual({ ok: false, reason: 'grant_not_found' });
+  });
+
+  test('a session that did not pass TOTP (aal1, or no aal claim) may not act as an account', () => {
+    expect(decide({ mfaAal: 'aal1' })).toEqual({ ok: false, reason: 'mfa_required' });
+    expect(decide({ mfaAal: undefined })).toEqual({ ok: false, reason: 'mfa_required' });
+  });
+
+  test('the TOTP check runs last: a stranger at aal1 learns nothing about the grant', () => {
+    expect(decide({ mfaAal: 'aal1', grant: grantRow({ adminUserId: OTHER_ADMIN }) })).toEqual({
+      ok: false,
+      reason: 'grant_not_owned',
+    });
+    expect(decide({ mfaAal: 'aal1', grant: null })).toEqual({ ok: false, reason: 'grant_not_found' });
+    expect(decide({ mfaAal: 'aal1', isPlatformAdmin: false })).toEqual({
+      ok: false,
+      reason: 'not_platform_admin',
+    });
   });
 
   test('only a logged-in human session may act as an account', () => {
@@ -399,6 +444,18 @@ describe('decideImpersonation', () => {
       ['/v1/projects/p1', 'POST'],
       ['/v1/projects/p1/apps/a1/access-session', 'POST'],
       ['/v1/projects/p1/change-requests/cr1/close', 'POST'],
+      // Reading config versions and files creates nothing.
+      ['/v1/projects/p1/config/versions', 'GET'],
+      ['/v1/projects/p1/config/versions/vc_x', 'GET'],
+      ['/v1/projects/p1/files/content', 'GET'],
+      ['/v1/projects/p1/files', 'GET'],
+      ['/v1/projects/p1/agents/a1/config', 'GET'],
+      ['/v1/projects/p1/skills', 'GET'],
+      ['/v1/projects/p1/config/export', 'GET'],
+      ['/v1/accounts/a1', 'GET'],
+      ['/v1/projects/p1/git/connection', 'GET'],
+      ['/v1/projects/p1/git/collaborators', 'GET'],
+      ['/v1/projects/p1/git/providers', 'GET'],
       // The web app's permission probe: a read sent as POST. Refusing it 403s
       // every page the operator opens and toasts "Impersonation grant is not valid".
       ['/v1/accounts/a1/iam/members/u1/effective:batch', 'POST'],
@@ -556,12 +613,15 @@ interface FakeContextOptions {
   path?: string;
   userId?: string;
   authType?: string;
+  /** The session's `aal` claim. Defaults to `aal2`; `null` leaves it unset. */
+  mfaAal?: string | null;
 }
 
 function fakeContext(options: FakeContextOptions = {}) {
   const vars = new Map<string, unknown>();
   vars.set('userId', options.userId ?? ADMIN);
   vars.set('authType', options.authType ?? 'supabase');
+  if (options.mfaAal !== null) vars.set('mfaAal', options.mfaAal ?? 'aal2');
   return {
     vars,
     req: {
@@ -665,6 +725,24 @@ describe('applyImpersonation', () => {
     await expectDenied({ header: '55555555-5555-4555-8555-555555555555' });
   });
 
+  test('the grant owner at aal1 gets 403 admin_mfa_required and the handler never runs', async () => {
+    for (const mfaAal of ['aal1', null]) {
+      state.handlerRan = 0;
+      const out = await run({ header: GRANT, mfaAal });
+      expect(out.ok).toBe(false);
+      expect(state.handlerRan).toBe(0);
+      expect(out.context).toBeNull();
+      const error = (out as { error: { status?: number; res?: Response } }).error;
+      expect(error.status).toBe(403);
+      expect((await error.res!.clone().json()).code).toBe('admin_mfa_required');
+    }
+  });
+
+  test("another admin's grant at aal1 keeps the uniform impersonation_invalid", async () => {
+    state.grant = grantRow({ adminUserId: OTHER_ADMIN });
+    await expectDenied({ header: GRANT, mfaAal: 'aal1' });
+  });
+
   test('a non-JWT credential carrying the header denies', async () => {
     await expectDenied({ header: GRANT, authType: 'pat' });
     await expectDenied({ header: GRANT, authType: 'apiKey' });
@@ -678,6 +756,37 @@ describe('applyImpersonation', () => {
   test('an impersonated request may not mint a durable credential', async () => {
     await expectDenied({ header: GRANT, path: '/v1/accounts/tokens', method: 'POST' });
     await expectDenied({ header: GRANT, path: '/v1/projects/p1/cli-token', method: 'POST' });
+  });
+
+  test('an impersonated request may not save a config version: 403 on each write, the file editor included, on both spellings, before the handler runs', async () => {
+    for (const prefix of ['/v1/projects/p1', '/v1/workspaces/p1']) {
+      for (const leaf of ['config/changes', 'config/restore', 'config/versions/vc_x/revert', 'skills', 'skills/remove', 'config/export/run', 'connectors/c1/move', 'change-requests/cr1/revert']) {
+        await expectDenied({ header: GRANT, path: `${prefix}/${leaf}`, method: 'POST' });
+      }
+      for (const leaf of ['files/content', 'agents/a1/config', 'default-agent', 'config/export']) {
+        await expectDenied({ header: GRANT, path: `${prefix}/${leaf}`, method: 'PUT' });
+      }
+      // Every git write, the same on both spellings.
+      for (const leaf of ['git/collaborators', 'git/providers/github/connect', 'git/providers/github/repositories', 'git/migrate']) {
+        await expectDenied({ header: GRANT, path: `${prefix}/${leaf}`, method: 'POST' });
+      }
+      for (const leaf of ['git/repository', 'git-credential']) {
+        await expectDenied({ header: GRANT, path: `${prefix}/${leaf}`, method: 'PUT' });
+      }
+    }
+    // The account rename renames the account's one workspace in its config; the catalog install adds a connector.
+    await expectDenied({ header: GRANT, path: '/v1/accounts/a1', method: 'PATCH' });
+    for (const prefix of ['/v1/connectors/projects/p1', '/v1/connectors/workspaces/p1']) {
+      await expectDenied({ header: GRANT, path: `${prefix}/discover/install`, method: 'POST' });
+    }
+    // The handler is the only code that saves: it never ran.
+    expect(state.handlerRan).toBe(0);
+    // Reading a version and a file stays open.
+    const read = await run({ header: GRANT, path: '/v1/workspaces/p1/config/versions/vc_x' });
+    expect(read.ok).toBe(true);
+    const file = await run({ header: GRANT, path: '/v1/workspaces/p1/files/content' });
+    expect(file.ok).toBe(true);
+    expect(state.handlerRan).toBe(2);
   });
 
   test('an impersonated request gets 403 on every Browser account write, and its reads still run', async () => {

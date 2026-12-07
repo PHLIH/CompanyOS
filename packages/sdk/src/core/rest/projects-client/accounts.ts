@@ -215,6 +215,7 @@ export interface AccountInviteDescribeRedacted {
   inviter_email?: null;
   created_at?: null;
   expires_at?: null;
+  projects?: [];
 }
 
 export type AccountInviteDescribe = AccountInviteDescribeFull | AccountInviteDescribeRedacted;

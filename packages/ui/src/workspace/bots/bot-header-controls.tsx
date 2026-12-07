@@ -21,7 +21,7 @@ import { participantLabel, SessionParticipantStack } from '../../session/partici
 const STACK_LIMIT = 3;
 
 /**
- * How full the chat's conversation is, in the header before the gear: the
+ * How full the chat's conversation is, first in the header's controls: the
  * composer's ring and the percent (the tokens used when the model's window is
  * unknown). A click opens one card: the title, the percent, the tokens used
  * of the window, and what happens when it fills. Hidden until the first reply
@@ -85,7 +85,7 @@ export function BotContextMeter() {
 }
 
 /**
- * The people in the chat and Share, in the header before the meter. A viewer
+ * The people in the chat and Share, in the header before the gear. A viewer
  * who may share sees one button: the faces (when more than one person is in
  * the chat) and "Share", which opens the People pane of the settings. Anyone
  * else sees the faces alone, named on hover, and nothing in a one-person chat.

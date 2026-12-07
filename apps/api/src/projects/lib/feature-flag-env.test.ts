@@ -76,8 +76,21 @@ describe('sessionBrowserSandboxEnv', () => {
 
   test('flag off: no agent-browser variable, so the box starts its own Chromium as before', () => {
     withPlatinum(() => {
-      expect(sessionBrowserSandboxEnv({ experimental: { session_browser: false } })).toEqual({});
+      expect(sessionBrowserSandboxEnv({ experimental: { platinum_browser: false } })).toEqual({});
       expect(sessionBrowserSandboxEnv(null)).toEqual({});
+      // The person's own choice wins over an earlier key that was on.
+      expect(sessionBrowserSandboxEnv({ experimental: { platinum_browser: false, session_browser: true } })).toEqual({});
+    });
+  });
+
+  test('either earlier flag on turns the Platinum browser on, and an older image still sees both old tokens', () => {
+    withPlatinum(() => {
+      for (const earlier of ['browser_accounts', 'session_browser']) {
+        const metadata = { experimental: { [earlier]: true } };
+        expect(sessionBrowserSandboxEnv(metadata).AGENT_BROWSER_PROVIDER).toBe('kortix');
+        expect(featureFlagsEnvValue(metadata).split(',')).toEqual(expect.arrayContaining(['platinum_browser', 'browser_accounts', 'session_browser']));
+      }
+      expect(featureFlagsEnvValue({ experimental: { browser_accounts: false } }).split(',')).not.toContain('browser_accounts');
     });
   });
 
@@ -85,7 +98,7 @@ describe('sessionBrowserSandboxEnv', () => {
     const before = settings.PLATINUM_API_KEY;
     settings.PLATINUM_API_KEY = '';
     try {
-      expect(sessionBrowserSandboxEnv({ experimental: { session_browser: true } })).toEqual({});
+      expect(sessionBrowserSandboxEnv({ experimental: { platinum_browser: true } })).toEqual({});
     } finally {
       settings.PLATINUM_API_KEY = before;
     }
@@ -93,8 +106,9 @@ describe('sessionBrowserSandboxEnv', () => {
 
   test('flag on: the kortix plugin is the provider, and the credential plugin stays registered', () => {
     withPlatinum(() => {
-      const env = sessionBrowserSandboxEnv({ experimental: { session_browser: true } });
+      const env = sessionBrowserSandboxEnv({ experimental: { platinum_browser: true } });
       expect(env.AGENT_BROWSER_PROVIDER).toBe('kortix');
+      expect(env.AGENT_BROWSER_MAX_OUTPUT).toBe('12000');
       const plugins = JSON.parse(env.AGENT_BROWSER_PLUGINS!) as Array<{ name: string; command: string; args: string[]; capabilities: string[] }>;
       expect(plugins).toHaveLength(1);
       const baked = AGENT_BROWSER_PLUGIN_CONFIG.plugins[0]!;

@@ -38,9 +38,9 @@ import {
   StepHeader,
 } from '@kortix/ui/internal/auth/auth-primitives';
 import { useAuth } from '@/features/providers/auth-provider';
-import { invalidateTokenCache, setBootstrapAuthToken } from '@/lib/auth-token';
+import { adoptBrowserSession, type BrowserSession } from '@/lib/auth/browser-session';
+import { AuthRouteError, authorizeUrl, verifyEmailCode } from '@/lib/auth/session-api';
 import { ENTRY_EMAIL_STASH_KEY, ENTRY_SUBMIT_FLAG_KEY } from '@/lib/auth/entry-hydration-guard';
-import { buildMobileSessionHandoffUrl } from '@/lib/auth/mobile-handoff';
 import {
   seedBrowserPkceVerifier,
   stashBrowserPkceVerifier,
@@ -61,10 +61,7 @@ import { authRedirectUrl } from '@kortix/ui/internal/lib/desktop';
 import GoogleSignIn from '@/features/auth/google-signin';
 import { getEnv } from '@/lib/env-config';
 import { emailDomain, isWorkEmail } from '@/lib/personal-email';
-import {
-  createClient as createBrowserSupabaseClient,
-  fetchSamlEnabled,
-} from '@/lib/supabase/client';
+import { fetchSamlEnabled } from '@/lib/supabase/client';
 
 type Step = 'entry' | 'sso' | 'credentials' | 'link';
 
@@ -391,30 +388,19 @@ export function AuthCardForm({
       return;
     }
 
-    // Establish the session on the CLIENT immediately so useAuth() sees the
-    // user synchronously and the redirect is instant — without this the
-    // client waits for a background refresh and bounces back to /auth.
-    const tokens = result as { accessToken?: string | null; refreshToken?: string | null };
-    if (tokens.accessToken && tokens.refreshToken) {
-      try {
-        const supabase = createBrowserSupabaseClient();
-        await supabase.auth.setSession({
-          access_token: tokens.accessToken,
-          refresh_token: tokens.refreshToken,
-        });
-        setBootstrapAuthToken(tokens.accessToken);
-        invalidateTokenCache();
-      } catch {
-        // Server cookies still carry the session; fall through to redirect.
-      }
-    }
+    // The route that signed in already wrote the HttpOnly session cookie on
+    // its own response; the page never touches it. Take the public part it
+    // answered so this tab's state and the other tabs (SIGNED_IN over the
+    // browser session's BroadcastChannel) know before the navigation below.
+    const session = (result as { session?: BrowserSession | null }).session;
+    if (session?.access_token) adoptBrowserSession(session);
 
     // A HARD navigation, deliberately, NOT `router.push`.
     //
     // `dest` is the destination the server action resolved, which is the only
     // one that has been through the identity gate: it drops a return URL the
     // middleware bounced here for a DIFFERENT account (see
-    // `shouldDemoteReturnUrl`). `setSession` above fires `onAuthStateChange`,
+    // `shouldDemoteReturnUrl`). The adopt above fires the auth listener,
     // which re-renders `AuthContent` with `trustedUser === true` and runs its
     // redirect effect — `router.replace(returnUrl)` on the RAW query param,
     // ungated. A soft push loses that race: the later `replace` supersedes it
@@ -494,15 +480,17 @@ export function AuthCardForm({
         setStep('link');
         // The action's Set-Cookie does not always reach this browser (on the
         // prod edge deployment a successful send left the cookie jar empty —
-        // KRTX-2095), so seed the cookie from the value the action returned;
-        // the same pattern signInWithPassword uses for the session tokens.
-        // Then snapshot it: if the cookie does not survive the mailbox detour,
-        // the callback bounces the code back here and the resume effect
-        // completes the exchange from this snapshot instead of leaving the
-        // visitor on a false "expired" screen.
+        // KRTX-2095), so seed the cookie from the value the action returned.
+        // When the server's HttpOnly verifier did arrive, the browser refuses
+        // the write and keeps it. Then snapshot the value: if the cookie does
+        // not survive the mailbox detour, the callback bounces the code back
+        // here and the resume effect completes the exchange from this snapshot
+        // instead of leaving the visitor on a false "expired" screen.
         const codeVerifier = (result as { codeVerifier?: string | null }).codeVerifier;
-        if (codeVerifier) seedBrowserPkceVerifier(codeVerifier);
-        stashBrowserPkceVerifier();
+        if (codeVerifier) {
+          seedBrowserPkceVerifier(codeVerifier);
+          stashBrowserPkceVerifier(codeVerifier);
+        }
       } else if ('message' in result) {
         // A 200 body can still carry a bounded layer's sentinel (the action's
         // 20 s bound answers through the route as {message}) — translate it.
@@ -529,7 +517,6 @@ export function AuthCardForm({
     const domain = emailDomain(address);
     if (!domain) return 'none';
     try {
-      const supabase = createBrowserSupabaseClient();
       const callbackParams = new URLSearchParams();
       if (returnUrl) callbackParams.set('returnUrl', returnUrl);
       if (mobileCallbackState) {
@@ -539,14 +526,16 @@ export function AuthCardForm({
       const callbackPath = `${mobileCallbackState ? '/auth/mobile/callback' : '/auth/callback'}${
         callbackParams.size ? `?${callbackParams.toString()}` : ''
       }`;
-      const { data, error } = await supabase.auth.signInWithSSO({
+      // The server starts SSO and writes the PKCE verifier as an HttpOnly
+      // cookie; it answers the IdP URL, which this page owns the redirect to
+      // (authRedirectUrl's desktop `?desktop=true` bounce stays authoritative).
+      // A domain with no SAML provider answers an error.
+      const ssoUrl = await authorizeUrl({
+        kind: 'sso',
         domain,
-        // We own the redirect (below) so authRedirectUrl's desktop `?desktop=true`
-        // bounce stays authoritative; without skipBrowserRedirect, auth-js also
-        // calls window.location.assign(data.url) — a redundant double-navigation.
-        options: { redirectTo: authRedirectUrl(callbackPath), skipBrowserRedirect: true },
-      });
-      if (!error && data?.url) {
+        redirectTo: authRedirectUrl(callbackPath),
+      }).catch(() => null);
+      if (ssoUrl) {
         // The domain is bound to a SAML provider. Ask the flow how strict
         // the org is: enforced SSO redirects straight to the IdP (no
         // password door), everything else lands on an interstitial that
@@ -556,11 +545,11 @@ export function AuthCardForm({
         if (resolved === 'sso') {
           // Full navigation to the IdP; the callback route exchanges the
           // code on return (same PKCE path as Google OAuth).
-          window.location.href = data.url;
+          window.location.href = ssoUrl;
           return 'handled';
         }
         ssoFallbackMode.current = resolved;
-        setSsoUrl(data.url);
+        setSsoUrl(ssoUrl);
         setStep('sso');
         return 'handled';
       }
@@ -917,32 +906,31 @@ export function AuthCardForm({
     clearNotices();
     setPendingAction('continue');
     try {
-      const { data, error } = await createBrowserSupabaseClient().auth.verifyOtp({
-        email: sentEmail,
-        token: value,
-        type: 'email',
-      });
-      if (error || !data.session?.access_token || !data.session.refresh_token) {
-        // A rejected code is cleared: the next six digits are a fresh attempt,
-        // never a correction that verifies on every keystroke.
-        setCode('');
-        failWith(t('errors.invalidCode'));
-        return;
+      // The server verifies the code and writes the HttpOnly session cookie;
+      // the page gets the public part of the session, never the refresh token.
+      let verified: Awaited<ReturnType<typeof verifyEmailCode>>;
+      try {
+        verified = await verifyEmailCode({
+          email: sentEmail,
+          token: value,
+          mobileCallbackState,
+        });
+      } catch (error) {
+        if (error instanceof AuthRouteError) {
+          // A rejected code is cleared: the next six digits are a fresh attempt,
+          // never a correction that verifies on every keystroke.
+          setCode('');
+          failWith(t('errors.invalidCode'));
+          return;
+        }
+        throw error;
       }
       // The send action resolves the httpOnly bounce owner before sending.
       // Never reconstruct that policy from the raw query in the browser.
       await establishSessionAndRedirect({
-        accessToken: data.session.access_token,
-        refreshToken: data.session.refresh_token,
+        session: verified.session,
         redirectTo: emailCodeReturnUrl.current ?? resolveNewAccountReturnUrl(returnUrl),
-        mobileHandoffUrl: mobileCallbackState
-          ? buildMobileSessionHandoffUrl({
-              origin: window.location.origin,
-              state: mobileCallbackState,
-              accessToken: data.session.access_token,
-              refreshToken: data.session.refresh_token,
-            })
-          : null,
+        mobileHandoffUrl: verified.mobileHandoffUrl,
       });
     } catch {
       setCode('');

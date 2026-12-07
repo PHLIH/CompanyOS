@@ -1,5 +1,8 @@
 'use client';
 
+import { ArtifactFileView } from '../../artifacts/artifact-file-view';
+import { ArtifactFrame, SLIDE_STAGE } from '../../artifacts/artifact-frame';
+import { artifactFrameKey } from '../../artifacts/frame-policy';
 import { useState, type ReactNode } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
@@ -433,12 +436,36 @@ export function ArtifactTab({ projectId, artifactId, missingAction }: { projectI
           </Button>
         ) : null}
       </div>
-      <iframe
-        src={artifact.data.view_url}
-        title={artifact.data.title}
-        sandbox={ARTIFACT_SANDBOX}
-        className="bg-background min-h-0 w-full flex-1"
-      />
+      {artifact.data.type === 'file' ? (
+        // A deck, a sheet, a PDF: the Files viewer, never a frame (the browser would download it).
+        <div className="relative min-h-0 flex-1">
+          <div className="absolute inset-0">
+            <ArtifactFileView
+              viewUrl={artifact.data.view_url}
+              entry={artifact.data.entry}
+              revision={artifact.data.updated_at}
+            />
+          </div>
+        </div>
+      ) : artifact.data.kind === 'slides' ? (
+        // An HTML deck lays out at 1920 × 1080 and scales to fit, as in the Library.
+        <div className="relative min-h-0 flex-1">
+          <ArtifactFrame
+            frameKey={`${artifactFrameKey(artifact.data)}:space`}
+            src={artifact.data.view_url}
+            title={artifact.data.title}
+            className="absolute inset-0"
+            stage={SLIDE_STAGE}
+          />
+        </div>
+      ) : (
+        <iframe
+          src={artifact.data.view_url}
+          title={artifact.data.title}
+          sandbox={ARTIFACT_SANDBOX}
+          className="bg-background min-h-0 w-full flex-1"
+        />
+      )}
     </div>
   );
 }

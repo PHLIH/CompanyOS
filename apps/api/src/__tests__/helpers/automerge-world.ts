@@ -21,6 +21,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { app } from '../../index';
 import { clearAuthorizeCaches } from '../../iam/authorize';
 import { tokenCredential, type Credential } from '../../iam/actor';
+import { upsertResourceGrant } from '../../iam/resource-grants';
 import { resolveFeatureFlag } from '../../feature-flags/registry';
 import { createAccountToken } from '../../repositories/account-tokens';
 import { mintSessionToken } from '../../platform/services/session-sandbox';
@@ -69,6 +70,14 @@ export interface AutomergeWorld {
   session(agent: string, launcher: string, opts?: { branchIsSessionId?: boolean }): Promise<MintedSession>;
   /** A personal token of `userId`, bound to the workspace, outside any session. */
   personToken(userId: string): Promise<string>;
+  /**
+   * Grant `builder` and `reviewer` to `userIds`. IAM puts EDITOR in the member
+   * tier: a custom role does not lift a person out of it, whatever actions it
+   * grants. An agent no grant row names is closed to that tier, so EDITOR opens
+   * and saves an agent's config only with a grant. A grant row names its people
+   * in every tier, so MANAGER then needs one too.
+   */
+  grantAgents(userIds: string[]): Promise<void>;
   /**
    * Commit `files` on top of `from` (default `main`) and push it to `branch`;
    * `force` replaces the branch. Returns the new tip. On a branch of a session
@@ -215,6 +224,14 @@ export async function createAutomergeWorld(label: string): Promise<AutomergeWorl
     },
     async personToken(userId) {
       return (await createAccountToken({ accountId: project.account_id, userId, projectId: project.project_id, name: 'automerge-person' })).secretKey;
+    },
+    async grantAgents(userIds) {
+      for (const agent of ['builder', 'reviewer']) {
+        for (const userId of userIds) {
+          await upsertResourceGrant({ accountId: project.account_id, projectId: project.project_id, resourceType: 'agent', resourceId: agent, principalType: 'member', principalId: userId, grantedBy: OWNER });
+        }
+      }
+      clearAuthorizeCaches();
     },
     async pushBranch(branch, files, from = 'main', force = false) {
       const { before, after } = commitAndPush(branch, files, from, force);

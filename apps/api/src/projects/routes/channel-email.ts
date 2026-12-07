@@ -52,6 +52,7 @@ import { normalizeJsonObject } from '../../shared/json';
 import { loadProjectAgents } from '../agents';
 import { assertProjectCapability, loadProjectForUser } from '../lib/access';
 import { AnyObject, projectsApp } from '../lib/app';
+import { assertMayRunAgent } from '../lib/http-agent-access';
 import type { AppEnv } from '../../types';
 import { workspaceIdParam } from '../../shared/route-params';
 
@@ -63,6 +64,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/channels/email/inboxes',
+      operationId: 'channels.email.inboxes.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'List the email inboxes (accounts of the email connector)',
       ...auth,
@@ -86,6 +90,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/channels/email/inboxes',
+      operationId: 'channels.email.inboxes.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Add an email inbox (a new account of the email connector)',
       ...auth,
@@ -107,6 +114,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/channels/email/inboxes/{connectionId}',
+      operationId: 'channels.email.inboxes.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Update an email inbox: who may email it, its agent, its names',
       ...auth,
@@ -134,7 +144,7 @@ export function registerChannelEmailRoutes(): void {
         }
       }
       if (body.agent_name !== undefined) {
-        const agent = await checkAgent(target.loaded, body.agent_name);
+        const agent = await checkAgent(c, target.loaded, body.agent_name);
         if ('response' in agent) return c.json(agent.response.body, agent.response.status);
         patch.agentName = agent.agentName;
       }
@@ -150,6 +160,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/channels/email/inboxes/{connectionId}',
+      operationId: 'channels.email.inboxes.delete',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Remove an email inbox; deletes it on Resend when Kortix created it',
       ...auth,
@@ -170,6 +183,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/channels/email/installation',
+      operationId: 'channels.email.installation.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Get the email channel installation (the default inbox)',
       ...auth,
@@ -190,6 +206,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/channels/email/mode',
+      operationId: 'channels.email.mode.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Get the email channel mode',
       ...auth,
@@ -228,6 +247,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/channels/email/connect',
+      operationId: 'channels.email.connect',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Connect an email channel (adds a shared inbox)',
       ...auth,
@@ -251,6 +273,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/channels/email/domains',
+      operationId: 'channels.email.domains.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'List the email domains a Resend key can use',
       ...auth,
@@ -293,6 +318,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/channels/email/domains/add',
+      operationId: 'channels.email.domains.add',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Add a custom email domain to a Resend team',
       ...auth,
@@ -325,6 +353,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/channels/email/domains/verify',
+      operationId: 'channels.email.domains.verify',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Check a custom email domain\'s DNS records again',
       ...auth,
@@ -354,6 +385,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/channels/email/installation',
+      operationId: 'channels.email.installation.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Update the email channel (the default inbox)',
       ...auth,
@@ -392,6 +426,9 @@ export function registerChannelEmailRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/channels/email/installation',
+      operationId: 'channels.email.disconnect',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Disconnect the email channel (removes the default inbox)',
       ...auth,
@@ -507,6 +544,7 @@ async function removeEmailInbox(c: Context<AppEnv>, account: EmailInboxAccount):
 }
 
 async function checkAgent(
+  c: Context<AppEnv>,
   loaded: LoadedProject,
   requested: unknown,
 ): Promise<{ agentName: string | null } | { response: { body: Record<string, unknown>; status: 400 } }> {
@@ -524,6 +562,8 @@ async function checkAgent(
       },
     };
   }
+  // The inbox's email starts this agent, so the caller must be one who may run it, as for a channel binding.
+  await assertMayRunAgent(c, loaded.row.accountId, loaded.row.projectId, agentName, PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE);
   return { agentName };
 }
 
@@ -583,7 +623,7 @@ async function addEmailInbox(
     if (refusal) return { response: c.json({ error: refusal, code: 'insufficient_credits', provider: 'resend' }, 402) };
   }
 
-  const agent = await checkAgent(loaded, body.agent_name ?? body.agentName);
+  const agent = await checkAgent(c, loaded, body.agent_name ?? body.agentName);
   if ('response' in agent) return { response: c.json(agent.response.body, agent.response.status) };
   const displayName = (body.display_name ?? body.displayName ?? loaded.row.name ?? 'Kortix Agent').trim();
   let senderPolicy: EmailSenderPolicy;

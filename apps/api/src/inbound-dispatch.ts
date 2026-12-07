@@ -319,10 +319,11 @@ async function handlePreviewProxyUpgrade(req: Request, url: URL, server: any): P
         headers: { 'Content-Type': 'application/json', 'Retry-After': '5' },
       });
     }
-    const prep = await preparePreviewWsUpgrade(url);
+    const prep = await preparePreviewWsUpgrade(url, req.headers);
     if (!prep.ok) {
+      // Which credential arrived, never its value.
       console.warn(
-        `[preview-ws] REFUSED ${prep.status} ${prep.message} path=${url.pathname} hasToken=${url.searchParams.has('token')}`,
+        `[preview-ws] REFUSED ${prep.status} ${prep.message} path=${url.pathname} hasTicket=${url.searchParams.has('ws_ticket')} hasBearer=${req.headers.has('authorization')} hasToken=${url.searchParams.has('token')}`,
       );
       return new Response(JSON.stringify({ error: prep.message }), {
         status: prep.status,

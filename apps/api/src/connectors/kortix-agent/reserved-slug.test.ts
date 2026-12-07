@@ -18,3 +18,16 @@ test('the Kortix Vault slugs are reserved for the Vault URL, so a gate may trust
   // Any other slug may point anywhere.
   expect(parse({ slug: 'my-vault', provider: 'mcp', url: 'https://mcp.example.test/vault' }).errors).toEqual([]);
 });
+
+test('the Kortix API and Kortix Toolbox exist once, under their own slug', () => {
+  expect(parse({ slug: 'kortix', provider: 'mcp', url: kortixAgentMcpUrl('kortix') }).errors).toEqual([]);
+  expect(parse({ slug: 'kortix_toolbox', provider: 'mcp', url: kortixAgentMcpUrl('toolbox') }).errors).toEqual([]);
+  for (const row of [
+    { slug: 'my-api', provider: 'mcp', url: kortixAgentMcpUrl('kortix') },
+    { slug: 'tools', provider: 'mcp', url: kortixAgentMcpUrl('toolbox') },
+  ]) {
+    const loaded = parse(row);
+    expect(loaded.specs).toEqual([]);
+    expect(loaded.errors[0]?.error).toContain('cannot be added under another name');
+  }
+});

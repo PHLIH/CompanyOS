@@ -32,6 +32,8 @@ export interface GitHubAppRepository {
   proof: string;
   installations: LinkableGitHubInstallation[];
   installationId: string;
+  /** The App's install page for this account, from the last verification. */
+  installUrl: string | null;
 }
 
 export const EMPTY_GITHUB_APP_REPOSITORY: GitHubAppRepository = {
@@ -41,6 +43,7 @@ export const EMPTY_GITHUB_APP_REPOSITORY: GitHubAppRepository = {
   proof: '',
   installations: [],
   installationId: '',
+  installUrl: null,
 };
 
 /** The lowercased owner of `https://github.com/<owner>/<repo>`, or undefined. */
@@ -96,7 +99,13 @@ export function GitHubAppRepositoryFields({
             ? result.installations[0]
             : undefined
           : result.installations.find((installation) => installation.owner_login?.toLowerCase() === owner);
-      onChange({ ...value, proof, installations: result.installations, installationId: preset?.installation_id ?? '' });
+      onChange({
+        ...value,
+        proof,
+        installations: result.installations,
+        installationId: preset?.installation_id ?? '',
+        installUrl: result.install_url,
+      });
     } catch (error) {
       errorToast(error instanceof Error ? error.message : tRepo('verifyError'));
     } finally {
@@ -155,8 +164,21 @@ export function GitHubAppRepositoryFields({
         <Button variant="outline" size="sm" onClick={verify} disabled={verifying || disabled}>
           {verifying ? tRepo('verifying') : value.proof ? tRepo('verifyAgain') : tRepo('verify')}
         </Button>
-        {value.proof && available.length === 0 ? (
-          <p className="text-muted-foreground text-xs">{tRepo('noInstallation')}</p>
+        {/* An existing repository's installation is its owner's: without a
+            URL there is no owner yet, which is not a missing installation. */}
+        {value.proof && value.mode === 'existing' && !githubRepoOwner(value.repoUrl) ? (
+          <p className="text-muted-foreground text-xs">{tRepo('enterRepositoryUrl')}</p>
+        ) : value.proof && available.length === 0 ? (
+          <div className="space-y-2">
+            <p className="text-muted-foreground text-xs">{tRepo('noInstallation')}</p>
+            {value.installUrl ? (
+              <Button variant="outline" size="sm" className="w-fit" asChild>
+                <a href={value.installUrl} target="_blank" rel="noopener noreferrer">
+                  {tRepo('installApp')}
+                </a>
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {available.length > 0 ? (
           <Select value={value.installationId} onValueChange={(installationId) => onChange({ ...value, installationId })}>

@@ -53,6 +53,10 @@ import { reconcileSessionLog, type SessionLogBoot } from '../shared/session-log-
 import { readPiSnapshot } from './session-log-restore'
 import { afterFirstTurn } from '../shared/after-first-turn'
 import { preloadPiRuntimeModules } from './runtime'
+import { parseRuntimePromptBody } from '../shared/prompt-body'
+import { toPrompt } from './turns'
+import type { PromptInput } from './runtime'
+import type { InitialTurnClaim } from '@/types/control-plane'
 
 /** The waits between boot's start attempts: a transient failure (a catalog or package fetch) gets two more tries. */
 export const BOOT_START_RETRY_DELAYS_MS = [2_000, 10_000] as const
@@ -291,11 +295,7 @@ export async function runPi(context: HarnessBootContext & { cfg: PiConfig; bootS
   const claim = await claimPromise
   if (claim?.prompt) {
     try {
-      // ponytail: pi's admission takes plain text only, so the harness context
-      // still rides inside the prompt here; the transcript shows the caller's
-      // words plus the contract tail until pi grows a synthetic-part carrier.
-      const text = claim.context ? `${claim.prompt}\n\n${claim.context}` : claim.prompt
-      const admitted = runtime.admit({ messageID: claim.messageId, text, files: [] })
+      const admitted = runtime.admit(initialPromptInput(claim))
       bootMark('initial-prompt-delivered')
       // Published AFTER admission: the control plane must never promote a
       // `delivering` record for a turn the runtime has not accepted.
@@ -319,6 +319,27 @@ export async function runPi(context: HarnessBootContext & { cfg: PiConfig; bootS
   relayBootTimelineToApi(bootState.timeline)
   scheduleRuntimeProjectionPush('boot')
   assetsGate.request()
+}
+
+/**
+ * The runtime input of the claimed first turn. A composer's prompt comes as a
+ * turn route body (`claim.body`): pi admits it exactly as the route would, with
+ * the picks, the author and the turn's system text apps/api built for it. A CLI,
+ * trigger or eval prompt is plain text.
+ */
+export function initialPromptInput(claim: InitialTurnClaim): PromptInput {
+  if (claim.body !== undefined) {
+    const parsed = parseRuntimePromptBody(claim.body)
+    if (typeof parsed === 'string') throw new Error(`initial turn body refused: ${parsed}`)
+    const prompt = toPrompt({ ...parsed, messageId: claim.messageId })
+    if ('status' in prompt) throw new Error(`initial turn body refused: ${JSON.stringify(prompt.body)}`)
+    return prompt
+  }
+  // ponytail: pi's admission takes plain text only, so the harness context
+  // still rides inside the prompt here; the transcript shows the caller's
+  // words plus the contract tail until pi grows a synthetic-part carrier.
+  const text = claim.context ? `${claim.prompt}\n\n${claim.context}` : claim.prompt
+  return { messageID: claim.messageId, text, files: [] }
 }
 
 /**

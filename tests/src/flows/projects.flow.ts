@@ -577,9 +577,10 @@ flow(
     status.status(200);
     const { configured, provider } = status.json<{ configured: boolean; provider: string }>();
     if (!configured) {
-      await ctx.step("managed git unconfigured → POST /provision 503 naming the provider; no project registered", async () => {
+      await ctx.step("managed git unconfigured → POST /provision naming the provider 503 naming it; no project registered", async () => {
         const name = ctx.fixtures.name("unconfigured");
-        const r = await owner.post("/v1/projects/provision", { name });
+        // Named: with config volumes the default, a create that names no provider makes a workspace with no repository (PROJ-3).
+        const r = await owner.post("/v1/projects/provision", { name, provider });
         r.status(503).body().has("$.error", `Managed git provider "${provider}" is not configured on this server`);
         const list = await owner.get("/v1/workspaces");
         list.status(200);

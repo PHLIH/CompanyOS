@@ -354,14 +354,37 @@ esac
     expect(readEnv().KORTIX_PUBLIC_CONNECTORS_ENABLED).toBe('false');
   });
 
-  test('configure keeps an instance whose env still names the legacy sandbox provider', async () => {
+  test('an instance whose env still names Daytona gets one message, never prints the old key, and configure moves it to Platinum', async () => {
     await run(['init', '--yes']);
-    await run(['env', 'set', 'ALLOWED_SANDBOX_PROVIDERS=daytona', 'DAYTONA_API_KEY=not-a-real-key']);
+    // An instance created before Daytona was removed: its .env still carries
+    // the Daytona selection and keys.
+    const envFile = join(configRoot, instance, '.env');
+    writeFileSync(
+      envFile,
+      readFileSync(envFile, 'utf8').replace(/^ALLOWED_SANDBOX_PROVIDERS=.*$/m, 'ALLOWED_SANDBOX_PROVIDERS=daytona') +
+        'DAYTONA_API_KEY=dtn-not-a-real-key\nDAYTONA_SERVER_URL=https://app.daytona.io/api\nDAYTONA_TARGET=us\n',
+    );
+
+    const listed = await run(['env', 'ls']);
+    expect(listed.code).toBe(0);
+    expect(listed.stdout).toContain('Kortix no longer supports "daytona". Switch this instance to Platinum');
+    expect(listed.stdout).not.toContain('dtn-not-a-real-key');
+    const listedJson = await run(['env', 'ls', '--json']);
+    expect(listedJson.stdout).not.toContain('dtn-not-a-real-key');
 
     const configured = await run(['configure', '--yes']);
     expect(configured.code).toBe(0);
-    expect(configured.stdout).toContain('Agent sandbox runtime (daytona): configured');
-    expect(readEnv().ALLOWED_SANDBOX_PROVIDERS).toBe('daytona');
+    expect(configured.stdout).toContain('This instance ran on "daytona", which Kortix no longer supports. It now uses Platinum.');
+    expect(configured.stdout).toContain('Agent sandbox runtime (platinum): missing');
+    const env = readEnv();
+    expect(env.ALLOWED_SANDBOX_PROVIDERS).toBe('platinum');
+    expect(Object.keys(env).filter((key) => key.includes('DAYTONA'))).toEqual([]);
+  });
+
+  test('a fresh instance writes no Daytona key and the compose file passes none to the API', async () => {
+    await run(['init', '--yes']);
+    expect(Object.keys(readEnv()).filter((key) => key.includes('DAYTONA'))).toEqual([]);
+    expect(readFileSync(join(configRoot, instance, 'docker-compose.yml'), 'utf8')).not.toContain('DAYTONA');
   });
 
   test('KORTIX_APP_REPLICAS flips to 2 once a domain is configured, back to 1 without one', async () => {

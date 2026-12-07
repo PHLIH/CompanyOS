@@ -189,6 +189,9 @@ export function registerConfigReleaseRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/config-release',
+      operationId: 'sessions.config_release.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+      'x-kortix-exposure': 'internal',
       tags: ['sessions'],
       summary: "A session's desired config release descriptor",
       ...auth,
@@ -323,6 +326,9 @@ export function registerConfigReleaseRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/config-archives/{configTreeId}',
+      operationId: 'config_archives.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_FILE_READ,
+      'x-kortix-exposure': 'internal',
       tags: ['sessions'],
       summary: 'Download a config archive',
       ...auth,

@@ -2246,6 +2246,8 @@ flow(
       'POST /v1/projects/:projectId/connections/:connectionId/oauth2/discover-resource',
       'POST /v1/projects/:projectId/connections/:connectionId/oauth2/register',
       'POST /v1/projects/:projectId/connections/:connectionId/oauth2/authorize',
+      'POST /v1/projects/:projectId/connections/:connectionId/oauth2/launch',
+      'POST /v1/connectors/projects/:projectId/connectors/:slug/connect',
       'POST /v1/projects/:projectId/connections/:connectionId/oauth2/device',
       'POST /v1/projects/:projectId/connections/:connectionId/oauth2/device/:sessionId',
       'GET /v1/projects/:projectId/connections/:connectionId/oauth2/status',
@@ -2349,21 +2351,156 @@ flow(
         .has('$.application.has_client_secret', false);
     });
 
-    await ctx.step('start Authorization Code with PKCE and read ready status', async () => {
-      const started = await ctx.client
-        .as(ctx.P.OWNER)
-        .post(
-          '/v1/projects/:projectId/connections/:connectionId/oauth2/authorize',
-          {},
-          { params: { projectId: p.id, connectionId } },
-        );
+    const params = { projectId: p.id, connectionId };
+    const authorize = (body: Record<string, unknown> = {}) =>
+      ctx.client.as(ctx.P.OWNER).post('/v1/projects/:projectId/connections/:connectionId/oauth2/authorize', body, { params });
+    const ticketOf = (launchPage: string) => new URL(launchPage).searchParams.get('ticket') ?? '';
+    // The launch answers a Set-Cookie the flow client masks: read it with a raw request.
+    const launchInBrowser = async (ticket: string, targetConnectionId = connectionId) => {
+      const owner = ctx.P.OWNER.auth;
+      if (owner.mode !== 'bearer') throw new Error('OWNER has no bearer token');
+      await owner.ensureFresh?.();
+      const res = await fetch(
+        `${ctx.env.apiUrl.replace(/\/v1$/, '')}/v1/projects/${p.id}/connections/${targetConnectionId}/oauth2/launch`,
+        { method: 'POST', headers: { authorization: `Bearer ${owner.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ticket }) },
+      );
+      const body = (await res.json()) as { authorization_url?: string; error?: string };
+      const setCookie = res.headers.getSetCookie?.() ?? [];
+      return { status: res.status, body, setCookie: setCookie.join('\n') };
+    };
+    const callback = (state: string, cookie?: string) =>
+      ctx.client.as(ctx.P.ANON).get('/v1/connectors/oauth2/callback', {
+        query: { state, code: 'ke2e-code' },
+        ...(cookie ? { headers: { cookie } } : {}),
+      });
+    let launchPage = '';
+
+    await ctx.step('start Authorization Code answers the web launch page with a signed ticket, not the provider URL', async () => {
+      const started = await authorize();
       started.status(200).body().exists('$.authorization_url').exists('$.expires_at');
+      launchPage = started.json<{ authorization_url: string }>().authorization_url;
+      const page = new URL(launchPage);
+      if (page.pathname !== '/connector-sign-in') throw new Error(`authorize did not answer the launch page: ${page.origin}${page.pathname}`);
+      if (page.searchParams.get('workspace') !== p.id || page.searchParams.get('connection') !== connectionId) {
+        throw new Error(`launch page names another connection: ${page.search}`);
+      }
+      if (!ticketOf(launchPage).includes('.')) throw new Error('launch page carries no signed ticket');
+      if (launchPage.includes('identity.example.com') || page.searchParams.has('state')) {
+        throw new Error('authorize leaked a provider URL or a state before the browser launched it');
+      }
       const status = await ctx.client
         .as(ctx.P.OWNER)
-        .get('/v1/projects/:projectId/connections/:connectionId/oauth2/status', {
-          params: { projectId: p.id, connectionId },
-        });
+        .get('/v1/projects/:projectId/connections/:connectionId/oauth2/status', { params });
       status.status(200).body().has('$.status', 'ready');
+    });
+
+    await ctx.step('the launch sets an HttpOnly SameSite=Lax binding cookie on the callback path and answers the provider URL with PKCE S256', async () => {
+      const launched = await ctx.client
+        .as(ctx.P.OWNER)
+        .post('/v1/projects/:projectId/connections/:connectionId/oauth2/launch', { ticket: ticketOf(launchPage) }, { params });
+      launched.status(200).headerExists('set-cookie').body().exists('$.authorization_url').exists('$.expires_at');
+      const provider = new URL(launched.json<{ authorization_url: string }>().authorization_url);
+      if (provider.origin + provider.pathname !== 'https://identity.example.com/authorize') throw new Error(`unexpected provider URL: ${provider.origin}${provider.pathname}`);
+      if (provider.searchParams.get('code_challenge_method') !== 'S256' || !provider.searchParams.get('code_challenge')) throw new Error('provider URL has no PKCE S256 challenge');
+      if (!provider.searchParams.get('redirect_uri')?.endsWith('/v1/connectors/oauth2/callback')) throw new Error(`unexpected redirect_uri: ${provider.searchParams.get('redirect_uri')}`);
+      const raw = await launchInBrowser(ticketOf(launchPage));
+      if (raw.status !== 200) throw new Error(`raw launch answered ${raw.status}: ${JSON.stringify(raw.body)}`);
+      if (!/^kortix_oauth_[0-9a-f]{16}=[A-Za-z0-9_-]{43};/.test(raw.setCookie)) throw new Error(`no per-state binding cookie: ${raw.setCookie.split('=')[0]}`);
+      for (const attribute of ['HttpOnly', 'SameSite=Lax', 'Max-Age=600']) {
+        if (!raw.setCookie.includes(attribute)) throw new Error(`binding cookie lacks ${attribute}`);
+      }
+      if (!/Path=[^;]*\/v1\/connectors\/oauth2\/callback/.test(raw.setCookie)) throw new Error('binding cookie is not scoped to the callback path');
+    });
+
+    await ctx.step('a tampered ticket, a ticket for another connection, or no ticket is refused with 400', async () => {
+      const ticket = ticketOf(launchPage);
+      const tampered = `${ticket.split('.')[0]}x.${ticket.split('.')[1]}`;
+      for (const body of [{ ticket: tampered }, { ticket: `${ticket}x` }, {}]) {
+        (await ctx.client.as(ctx.P.OWNER).post('/v1/projects/:projectId/connections/:connectionId/oauth2/launch', body, { params }))
+          .status(400)
+          .body()
+          .matches('$.error', /expired/);
+      }
+      const otherConnectionId = defaultConnection.json<{ connection_id: string }>().connection_id;
+      const foreign = await launchInBrowser(ticket, otherConnectionId);
+      if (foreign.status !== 400 || foreign.setCookie) throw new Error(`a ticket for another connection launched: ${foreign.status}`);
+    });
+
+    await ctx.step('another person cannot launch the sign-in, and gets no binding cookie', async () => {
+      const foreign = await ctx.client
+        .as(ctx.P.NONMEMBER)
+        .post('/v1/projects/:projectId/connections/:connectionId/oauth2/launch', { ticket: ticketOf(launchPage) }, { params });
+      foreign.status([403, 404]);
+      if (foreign.header('set-cookie')) throw new Error('a refused launch set a binding cookie');
+    });
+
+    await ctx.step('the callback refuses a browser without the binding cookie or with another browser cookie, and redeems nothing', async () => {
+      const raw = await launchInBrowser(ticketOf(launchPage));
+      const state = new URL(raw.body.authorization_url ?? '').searchParams.get('state') ?? '';
+      const cookieName = raw.setCookie.split('=')[0]!;
+      const other = await launchInBrowser(ticketOf(launchPage));
+      const otherCookie = other.setCookie.split(';')[0]!;
+      for (const cookie of [undefined, `${cookieName}=forged-browser-secret`, otherCookie, `${cookieName}=${otherCookie.split('=')[1]}`]) {
+        (await callback(state, cookie))
+          .status(302)
+          .headerEquals('location', /\/connect\/done\?oauth2=error&oauth2_error=invalid_state$/);
+      }
+      // Nothing was redeemed: the session is still open for the browser that launched it.
+      (await callback(state, raw.setCookie.split(';')[0]!))
+        .status(302)
+        .headerEquals('location', /\/connect\/done\?oauth2=error&oauth2_error=token_exchange_failed/);
+    });
+
+    await ctx.step('a return page outside Kortix is refused on the OAuth2 start and the connector connect start; kortix: is carried to the callback', async () => {
+      const connect = (body: Record<string, unknown>) =>
+        ctx.client.as(ctx.P.OWNER).post('/v1/connectors/projects/:projectId/connectors/:slug/connect', body, { params: { projectId: p.id, slug } });
+      for (const body of [
+        { success_redirect_uri: 'https://attacker.example/after' },
+        { error_redirect_uri: `https://kortix.com.attacker.example/workspaces/${p.id}` },
+      ]) {
+        (await authorize(body)).status(400).body().matches('$.error', /redirect URI origin is not allowed/);
+        (await connect(body)).status(400).body().matches('$.message', /redirect URI origin is not allowed/);
+      }
+      (await connect({ error_redirect_uri: 'javascript:alert(1)' })).status(400).body().matches('$.message', /redirect URI origin is not allowed/);
+      const app = await authorize({ success_redirect_uri: 'kortix://connectors/success', error_redirect_uri: 'kortix://connectors/error' });
+      app.status(200);
+      const raw = await launchInBrowser(ticketOf(app.json<{ authorization_url: string }>().authorization_url));
+      const state = new URL(raw.body.authorization_url ?? '').searchParams.get('state') ?? '';
+      (await callback(state, raw.setCookie.split(';')[0]!))
+        .status(302)
+        .headerEquals('location', /^kortix:\/\/connectors\/error\?.*oauth2_error=token_exchange_failed/);
+    });
+
+    await ctx.step('application authorization params never replace the state, PKCE challenge or callback', async () => {
+      (await ctx.client.as(ctx.P.OWNER).put(
+        '/v1/projects/:projectId/connections/:connectionId/oauth2/application',
+        {
+          authorization_url: 'https://identity.example.com/authorize',
+          token_url: 'https://identity.example.com/token',
+          client_id: 'ke2e-public-client',
+          token_endpoint_auth_method: 'none',
+          scopes: ['read'],
+          authorization_params: {
+            state: 'attacker-state',
+            redirect_uri: 'https://attacker.example/callback',
+            code_challenge: 'attacker-challenge',
+            code_challenge_method: 'plain',
+            access_type: 'offline',
+          },
+        },
+        { params },
+      )).status(200);
+      const started = await authorize();
+      started.status(200);
+      const raw = await launchInBrowser(ticketOf(started.json<{ authorization_url: string }>().authorization_url));
+      const provider = new URL(raw.body.authorization_url ?? '');
+      const state = provider.searchParams.getAll('state');
+      if (state.length !== 1 || state[0] === 'attacker-state') throw new Error(`state was replaced: ${state.join(',')}`);
+      if (provider.searchParams.getAll('redirect_uri').some((uri) => uri.includes('attacker.example'))) throw new Error('redirect_uri was replaced');
+      if (provider.searchParams.get('code_challenge') === 'attacker-challenge' || provider.searchParams.get('code_challenge_method') !== 'S256') {
+        throw new Error('PKCE challenge was replaced');
+      }
+      if (provider.searchParams.get('access_type') !== 'offline') throw new Error('a provider extra was dropped');
     });
 
     await ctx.step('reject SSRF discovery and unavailable device endpoints', async () => {

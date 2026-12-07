@@ -1,6 +1,6 @@
 /**
  * The Browser connector (`/v1/projects/:projectId/browser-accounts/*`, flag
- * `browser_accounts`). Spec: tests/spec/end-to-end.md § Browser connector.
+ * `platinum_browser`). Spec: tests/spec/end-to-end.md § Browser connector.
  * Source of truth: apps/api/src/projects/routes/browser-accounts.ts and
  * apps/api/src/connectors/kortix-agent/browser/.
  *
@@ -60,14 +60,14 @@ flow(
     const { project, world, owner } = await openWorld(ctx);
     const params = { projectId: project.id };
 
-    await ctx.step('ANON → 401; with browser_accounts off (the default) every route → 403 feature_disabled', async () => {
+    await ctx.step('ANON → 401; with platinum_browser off (the default) every route → 403 feature_disabled', async () => {
       (await ctx.client.as(ctx.P.ANON).get(R.list, { params })).status(401);
       const off = await owner.get(R.list, { params });
-      off.status(403).body().has('$.code', 'feature_disabled').has('$.feature', 'browser_accounts');
+      off.status(403).body().has('$.code', 'feature_disabled').has('$.feature', 'platinum_browser');
       expectCode(await owner.post(R.list, { site_url: 'https://www.example.com' }, { params }), 403, 'feature_disabled');
     });
 
-    await world.setFeature('browser_accounts', true);
+    await world.setFeature('platinum_browser', true);
 
     await ctx.step('flag on: GET lists no account yet, the countries, the regions, and the default browser settings', async () => {
       const body = (await owner.get(R.list, { params }))

@@ -1,3 +1,4 @@
+import { browserSession } from './helpers/browser-session';
 /**
  * Integration test (the real HTTP route and Postgres, a local git repository,
  * Platinum faked at `fetch`): `POST /v1/admin/api/projects/:id/config-volume/import`
@@ -30,15 +31,19 @@ const MEMBER = crypto.randomUUID();
 const OPERATOR = crypto.randomUUID();
 const minted: string[] = [];
 
+let operatorBrowser: Awaited<ReturnType<typeof browserSession>>;
+
 beforeAll(async () => {
   if (!process.env.TEST_DATABASE_URL) throw new Error('Run through pnpm test -- --db-only config-import-http');
   await db.execute(sql`alter table kortix.account_tokens add column if not exists agent_grant jsonb`);
   await db.execute(sql`alter table kortix.account_tokens add column if not exists session_id text`);
   await db.execute(sql`alter table kortix.account_tokens add column if not exists service_account_id uuid`);
   await db.insert(platformUserRoles).values({ accountId: OPERATOR, role: 'admin' });
+  operatorBrowser = await browserSession(OPERATOR);
   installFakePlatinum();
 });
 afterAll(async () => {
+  await operatorBrowser?.dispose();
   removeFakePlatinum();
   for (const tokenId of minted) await db.execute(sql`delete from kortix.account_tokens where token_id = ${tokenId}`);
   await db.delete(platformUserRoles).where(eq(platformUserRoles.accountId, OPERATOR));
@@ -53,9 +58,8 @@ async function workspaceWithTokens(label: string, files: Record<string, string>,
     { userId: OPERATOR, accountId: ws.accountId, accountRole: 'member', isSuperAdmin: false },
   ]);
   const member = await createAccountToken({ accountId: ws.accountId, userId: MEMBER, name: 'config-import-member' });
-  const operator = await createAccountToken({ accountId: ws.accountId, userId: OPERATOR, name: 'config-import-operator' });
-  minted.push(member.tokenId, operator.tokenId);
-  return { ...ws, member: member.secretKey, operator: operator.secretKey };
+  minted.push(member.tokenId);
+  return { ...ws, member: member.secretKey, operator: operatorBrowser.token };
 }
 
 const post = (projectId: string, bearer: string) =>

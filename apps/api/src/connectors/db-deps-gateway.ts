@@ -59,8 +59,10 @@ import {
 } from './credentials';
 import { recordFinishedComposioAuthorization } from './db-deps-connect';
 import { connectorEgressFetch } from './egress';
-import { kortixAgentServiceForUrl } from './kortix-agent/host';
+import { KORTIX_CALLER_SESSION_HEADER, kortixAgentServiceForUrl } from './kortix-agent/host';
+import { KORTIX_CALLER_HEADER, signCaller } from '../shared/in-process-caller';
 import { mintBrowserCallToken } from './kortix-agent/browser/call-token';
+import { enforcedSessionTrust } from '../iam/enforced-session-trust';
 import { CredentialNotSharedError } from './gateway';
 import type { ExecutionRecord, GatewayAction, GatewayConnector, GatewayDeps, HeldApprovalVerdict } from './gateway';
 import { HELD_RUN_CEILING_MS, sealHeldInput } from './held-call-store';
@@ -821,6 +823,8 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     loadPolicySet: loadConnectorPolicySetFor,
     loadProjectPolicies: loadProjectPoliciesFor,
     loadDefaultMode: loadDefaultModeFor,
+    // Untrusted rules apply only where the workspace turned `untrusted_sessions` on.
+    sessionTrust: (sessionId) => enforcedSessionTrust(principal.projectId, sessionId),
     // The link expires with the approval it points at (`expires_at`). A failed
     // read still mints the link, with the default 24 h token.
     mintApprovalLink: async ({ projectId, executionId, sessionId }) => {
@@ -860,8 +864,26 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     // shared tunnel RPC core (wire permission → relay → audit).
     executeComputerCall,
     // Every connector request resolves and checks its target, on each
-    // redirect hop too. See egress.ts.
-    fetchImpl: connectorEgressFetch,
+    // redirect hop too. See egress.ts. Kortix's own in-process servers also
+    // learn the calling session and the signed caller (kortix-agent/host.ts),
+    // set last so no declared header can name another session or caller.
+    fetchImpl: (url, init) =>
+      connectorEgressFetch(
+        url,
+        kortixAgentServiceForUrl(url)
+          ? {
+              ...init,
+              headers: {
+                ...init.headers,
+                [KORTIX_CALLER_SESSION_HEADER]: principal.sessionId ?? '',
+                // The caller the `kortix` connector acts as, signed: no configured header can forge it.
+                [KORTIX_CALLER_HEADER]: principal.tokenId
+                  ? signCaller({ tokenId: principal.tokenId, sessionId: principal.sessionId, approvedExecutionId: principal.approvedExecutionId ?? null })
+                  : '',
+              },
+            }
+          : init,
+      ),
     markCredentialRejected: async (connectionId, rejected) => {
       await db
         .update(connectorConnections)
@@ -881,5 +903,6 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
       return row?.kind ?? null;
     },
     enforcePolicies: true,
+    requestedAccount: principal.requestedConnectorAccount ?? null,
   };
 }

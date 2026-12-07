@@ -17,6 +17,7 @@
  * POSTs nothing.
  */
 
+import { isClaudeAgentModelRef } from '@kortix/api-contract/claude-agent';
 import { buildContinueSessionCommandValues } from './store';
 import { flattenPromptText, sanitizeInboxPromptParts } from './prompt-parts';
 import { mintWireMessageId } from '../wire-message-id';
@@ -45,6 +46,8 @@ export function convertPendingPromptToInboxRow(input: {
   /** Post it without a turn: a conversation with people starts with it. */
   noReply?: boolean;
   nowMs?: number;
+  /** Hold the row for the box's boot claim until then (`bootClaimHoldEligible`). */
+  bootClaimUntil?: Date;
 }): PendingPromptConversion {
   const { pendingPrompt } = input;
   const { text: _text, parts: _parts, ...metadataPicks } = pendingPrompt;
@@ -87,6 +90,51 @@ export function convertPendingPromptToInboxRow(input: {
     overrides,
     authorSessionId: input.authorSessionId ?? null,
     ...(input.noReply ? { noReply: true } : {}),
+    ...(input.bootClaimUntil ? { bootClaimUntil: input.bootClaimUntil } : {}),
   });
   return { rowValues, metadataPicks, error: null };
+}
+
+/**
+ * How long a composer's first prompt waits for its box's boot claim
+ * (`boot-claim.ts`) before the drain sends it as before. A box claims at
+ * kortixd start, ~2 s after the create; a cold API task, up to ~10 s.
+ */
+export const BOOT_CLAIM_WINDOW_MS = 20_000;
+
+/**
+ * Can the box's boot claim deliver this first prompt exactly as the drain
+ * would? Only then is the row held for it. The boot path has no proxy
+ * pre-prompt step: no agent switch, no model-catalog repair, no Claude
+ * subscription gate, no attachment upload and no channel rules. So: text parts
+ * only, the agent and model the box boots with, a person's own create, a
+ * session in no space, not a fork, and a turn (not `noReply`).
+ */
+export function bootClaimHoldEligible(input: {
+  rowValues: PendingPromptConversion['rowValues'];
+  agentName: string;
+  /** The session's `provider/model` pin, or null. */
+  sessionModel: string | null;
+  spaceId: string | null;
+  forked: boolean;
+  callerSessionId: string | null;
+}): boolean {
+  const payload = input.rowValues?.payload as
+    | { parts?: Array<{ type?: unknown }>; overrides?: PromptOverridesPicks | null; noReply?: unknown }
+    | undefined;
+  if (!payload || payload.noReply === true) return false;
+  if (input.spaceId || input.forked || input.callerSessionId) return false;
+  if (!payload.parts?.length || payload.parts.some((part) => part.type !== 'text')) return false;
+  if (isClaudeAgentModelRef(input.sessionModel)) return false;
+  const picks = payload.overrides ?? null;
+  if (picks?.directory) return false;
+  if (picks?.agent && picks.agent !== input.agentName) return false;
+  if (picks?.model && `${picks.model.providerID}/${picks.model.modelID}` !== input.sessionModel) return false;
+  return true;
+}
+
+interface PromptOverridesPicks {
+  agent?: string | null;
+  model?: { providerID: string; modelID: string } | null;
+  directory?: string | null;
 }

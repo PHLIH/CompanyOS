@@ -7,9 +7,11 @@ import { db } from '../../shared/db';
 import {
   CHANGE_REQUEST_LIST_DEFAULT_LIMIT,
   CHANGE_REQUEST_LIST_MAX_LIMIT,
+  changeRequestRowsVisible,
   decodeChangeRequestCursor,
   getCrById,
   insertChangeRequest,
+  isHeldChangeRequest,
   AUTO_MERGE_ORIGIN_KEY,
   listChangeRequestsForProject,
   OPENED_BY_SESSION_KEY,
@@ -19,6 +21,7 @@ import {
   withLastActivity,
 } from '../change-requests';
 import {
+  type DiffHideAt,
   getBranchDiff,
   getDiffBetweenShas,
   invalidateProjectMirror,
@@ -33,7 +36,7 @@ import {
   assertProjectCapability,
   loadProjectForUser,
 } from '../lib/access';
-import { assertAgentScope, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { logger } from '../../lib/logger';
 import { autoMergeChangeRequest, createAutomergeBudgetMs } from '../change-request-automerge';
 import { changeRequestCreateRefusal, openSessionChangeRequest } from '../change-request-lifecycle';
@@ -45,13 +48,16 @@ import { requestDeadlineAt } from '../../middleware/request-deadline';
 import { sandboxTokenMayActOnSession } from '../lib/sandbox-token-session';
 import { ChangeRequestListSchema, ChangeRequestSchema, projectsApp } from '../lib/app';
 import { mayPromptSession } from '../lib/change-request-prompt';
-import { readableCr } from '../lib/change-request-read';
+import { heldChangeScope, readableCr } from '../lib/change-request-read';
 import { withProjectGitAuth } from '../lib/git';
 import { projectReadView } from '../lib/project-read-view';
+import { resourceDenierAtRef } from '../lib/project-resources';
 import { normalizeString } from '../lib/serializers';
 import { readJsonObject } from '../../shared/http-body';
 import { annotateAuditEvent } from '../../shared/audit-scope';
 import { deliverThroughQueue } from '../session-lifecycle';
+import { heldChangeDiff, heldMergePreview } from '../held-changes';
+import { mayRunSessionAgent } from '../lib/http-session-agent-gate';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
 
@@ -64,6 +70,13 @@ import { workspaceIdParam } from '../../shared/route-params';
 // v1 is intentionally minimal: open / merged / closed, head_ref + base_ref,
 // head/base commit SHAs auto-refreshed on read. No reviews, no comments,
 // no mirrored revision history — git remains the source of truth.
+
+/**
+ * Create's answer for a `head_ref` or `base_ref` that does not exist: git's
+ * error for the missing branch, which the branch resolution below returns as
+ * a 400. A branch the caller may not open gets exactly this answer.
+ */
+const BRANCH_NOT_FOUND_ANSWER = { error: 'fatal: Needed a single revision' } as const;
 
 /**
  * Refresh the CR's cached head/base SHAs against the live git tips. Used by
@@ -111,6 +124,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/change-requests',
+      operationId: 'change_requests.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'List change requests of a project',
       description:
@@ -178,7 +194,7 @@ export function registerChangeRequestsRoutes(): void {
           originSessionId: originSessionId ?? undefined,
           limit,
           cursor: cursor ?? undefined,
-          visibleTo: view.where(changeRequests.originSessionId, changeRequests.createdBy),
+          visibleTo: changeRequestRowsVisible(view),
         }),
       );
     },
@@ -191,6 +207,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests',
+      operationId: 'change_requests.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_PUSH,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Open a change request',
       description:
@@ -231,12 +250,6 @@ export function registerChangeRequestsRoutes(): void {
       );
 
       // Per-agent gate: opening a CR is the agent's intended path to propose work.
-      // Default-deny — a scoped agent must be granted the leaf this route already
-      // gates the underlying commit on. `project.cr.open` was the SAME capability
-      // under a second name and is gone from the catalog (spec §2.4); a manifest
-      // still spelling it that way is rewritten on input by
-      // `canonicalizeGrantActions`, so the grant reaching here is always the leaf.
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
 
       const title = normalizeString(body.title);
       if (!title) return c.json({ error: 'title is required' }, 400);
@@ -300,6 +313,12 @@ export function registerChangeRequestsRoutes(): void {
       const baseRef = baseDecision.baseRef;
       if (baseRef === headRef) {
         return c.json({ error: 'head_ref and base_ref must differ' }, 400);
+      }
+      // A request reads both its branches (`readableCr`). A branch of a session
+      // the caller may not open gets the answer of a branch that does not
+      // exist, so the answer does not tell the two apart.
+      if (!(await (await projectReadView(c, loaded)).refsVisible(baseRef, headRef))) {
+        return c.json(BRANCH_NOT_FOUND_ANSWER, 400);
       }
 
       // Resolve current tips so the CR has anchored SHAs from the start, and
@@ -484,6 +503,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/commit-push',
+      operationId: 'sessions.commit_push',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_PUSH,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Commit and push a session\'s changes',
       ...auth,
@@ -552,7 +574,7 @@ export function registerChangeRequestsRoutes(): void {
       }
 
       // resolveEndpoint already injects the sandbox service key as a Bearer token
-      // (and the Daytona preview headers), which the daemon's /kortix/git route
+      // (and the provider preview headers), which the daemon's /kortix/git route
       // validates against KORTIX_TOKEN — same contract as /kortix/env.
       let endpoint: { url: string; headers: Record<string, string> };
       try {
@@ -632,6 +654,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/change-requests/{crId}',
+      operationId: 'change_requests.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Get a change request',
       ...auth,
@@ -652,13 +677,16 @@ export function registerChangeRequestsRoutes(): void {
       let cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
 
-      await refreshCrTips({
-        cr,
-        project: await withProjectGitAuth(loaded.row),
-      });
-      cr = (await getCrById(crId, projectId))!;
+      // A held config change has no branch: no tips to refresh (held-changes.ts).
+      if (!isHeldChangeRequest(cr)) {
+        await refreshCrTips({
+          cr,
+          project: await withProjectGitAuth(loaded.row),
+        });
+        cr = (await getCrById(crId, projectId))!;
+      }
       const view = await projectReadView(c, loaded);
-      const replaced = await supersededByFor(projectId, [cr], view.where(changeRequests.originSessionId, changeRequests.createdBy));
+      const replaced = await supersededByFor(projectId, [cr], changeRequestRowsVisible(view));
 
       return c.json({ change_request: serializeChangeRequest(cr, replaced.get(cr.crId) ?? null) });
     },
@@ -671,6 +699,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/change-requests/{crId}',
+      operationId: 'change_requests.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_PUSH,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Edit a change request title or description',
       ...auth,
@@ -695,7 +726,6 @@ export function registerChangeRequestsRoutes(): void {
       // Editing a CR is part of the change-request capability,
       // `project.gitops.push` (see the create route above).
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
 
       const cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
@@ -734,6 +764,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests/{crId}/request-changes',
+      operationId: 'change_requests.request_changes',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_REVIEW_ACT,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Request changes on a change request',
       description:
@@ -790,10 +823,11 @@ export function registerChangeRequestsRoutes(): void {
       // reads every request, but another member's private session stays
       // theirs, and an agent's grant may lack project.session.start. The note
       // goes to the origin session only when the caller may prompt it
-      // (`mayPromptSession`); it is recorded either way.
+      // (`mayPromptSession`) and may run its agent, as POST /prompts requires;
+      // it is recorded either way.
       let delivering = false;
       const sessionId = cr.originSessionId;
-      if (sessionId && (await mayPromptSession(c, loaded, sessionId))) {
+      if (sessionId && (await mayPromptSession(c, loaded, sessionId)) && (await mayRunSessionAgent(c, loaded, projectId, sessionId))) {
         // `wait: false`: the message is durable before the answer, and the
         // drain (a sandbox boot can take seconds) runs on without it.
         const outcome = await deliverThroughQueue(
@@ -807,6 +841,9 @@ export function registerChangeRequestsRoutes(): void {
             // words (an agent or another person may have written it), so it stays out.
             text: `Please revise change request #${cr.number} based on this feedback:\n\n${feedback}`,
             userId: loaded.userId,
+            // Delivery checks again that the person (a session token's person
+            // too) may run the agent it runs: a newer prompt can change it.
+            checkSenderAgent: true,
           },
           { wait: false },
         ).catch((error: unknown) => `error: ${error instanceof Error ? error.message : String(error)}`);
@@ -823,11 +860,16 @@ export function registerChangeRequestsRoutes(): void {
   // For open / closed CRs: lives off the live branch tips (three-dot diff).
   // For merged CRs: uses the SHAs captured at merge time, so the diff still
   // renders even though the head branch is now fully reachable from base.
+  // A held config change (held-changes.ts): its files against its base
+  // version, or the version its merge saved; a closed one has no files (409).
 
   projectsApp.openapi(
     createRoute({
       method: 'get',
       path: '/{workspaceId}/change-requests/{crId}/diff',
+      operationId: 'change_requests.diff.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Get the diff of a change request',
       ...auth,
@@ -836,7 +878,7 @@ export function registerChangeRequestsRoutes(): void {
       },
       responses: {
         200: json(z.any(), 'OK'),
-        ...errors(400, 404),
+        ...errors(400, 404, 409, 503),
       },
     }),
     async (c) => {
@@ -847,13 +889,30 @@ export function registerChangeRequestsRoutes(): void {
       const cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
 
+      if (isHeldChangeRequest(cr)) {
+        // An agent or skill file outside the caller's scope is left out of `files`, the counts and the patch: the
+        // scope at the head and at the held change's bases, or at the version its merge saved and the one before.
+        const held = await heldChangeDiff(loaded.row, cr, heldChangeScope(loaded));
+        if (!held.ok) return c.json(held.body, held.status);
+        return c.json({ cr_id: cr.crId, base_ref: cr.baseRef, head_ref: cr.headRef, ...held.diff });
+      }
+
       const projectForGit = await withProjectGitAuth(loaded.row);
+
+      // An agent or skill file outside the caller's scope is left out of `files`,
+      // the counts and the patch, under its new or its old name, at the head's
+      // paths and at those of both ends and their merge base (the file routes' rule).
+      const hideAt: DiffHideAt = ({ base, head, mergeBase }) =>
+        resourceDenierAtRef(
+          { actor: loaded.actor, projectId, row: loaded.row },
+          async () => [base, head, mergeBase],
+        );
 
       try {
         const useSnapshot = cr.status === 'merged' && cr.baseCommitSha && cr.headCommitSha;
         const diff = useSnapshot
-          ? await getDiffBetweenShas(projectForGit, cr.baseCommitSha!, cr.headCommitSha!)
-          : await getBranchDiff(projectForGit, cr.baseRef, cr.headRef);
+          ? await getDiffBetweenShas(projectForGit, cr.baseCommitSha!, cr.headCommitSha!, hideAt)
+          : await getBranchDiff(projectForGit, cr.baseRef, cr.headRef, hideAt);
         return c.json({
           cr_id: cr.crId,
           base_ref: cr.baseRef,
@@ -886,6 +945,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/change-requests/{crId}/merge-preview',
+      operationId: 'change_requests.merge_preview.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Preview merging a change request',
       ...auth,
@@ -904,6 +966,8 @@ export function registerChangeRequestsRoutes(): void {
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       const cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
+      // A held config change: read from Postgres only (held-changes.ts).
+      if (isHeldChangeRequest(cr)) return c.json(await heldMergePreview(loaded.row, cr));
 
       try {
         const preview = await previewMerge(

@@ -1386,7 +1386,8 @@
     },
     "type": {
       "doc": "文档",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "文件"
     },
     "loadError": "无法加载工件。",
     "retry": "重试",
@@ -1425,7 +1426,9 @@
     "askAgent": "询问 AI",
     "askAgentRemove": "移除 {{title}}",
     "askAgentLoadError": "无法附加“{{title}}”。点按重试，或将其移除。",
-    "askAgentLoading": "“{{title}}”仍在附加中。请稍后再发送。"
+    "askAgentLoading": "“{{title}}”仍在附加中。请稍后再发送。",
+    "download": "下载",
+    "fileNoPreview": "下载文件后即可在此设备上打开。"
   },
   "library": {
     "title": "资料库",

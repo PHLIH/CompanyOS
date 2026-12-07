@@ -344,8 +344,7 @@ describe('useFeatureFlags', () => {
     'change_request_lifecycle',
     'agent_vault',
     'agent_payments',
-    'browser_accounts',
-    'session_browser',
+    'platinum_browser',
     'library',
     'desktop_toolbar',
     'volumes',
@@ -354,6 +353,7 @@ describe('useFeatureFlags', () => {
     'workspace_volume',
     'chrome',
     'session_log',
+    'untrusted_sessions',
   ] as const;
 
   test('reads the ONE bare project row, never the detail', () => {

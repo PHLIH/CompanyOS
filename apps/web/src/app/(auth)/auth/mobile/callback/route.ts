@@ -94,6 +94,8 @@ async function completeMobileCallback(request: NextRequest, searchParams: URLSea
     return authError(request, error?.message || 'auth_exchange_failed');
   }
 
+  // buildMobileBounceHtml puts the two session tokens in the deep link's
+  // fragment, never its query.
   const handoffParams = new URLSearchParams();
   handoffParams.set('mobile_callback', '1');
   handoffParams.set('state', state);

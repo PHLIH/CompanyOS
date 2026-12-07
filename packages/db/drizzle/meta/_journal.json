@@ -2101,6 +2101,55 @@
       "when": 1796489252266,
       "tag": "20261205164720_session_browser_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1796581780468,
+      "tag": "20261206182940_sandbox_provider_default_platinum",
+      "breakpoints": true
+    },
+    {
+      "idx": 301,
+      "version": "7",
+      "when": 1796631311151,
+      "tag": "20261207081511_artifact_file_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 302,
+      "version": "7",
+      "when": 1796643485000,
+      "tag": "20261207113805_config_git_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 303,
+      "version": "7",
+      "when": 1796643486000,
+      "tag": "20261207113806_held_config_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 304,
+      "version": "7",
+      "when": 1796643487000,
+      "tag": "20261207113807_config_git_export_pause",
+      "breakpoints": true
+    },
+    {
+      "idx": 305,
+      "version": "7",
+      "when": 1796650159000,
+      "tag": "20261207132919_bot_imessage",
+      "breakpoints": true
+    },
+    {
+      "idx": 306,
+      "version": "7",
+      "when": 1796650160000,
+      "tag": "20261207132920_bot_run_steps",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import { isSessionLogPage } from '../../session-log/guard';
 import { loadSessionLogPage, type SessionLogPage, type SessionLogPageQuery } from '../../session-log/source';
 import type { AuditEvent } from './audit';
 import type { SessionAttention, SessionBoardState, SessionInbound, SessionWorkState } from './multi-agent';
+import type { SandboxProviderName } from '../platform-client/types';
 import { type ConnectorSharing, unwrap } from './shared';
 
 // ---------------------------------------------------------------------------
@@ -109,7 +110,8 @@ export interface ProjectSession {
   project_id: string;
   branch_name: string;
   base_ref: string;
-  sandbox_provider: 'platinum' | 'daytona' | null;
+  /** `'daytona'` appears only on a session created before Daytona was removed (2026-12-06). */
+  sandbox_provider: SandboxProviderName | null;
   /** Null until the session has a sandbox. */
   sandbox_id: string | null;
   sandbox_url: string | null;
@@ -370,7 +372,8 @@ export interface CreateProjectSessionInput {
   labels?: string[];
   /** Client-generated RFC 4122 v4 UUID for optimistic navigation. */
   session_id?: string;
-  provider?: 'platinum' | 'daytona';
+  /** The sandbox provider. Only `'platinum'` is accepted: the API refuses the deprecated `'daytona'`. */
+  provider?: SandboxProviderName;
   /** @deprecated Withdrawn — persistent machines left the product. The API ignores it. Removed in the next major. */
   persistent_machine?: boolean;
   branch_already_created?: boolean;
@@ -1337,6 +1340,7 @@ export interface SessionOpenBundle {
    *  can paint without a sandbox. Absent from servers older than this leg. */
   runtime?: SessionOpenBundleRuntime;
   audit: SessionOpenBundleAudit;
+  log?: { known: true; page: SessionLogPage | null } | SessionOpenBundleUnknown;
 }
 
 /**
@@ -2298,6 +2302,11 @@ export interface SessionScope {
    * this rather than reporting a plain success.
    */
   retroactive: boolean;
+  /** Whether the secrets scope change reached the running sandbox. Absent on reads. */
+  applied_live?: boolean;
+  /** A required live push failed. The running sandbox still has the previous scope. */
+  push_failed?: true;
+  push_reason?: string;
   detail: string;
 }
 

@@ -27,7 +27,7 @@ import { serializeTemplate } from '../lib/serializers';
 import { templateProviderObservation } from '../lib/template-provider-observation';
 import { readJsonObject } from '../../shared/http-body';
 import { rethrowDatabaseError } from '../../shared/database-errors';
-import { isPlatformAdmin } from '../../shared/platform-roles';
+import { adminMfaRequiredError, platformAdminStanding } from '../../middleware/require-admin';
 import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { uniqueViolationConstraint } from '../../shared/postgres-errors';
 import { workspaceIdParam } from '../../shared/route-params';
@@ -44,6 +44,9 @@ export function registerSandboxTemplatesRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sandbox-templates',
+      operationId: 'sandbox_templates.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'List sandbox templates',
       ...auth,
@@ -85,6 +88,9 @@ export function registerSandboxTemplatesRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sandbox-templates',
+      operationId: 'sandbox_templates.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SANDBOX_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'Create a sandbox template',
       ...auth,
@@ -188,6 +194,9 @@ export function registerSandboxTemplatesRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/sandbox-templates/{templateId}',
+      operationId: 'sandbox_templates.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SANDBOX_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'Update a sandbox template',
       ...auth,
@@ -286,6 +295,9 @@ export function registerSandboxTemplatesRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/sandbox-templates/{templateId}',
+      operationId: 'sandbox_templates.delete',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SANDBOX_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'Delete a sandbox template',
       ...auth,
@@ -343,6 +355,9 @@ export function registerSandboxTemplatesRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sandbox-templates/reconcile',
+      operationId: 'sandbox_templates.reconcile',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SANDBOX_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'Build every project sandbox template whose image is missing',
       ...auth,
@@ -383,6 +398,9 @@ export function registerSandboxTemplatesRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sandbox-templates/{templateId}/build',
+      operationId: 'sandbox_templates.build',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SANDBOX_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'Build a sandbox template',
       ...auth,
@@ -416,8 +434,11 @@ export function registerSandboxTemplatesRoutes(): void {
     // predicate rides next to isPlatformAdmin. Building it here would let a
     // project-scoped caller force the platform-owned default image build on
     // every enabled provider and mutate the shared row's build state; the
-    // platform's own startup pre-build owns that image.
-    if (row.isShared && (isProjectSessionPrincipal(c) || !(await isPlatformAdmin(c.get('userId'))))) {
+    // platform's own startup pre-build owns that image. A platform admin whose
+    // session did not pass TOTP gets the coded step-up 403.
+    const standing = row.isShared && !isProjectSessionPrincipal(c) ? await platformAdminStanding(c) : 'none';
+    if (row.isShared && standing === 'mfa_required') throw adminMfaRequiredError();
+    if (row.isShared && standing !== 'verified') {
       return c.json({ error: 'Shared platform templates cannot be built from a project.', code: 'TEMPLATE_SHARED' }, 403);
     }
 

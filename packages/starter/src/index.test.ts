@@ -290,7 +290,6 @@ describe('KORTIX_MANAGED_SKILL_NAMES', () => {
       'kortix-onboarding',
       'kortix-payments',
       'kortix-program-agents',
-      'kortix-session-browser',
       'kortix-slack',
       'kortix-system',
       'kortix-teams',

@@ -205,6 +205,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/',
+      operationId: 'projects.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'List projects',
       description:
@@ -262,6 +265,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/',
+      operationId: 'projects.create',
+      'x-kortix-action': ACCOUNT_ACTIONS.PROJECT_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Create a project from an existing GitHub repository',
       description:
@@ -371,6 +377,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/managed-git/status',
+      operationId: 'workspaces.managed_git.status.get',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Get managed Git availability',
       ...auth,
@@ -397,6 +406,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/quota',
+      operationId: 'projects.quota.get',
+      'x-kortix-action': ACCOUNT_ACTIONS.PROJECT_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Get whether an account may create its project',
       description:
@@ -442,10 +454,16 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/provision',
+      operationId: 'projects.provision',
+      'x-kortix-action': ACCOUNT_ACTIONS.PROJECT_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Create a project with a new managed repository',
       description:
-        'Create a project with a new managed repository. Send an Idempotency-Key header to make retries safe.',
+        'Create a project with a new managed repository. Send an Idempotency-Key header to make retries safe. ' +
+        'A server with no managed Git backend and config volumes on (`KORTIX_CONFIG_VOLUMES=on`) creates the project with no repository: ' +
+        'the starter config is the first version of its config volume, and `repo_url` is empty. ' +
+        'There, `provider` or `seed_starter: false` answers 503, as on a server without config volumes.',
       ...auth,
         request: {
           body: { content: { 'application/json': { schema: lenientBody({
@@ -503,8 +521,14 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/provision-stream',
+      operationId: 'projects.provision_stream',
+      'x-kortix-action': ACCOUNT_ACTIONS.PROJECT_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Create a project with a new managed repository (streamed progress)',
+      description:
+        'POST /provision with its phases streamed as Server-Sent Events. ' +
+        'A server with no managed Git backend and config volumes on creates the project with no repository, as POST /provision does.',
       ...auth,
         request: {
           body: { content: { 'application/json': { schema: lenientBody({

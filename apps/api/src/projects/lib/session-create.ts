@@ -1,12 +1,13 @@
 import type { EnvironmentNetwork } from '@kortix/shared/sandbox';
 import { produceIfWanted, sessionAudience, sessionCreatedEvent } from '../events/producers';
 import { copySessionLog, withForkAttachmentCleanup } from '../session-log-fork';
+import { trustOfMetadata } from '../../shared/session-trust';
 import { platformDefaultModelId } from '../../llm-gateway/models/served-managed-models';
 import { servableProjectCatalog } from '../../llm-gateway/models/servable-catalog';
 import { randomUUID } from 'node:crypto';
 import { SESSION_INITIAL_CONTEXT_MAX_CHARS, SessionCreateInputSchema } from '@kortix/api-contract';
 import { projectSessionConnectorBindings, projectSessionGrants, projectSessionRuntimeContexts, projectSessions, sessionLifecycleCommands, sessionProviderSecretPools } from '@kortix/db';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { canonicalAgentName, isMyKortixAgentName, isMyKortixSandboxSlug, MY_KORTIX_AGENT_NAME, MY_KORTIX_SANDBOX_SLUG } from '@kortix/shared';
 import { checkBillingAdmission } from '../../billing/services/billing-gate';
@@ -59,7 +60,7 @@ import {
   sandboxFromLoadedAgents,
   networkFromLoadedAgents,
 } from '../agents';
-import { convertPendingPromptToInboxRow } from '../session-lifecycle/pending-prompt';
+import { BOOT_CLAIM_WINDOW_MS, bootClaimHoldEligible, convertPendingPromptToInboxRow } from '../session-lifecycle/pending-prompt';
 
 import { listResolvedProjectSecrets, parseSessionSecretsAllowlist, secretKeyCollisionInAllowlist } from '../secrets';
 
@@ -68,11 +69,6 @@ import { withProjectGitAuth } from './git';
 import { repositoryGeneration } from './repository-generation';
 import { euBoundarySessionProvider, resolveSessionProvider, sessionProviderIsLocked } from './provider-precedence';
 import { accountDataBoundary, DataBoundaryError, dataBoundaryRefusal } from '../../accounts/data-boundary';
-import {
-  DEPRECATED_PROVIDER_CODE,
-  DEPRECATED_PROVIDER_ERROR,
-  isDeprecatedProvider,
-} from '../../platform/providers/deprecated';
 
 import { type ProjectRow, type ProjectSessionRow, type RequestAuditContext, normalizeString } from './serializers';
 import { normalizeJsonObject } from '../../shared/json';
@@ -1670,6 +1666,18 @@ async function insertSessionAndBindings(
   } = params;
   const { userId, body } = input;
   const created = await db.transaction(async (tx) => {
+    // Taint follows creation: a session started, forked or spawned by an
+    // untrusted session read what that session read (projects/session-trust.ts).
+    const lineage = [parentSession?.sessionId, body.parent_session_id, body.fork_from_session_id].filter(
+      (id): id is string => typeof id === 'string' && id.length > 0,
+    );
+    const untrustedLine =
+      lineage.length > 0 &&
+      (await tx
+        .select({ metadata: projectSessions.metadata })
+        .from(projectSessions)
+        .where(inArray(projectSessions.sessionId, lineage))).some((r) => trustOfMetadata(r.metadata) === 'untrusted');
+    const trust = untrustedLine && trustOfMetadata(metadata) !== 'untrusted' ? { trust: 'untrusted', trust_reason: 'parent_session' } : {};
     const [row] = await tx
     .insert(projectSessions)
     .values({
@@ -1699,8 +1707,8 @@ async function insertSessionAndBindings(
       connectorBindingsConfigured,
       connectorBindingsInheritUnbound: inheritUnbound,
       metadata: typeof body.fork_from_session_id === 'string'
-        ? { ...metadata, forkedFromSessionId: body.fork_from_session_id }
-        : metadata,
+        ? { ...metadata, ...trust, forkedFromSessionId: body.fork_from_session_id }
+        : { ...metadata, ...trust },
       updatedAt: new Date(),
     })
     .returning();
@@ -2122,9 +2130,6 @@ export async function createProjectSession(rawInput: {
   if (reservedRefusal) {
     return { error: { status: 400, body: { error: reservedRefusal, code: 'INVALID_SESSION_RUNTIME_CONTEXT' } } };
   }
-  if (isDeprecatedProvider(normalizeString(body.provider))) {
-    return { error: { status: 400, body: { error: DEPRECATED_PROVIDER_ERROR, code: DEPRECATED_PROVIDER_CODE } } };
-  }
 
   // `inherit_unbound` is a benign binding modifier: when this session binds any
   // connector, unbound aliases keep resolving to the PROJECT DEFAULT instead of
@@ -2265,11 +2270,36 @@ export async function createProjectSession(rawInput: {
     // The source's journal is its complete history, checked under the journal lock during the copy.
   }
 
-  const { sessionId, initialPrompt, initialContext, initialTurn, pendingPromptConversion } = identity;
+  const { sessionId, initialPrompt, initialContext, initialTurn } = identity;
   // No space named: the spawning session's, else `#general`.
   const spaceId = requestedSpace.filed
     ? (requestedSpace.spaceId ?? parentSession?.spaceId ?? (await ensureDefaultSpace(projectId, accountId)).spaceId)
     : null;
+  // A composer's first prompt the boot can deliver as the drain would is held
+  // for the box's boot claim (session-lifecycle/boot-claim.ts); the drain sends
+  // it once the hold ends, as before.
+  const pendingPromptConversion =
+    identity.pendingPromptConversion?.rowValues &&
+    // An `initial_prompt` is the boot claim's own (the CLI path).
+    !initialPrompt &&
+    bootClaimHoldEligible({
+      rowValues: identity.pendingPromptConversion.rowValues,
+      agentName,
+      sessionModel,
+      spaceId,
+      forked: typeof body.fork_from_session_id === 'string',
+      callerSessionId: input.callerSessionId ?? null,
+    })
+      ? convertPendingPromptToInboxRow({
+          pendingPrompt: body.pending_prompt as Record<string, unknown>,
+          projectId,
+          accountId,
+          sessionId,
+          actorUserId: userId,
+          authorSessionId: input.callerSessionId ?? null,
+          bootClaimUntil: new Date(Date.now() + BOOT_CLAIM_WINDOW_MS),
+        })
+      : identity.pendingPromptConversion;
   const { initiator, metadata } = buildSessionCreateMetadata({
     input,
     projectId,

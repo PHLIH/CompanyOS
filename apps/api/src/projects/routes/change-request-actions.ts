@@ -1,7 +1,8 @@
 /** Change request resolution: merge, revert, close, and reopen. Each reads the request first, as GET does (`readableCr`). */
 import { createRoute, z } from '@hono/zod-openapi';
 import { PROJECT_ACTIONS } from '../../iam';
-import { agentMayPerform, assertAgentScope, getAgentGrant, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { getAgentGrant, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { agentListAllows } from '../../iam/kortix-rules';
 import { refusesSelfMerge } from '../change-request-policy';
 import { mergeChangeRequest } from '../change-request-merge';
 import { alreadyRevertedRefusal, revertChangeRequest } from '../change-request-revert';
@@ -9,11 +10,12 @@ import { annotateAuditEvent } from '../../shared/audit-scope';
 import { actorOf } from '../../iam/actor';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { auth, errors, json, lenientBody } from '../../openapi';
-import { closeChangeRequest, getCrById, reopenChangeRequest, serializeChangeRequest } from '../change-requests';
+import { closeChangeRequest, getCrById, isHeldChangeRequest, reopenChangeRequest, serializeChangeRequest } from '../change-requests';
+import { heldChangeOf, mergeHeldChange } from '../held-changes';
 import { assertProjectCapability, loadProjectForUser } from '../lib/access';
 import { projectsApp } from '../lib/app';
 import { mergeNoticeFilterFor } from '../lib/change-request-prompt';
-import { changeRequestReadFilter, readableCr } from '../lib/change-request-read';
+import { changeRequestReadFilter, heldChangeScope, readableCr } from '../lib/change-request-read';
 import { normalizeString } from '../lib/serializers';
 import { readJsonObject } from '../../shared/http-body';
 import { workspaceIdParam } from '../../shared/route-params';
@@ -26,6 +28,9 @@ export function registerChangeRequestActionsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests/{crId}/merge',
+      operationId: 'change_requests.merge',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_MERGE,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Merge a change request',
       ...auth,
@@ -69,7 +74,6 @@ export function registerChangeRequestActionsRoutes(): void {
       // manifest still spelling it that way is rewritten on input by
       // `canonicalizeGrantActions`. Non-agent tokens (human dashboard / laptop
       // CLI) pass through.
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
 
       const cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
@@ -77,15 +81,27 @@ export function registerChangeRequestActionsRoutes(): void {
         return c.json({ error: `Change request is ${cr.status}` }, 409);
       }
 
-      // An explicit agent grant permits self merge. Ungoverned sessions keep the
-      // original protection because a null grant makes assertAgentScope a no-op.
+      const held = isHeldChangeRequest(cr);
+      // An agent's held config change waits for a person (held-changes.ts): no session merges it, whatever its grant.
+      if (held && isProjectSessionPrincipal(c)) {
+        return c.json(
+          {
+            error: `Change request #${cr.number} holds an agent's config change that waits for a person. A person merges it.`,
+            code: 'CR_HELD_NEEDS_PERSON',
+          },
+          403,
+        );
+      }
+
+      // An explicit agent grant permits self merge. A session with no list
+      // (ungoverned) keeps the protection.
       const agentGrant = getAgentGrant(c);
       if (
         refusesSelfMerge({
           actingSessionId: (c.get('sessionId') as string | null | undefined) ?? null,
           originSessionId: cr.originSessionId ?? null,
           hasExplicitMergeGrant: agentGrant !== null
-            && agentMayPerform(agentGrant, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE),
+            && agentListAllows(agentGrant, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE),
         })
       ) {
         return c.json(
@@ -99,25 +115,38 @@ export function registerChangeRequestActionsRoutes(): void {
         );
       }
 
-      const merged = await mergeChangeRequest({
-        caller: {
-          actor: await actorOf(c, loaded.row.accountId),
-          authType: c.get('authType') as string | undefined,
-          isSessionPrincipal: isProjectSessionPrincipal(c),
-          agentGrant,
-          sessionId: callerKortixSessionId(c),
-        },
-        project: loaded.row,
-        cr,
-        message: normalizeString(body.message),
-        allowSecrets: body.allow_secrets === true,
-        mode: 'manual',
-        mergedBy: loaded.userId,
-        // A session token's merge notice reaches only a session it may message.
-        mayNotifySession: mergeNoticeFilterFor(c, loaded),
-        // `also_merged` names only what the caller may read, as GET does.
-        visibleTo: await changeRequestReadFilter(c, loaded),
-      });
+      const merged = held
+        ? // `applyConfigChange` with the held files and base, as this person, within their agent and skill scope:
+          // a held path it hides answers 404, as the diff leaves it out (held-changes.ts).
+          await mergeHeldChange({
+            actor: await actorOf(c, loaded.row.accountId),
+            authType: c.get('authType') as string | undefined,
+            project: loaded.row,
+            cr,
+            message: normalizeString(body.message),
+            allowSecrets: body.allow_secrets === true,
+            mergedBy: loaded.userId,
+            scope: heldChangeScope(loaded),
+          })
+        : await mergeChangeRequest({
+            caller: {
+              actor: await actorOf(c, loaded.row.accountId),
+              authType: c.get('authType') as string | undefined,
+              isSessionPrincipal: isProjectSessionPrincipal(c),
+              agentGrant,
+              sessionId: callerKortixSessionId(c),
+            },
+            project: loaded.row,
+            cr,
+            message: normalizeString(body.message),
+            allowSecrets: body.allow_secrets === true,
+            mode: 'manual',
+            mergedBy: loaded.userId,
+            // A session token's merge notice reaches only a session it may message.
+            mayNotifySession: mergeNoticeFilterFor(c, loaded),
+            // `also_merged` names only what the caller may read, as GET does.
+            visibleTo: await changeRequestReadFilter(c, loaded),
+          });
       if (!merged.ok) {
         if (merged.rethrow) throw merged.rethrow;
         // Header inline, never `c.header(...)` first — same race as the
@@ -135,6 +164,9 @@ export function registerChangeRequestActionsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests/{crId}/revert',
+      operationId: 'change_requests.revert',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_MERGE,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Revert a merged change request',
       description:
@@ -164,7 +196,6 @@ export function registerChangeRequestActionsRoutes(): void {
       // A revert lands a commit on the base branch: the merge's permission,
       // for people and agents alike.
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
 
       const cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
@@ -182,6 +213,23 @@ export function registerChangeRequestActionsRoutes(): void {
         const refused = alreadyRevertedRefusal(cr);
         return c.json(refused.body, 409);
       }
+      if (isHeldChangeRequest(cr)) {
+        // A held config change merged as a config version, not a commit: no merge commit to take back.
+        // The config version routes take it back: the restore route, or the revert of that one version.
+        const version = heldChangeOf(cr)?.version_id ?? null;
+        const config = `/v1/workspaces/${loaded.row.projectId}/config`;
+        return c.json(
+          {
+            error:
+              `Change request #${cr.number} was merged as a config version${version ? ` (${version})` : ''}, not a commit: there is no merge commit to revert. ` +
+              `Restore the files to the version before it with POST ${config}/restore` +
+              (version ? `, or undo that version with POST ${config}/versions/${version}/revert.` : '.'),
+            code: 'CR_REVERT_UNAVAILABLE',
+            ...(version ? { version_id: version } : {}),
+          },
+          409,
+        );
+      }
 
       // The self-merge rule, for the revert of the session's own request.
       const agentGrant = getAgentGrant(c);
@@ -190,7 +238,7 @@ export function registerChangeRequestActionsRoutes(): void {
           actingSessionId: (c.get('sessionId') as string | null | undefined) ?? null,
           originSessionId: cr.originSessionId ?? null,
           hasExplicitMergeGrant: agentGrant !== null
-            && agentMayPerform(agentGrant, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE),
+            && agentListAllows(agentGrant, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE),
         })
       ) {
         return c.json(
@@ -236,6 +284,9 @@ export function registerChangeRequestActionsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests/{crId}/close',
+      operationId: 'change_requests.close',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_PUSH,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Close a change request',
       ...auth,
@@ -255,7 +306,6 @@ export function registerChangeRequestActionsRoutes(): void {
       // Managing a CR's lifecycle is part of the change-request capability,
       // `project.gitops.push`, for humans and agents alike.
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
 
       const cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
@@ -270,6 +320,16 @@ export function registerChangeRequestActionsRoutes(): void {
         // and a close that raced another close answers with that close.
         const now = await getCrById(cr.crId, projectId);
         if (now?.status === 'closed') return c.json(serializeChangeRequest(now));
+        // Still open: a merge of its held config change claims it (P4.4). No version lands on a closed request.
+        if (now?.status === 'open' && isHeldChangeRequest(now)) {
+          return c.json(
+            {
+              error: `A person is merging change request #${now.number} right now. Nothing was closed. Try again after the merge.`,
+              code: 'CR_HELD_MERGE_BUSY',
+            },
+            409,
+          );
+        }
         return c.json({ error: 'Cannot close a merged change request' }, 409);
       }
       const row = closed.row;
@@ -283,6 +343,9 @@ export function registerChangeRequestActionsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests/{crId}/reopen',
+      operationId: 'change_requests.reopen',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_PUSH,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Reopen a change request',
       ...auth,
@@ -302,12 +365,21 @@ export function registerChangeRequestActionsRoutes(): void {
       // Managing a CR's lifecycle is part of the change-request capability,
       // `project.gitops.push`, for humans and agents alike.
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
 
       const cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
       if (cr.status !== 'closed') {
         return c.json({ error: `Cannot reopen a ${cr.status} change request` }, 409);
+      }
+      if (isHeldChangeRequest(cr)) {
+        // Its held files were deleted when it closed (held-changes.ts).
+        return c.json(
+          {
+            error: `Change request #${cr.number} held an agent's config change, which was deleted when it closed. The agent makes the change again.`,
+            code: 'CR_HELD_REOPEN_REFUSED',
+          },
+          409,
+        );
       }
 
       // Bind the write to the resolved row's canonical id (see the merge route).

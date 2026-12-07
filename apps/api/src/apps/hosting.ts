@@ -1,5 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import { config, type SandboxProviderName } from '../config';
+import { masterKeysForReading } from '../shared/master-key';
 import { logger } from '../lib/logger';
 import {
   getProvider,
@@ -47,8 +48,7 @@ export interface AppMachineSpec {
 /**
  * A Platinum App template carries these minimal defaults; each machine passes
  * its own size at create (Platinum enforces the template's as a floor), so a
- * resize never rebuilds the image. Daytona sizes the box from the
- * template, so there the template keeps the App's size.
+ * resize never rebuilds the image.
  */
 export const APP_TEMPLATE_MACHINE: AppMachineSpec = { cpuCores: 1, memoryGb: 1, diskGb: 1 };
 
@@ -114,6 +114,8 @@ interface HostingDependencies {
   runtimeProvider: (provider: SandboxProviderName) => SandboxProvider;
   fetch: typeof globalThis.fetch;
   controlSecret: string;
+  /** Master keys a rotation replaced: an App started before it holds a bearer made with one. */
+  previousControlSecrets: string[];
   sleep: (ms: number) => Promise<void>;
   stopSettleTimeoutMs: number;
   /** HTTP ingress through the shared preview-link cache (sandbox-proxy/backend.ts). */
@@ -135,6 +137,7 @@ function defaultDependencies(): HostingDependencies {
     runtimeProvider: (provider) => getProvider(provider),
     fetch: globalThis.fetch,
     controlSecret: config.API_KEY_SECRET,
+    previousControlSecrets: masterKeysForReading().slice(1),
     sleep: (ms) => Bun.sleep(ms),
     stopSettleTimeoutMs: APP_PROVIDER_STOP_SETTLE_TIMEOUT_MS,
     cachedIngress: async (sandbox, request) => (await previewLinks()).resolveSandboxIngress(sandbox, request),
@@ -199,10 +202,8 @@ export class AppHostingProvider {
       envVars: { ...input.envVars, KORTIX_APPD_TOKEN: token },
       ...(input.volumes && Object.keys(input.volumes).length > 0 ? { volumes: input.volumes, volumesRequired: true } : {}),
       // On-demand Apps keep the provider's idle backstop. An always-on App opts
-      // out of it on Platinum, where 0 means persistent. Daytona clamps 0 to a
-      // 1-minute stop, so there it keeps the backstop and
-      // the keep-alive pass renews it every 5 minutes (`renewLifecycle`).
-      ...(input.alwaysOn && input.provider === 'platinum' ? { autoStopInterval: 0 } : {}),
+      // out of it: on Platinum 0 means persistent.
+      ...(input.alwaysOn ? { autoStopInterval: 0 } : {}),
     });
     try {
       await provider.ensureAppRuntimeStarted(result.externalId);
@@ -244,11 +245,6 @@ export class AppHostingProvider {
   /** The provider's own answer. The database row can be wrong about it. */
   async providerStatus(provider: SandboxProviderName, externalId: string): Promise<SandboxStatus> {
     return this.dependencies.runtimeProvider(provider).getStatus(externalId);
-  }
-
-  /** Reset the provider's idle timer without waking a stopped runtime. */
-  async renewLifecycle(provider: SandboxProviderName, externalId: string): Promise<void> {
-    await this.dependencies.runtimeProvider(provider).renewLifecycle(externalId);
   }
 
   async ensureRunning(provider: SandboxProviderName, externalId: string): Promise<void> {
@@ -307,15 +303,14 @@ export class AppHostingProvider {
     try {
       await runtimeProvider.stop(externalId);
     } catch (error) {
-      // Provider stop endpoints are not consistently idempotent. Daytona, for
-      // example, rejects a second stop after it already archived the sandbox.
+      // Provider stop endpoints are not consistently idempotent (Daytona, since
+      // removed, rejected a second stop after it archived the sandbox).
       // Confirm provider truth before deciding whether the operation failed.
       let status = await runtimeProvider.getStatus(externalId).catch(() => 'unknown' as const);
       if (status === 'stopped' || status === 'removed') return;
       // A conflict can also mean the sandbox is mid-flight between provider
-      // states: Daytona rejects a stop with "Sandbox state change in progress"
-      // while a start, archive or restore is running, and its reported state
-      // still reads running at that instant. The desired state is stopped
+      // states: a stop refused while a start, archive or restore is running,
+      // with the reported state still reading running at that instant. The desired state is stopped
       // either way, so give the transition a bounded window to settle — a
       // sandbox that reports stopped or removed satisfies the request, and one
       // that stays running accepts a stop retry. Exhausting the window keeps
@@ -513,13 +508,21 @@ export class AppHostingProvider {
       path,
       transport: 'http',
     });
-    const token = appControlToken(runtimeId, this.dependencies.controlSecret);
-    return this.dependencies.fetch(`${ingress.url.replace(/\/$/, '')}${path}`, {
-      headers: {
-        ...ingress.headers,
-        Authorization: `Bearer ${token}`,
-      },
-      signal: AbortSignal.timeout(10_000),
-    });
+    const send = (secret: string) =>
+      this.dependencies.fetch(`${ingress.url.replace(/\/$/, '')}${path}`, {
+        headers: {
+          ...ingress.headers,
+          Authorization: `Bearer ${appControlToken(runtimeId, secret)}`,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+    let response = await send(this.dependencies.controlSecret);
+    // An App started before a master-key rotation holds the bearer made with
+    // the previous key until it is redeployed (shared/master-key.ts).
+    for (const previous of this.dependencies.previousControlSecrets) {
+      if (response.status !== 401) break;
+      response = await send(previous);
+    }
+    return response;
   }
 }

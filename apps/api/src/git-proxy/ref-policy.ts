@@ -64,7 +64,7 @@
  * pushes an ordinary fast-forward or merge commit. See the PR description.
  */
 import { CAPABILITY_EVENTS, MANIFEST_WRITE_ACTIONS } from '../projects/change-request-policy';
-import { isDelete, type RefUpdate } from './receive-pack';
+import { isDelete, MAX_REASON_CHARS, type RefUpdate } from './receive-pack';
 
 /**
  * Who is pushing. Minted by `authorizeGitProxy`, which is the only place that
@@ -239,4 +239,104 @@ export function principalLabel(principal: GitPrincipal): string {
     case 'internal':
       return 'internal';
   }
+}
+
+// ── one ref named twice ────────────────────────────────────────────────────────
+
+/**
+ * A push that names one ref in two commands is refused whole: every command
+ * gets the reason. A git client never sends one, and an upstream that applies
+ * the commands one by one would land both, past every check keyed by ref
+ * name. None for a push that names each ref once.
+ */
+export function duplicateRefDenials(updates: readonly RefUpdate[]): RefDenial[] {
+  const seen = new Set<string>();
+  const twice = updates.find((u) => (seen.has(u.ref) ? true : (seen.add(u.ref), false)));
+  if (!twice) return [];
+  const reason = `this push names ${twice.ref} more than once; push each ref once`;
+  return updates.map((u) => ({ ref: u.ref, reason }));
+}
+
+// ── config changes on a workspace served from its config volume ──────────────
+
+/** The code every refusal of a config push to a served workspace starts with. */
+const SERVED = 'served_from_config_volume';
+/** The command that changes the config of a served workspace. */
+const CONFIG_PUSH = '"kortix config push"';
+/** At most this many refused paths are named in one reason. */
+const MAX_NAMED_PATHS = 5;
+
+/**
+ * `head (refused: a, b, ...)`, naming as many of `paths` (at most
+ * MAX_NAMED_PATHS) as fit the reason git shows (MAX_REASON_CHARS, ASCII:
+ * git drops any other character).
+ */
+function namingPaths(head: string, paths: readonly string[]): string {
+  let named = '';
+  let count = 0;
+  for (const path of paths.slice(0, MAX_NAMED_PATHS)) {
+    const next = count === 0 ? path : `${named}, ${path}`;
+    const rest = count + 1 < paths.length ? ', ...' : '';
+    if (`${head} (refused: ${next}${rest})`.length > MAX_REASON_CHARS) break;
+    named = next;
+    count += 1;
+  }
+  if (count === 0) return `${head} (refused: ${paths.length} files)`.slice(0, MAX_REASON_CHARS);
+  return `${head} (refused: ${named}${count < paths.length ? ', ...' : ''})`;
+}
+
+/**
+ * What the push gate read from a push to a workspace served from its config
+ * volume: the config paths each ref changes (ref name to paths, refused ones
+ * only), or why it did not read them.
+ */
+export type ServedConfigPushCheck =
+  | { kind: 'paths'; refused: ReadonlyMap<string, readonly string[]> }
+  | { kind: 'too-large'; maxBytes: number }
+  | { kind: 'unreadable' }
+  | { kind: 'too-many-refs'; max: number };
+
+/**
+ * The denials of a push to a workspace served from its config volume. Its
+ * config lives on the volume, so a push that changes a config path on ANY
+ * ref is refused, and the reason names `kortix config push`. One refused
+ * ref refuses the whole push: the pack is one stream and no ref moves.
+ *
+ * The default branch is the guard; other refs are best effort. A push the
+ * gate could not check (over the bytes or the refs it reads, unreadable,
+ * timed out) is refused only when it moves the default branch, with a
+ * reason that says so and what to do. Otherwise it is forwarded unchecked:
+ * the merge and the revert refuse a served config write to the default
+ * branch on their own. On a ref other than the default branch the reason
+ * also says to rebase onto the current default branch: refused files that
+ * are not the pusher's change came from an older default branch.
+ */
+export function servedConfigPushDenials(
+  updates: readonly RefUpdate[],
+  check: ServedConfigPushCheck,
+  ctx: RefPolicyContext,
+): RefDenial[] {
+  const main = ctx.defaultBranch;
+  const defaultRef = `refs/heads/${main}`;
+  if (check.kind !== 'paths') {
+    if (!updates.some((u) => u.ref === defaultRef && !isDelete(u))) return [];
+    const reason =
+      check.kind === 'too-large'
+        ? `${SERVED}: this push moves ${main} and is over the ${Math.floor(check.maxBytes / (1024 * 1024))} MiB the proxy checks for config changes; push the large files to another branch and merge them with a change request`
+        : check.kind === 'too-many-refs'
+          ? `${SERVED}: this push moves ${main} with more than ${check.max} refs, more than the proxy checks for config changes; push ${main} on its own`
+          : `${SERVED}: the proxy could not check this push of ${main} for config changes; push again, push it in smaller parts, or merge it from another branch with a change request`;
+    return updates.map((u) => ({ ref: u.ref, reason }));
+  }
+  const refusedRefs = updates.filter((u) => (check.refused.get(u.ref)?.length ?? 0) > 0);
+  if (refusedRefs.length === 0) return [];
+  return updates.map((u) => {
+    const paths = check.refused.get(u.ref) ?? [];
+    if (paths.length === 0) return { ref: u.ref, reason: 'not pushed: another ref of this push was refused' };
+    const head =
+      u.ref === defaultRef
+        ? `${SERVED}: config is on the config volume; change it with ${CONFIG_PUSH}`
+        : `${SERVED}: config is on the config volume; use ${CONFIG_PUSH}, or rebase onto the current ${main} if not your change`;
+    return { ref: u.ref, reason: namingPaths(head, paths) };
+  });
 }
