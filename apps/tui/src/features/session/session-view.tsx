@@ -31,6 +31,7 @@ import {
 } from '@kortix/sdk';
 import { useSession, useSessionLogThread, useSessionPrompts } from '@kortix/sdk/react';
 import type { BoxRenderable, MouseEvent } from '@opentui/core';
+import { ATTENTION_LINES, type SessionAttentionState, sessionAttention, useAttention } from '../../lib/attention.ts';
 import { useRenderer } from '@opentui/react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -286,6 +287,17 @@ export function SessionView({
     onActivity?.({ sessionId, busy: session.isBusy, asking, failed });
   }, [onActivity, sessionId, session.isBusy, asking, failed]);
   useEffect(() => () => onActivity?.(null), [onActivity]);
+
+  // A turn that ends, an ask, a failed start: the terminal's notification while
+  // the person looks elsewhere (`lib/attention.ts`, OpenCode's rule).
+  const notify = useAttention();
+  const attentionState = useRef<SessionAttentionState | null>(null);
+  useEffect(() => {
+    const next: SessionAttentionState = { busy: session.isBusy, asking, failed };
+    const change = sessionAttention(attentionState.current, next);
+    attentionState.current = next;
+    if (change) notify(title?.trim() || 'Kortix', ATTENTION_LINES[change]);
+  }, [session.isBusy, asking, failed, notify, title]);
 
   // The full-screen terminal. It needs the runtime, so a request made while the
   // session boots (`--terminal`) waits here and starts on the first ready
