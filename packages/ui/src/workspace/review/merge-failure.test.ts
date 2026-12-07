@@ -73,6 +73,7 @@ describe('mergeFailure', () => {
     expect(mergeFailure(apiError(409, { code: 'CR_NOT_OPEN', status: 'closed' }), 'merge', t).title).toBe(
       'alreadyDismissed',
     );
+    expect(mergeFailure(apiError(409, { code: 'CR_ALREADY_MERGED' }), 'merge', t)).toMatchObject({ kind: 'stale', title: 'alreadyMerged' });
   });
 
   test('a secret counts its findings and asks the agent to remove it', () => {
@@ -97,15 +98,16 @@ describe('mergeFailure', () => {
     const raw = apiError(409, { error: 'fatal: push to base branch rejected' });
     expect(mergeFailure(raw, 'merge', t).title).toBe('generic');
     expect(mergeFailure(raw, 'undo', t).title).toBe('undoGeneric');
-    expect(mergeFailure(raw, 'reapply', t).title).toBe('reapplyGeneric');
   });
 
   test.each([
     ['CR_ALREADY_REVERTED', 'stale', 'alreadyUndone'],
-    ['CR_NOT_REVERTED', 'stale', 'notUndone'],
     ['CR_NOT_MERGED', 'stale', 'notMerged'],
-    ['REVERT_NOT_ATTRIBUTABLE', 'failed', 'undoNotAttributable'],
-    ['REVERT_GOVERNED', 'failed', 'undoGoverned'],
+    ['CR_REVERT_CARRIED', 'failed', 'undoNotAttributable'],
+    ['CR_REVERT_EMPTY', 'stale', 'undoEmpty'],
+    ['CR_REVERT_FAILED', 'failed', 'undoGeneric'],
+    ['CR_REVERT_UNAVAILABLE', 'failed', 'undoGeneric'],
+    ['CR_REVERT_NOT_ON_BASE', 'failed', 'undoGeneric'],
     ['agent_human_only_action', 'failed', 'personOnly'],
   ])('undo refusal %s → %s %s', (code, kind, title) => {
     const f = mergeFailure(apiError(409, { code }), 'undo', t);
@@ -114,7 +116,7 @@ describe('mergeFailure', () => {
   });
 
   test('an undo conflict counts the files and says nothing was undone', () => {
-    const f = mergeFailure(apiError(409, { code: 'REVERT_CONFLICT', conflicts: ['x.md'] }), 'undo', t);
+    const f = mergeFailure(apiError(409, { code: 'CR_REVERT_CONFLICT', conflicts: ['x.md'] }), 'undo', t);
     expect(f).toMatchObject({ title: 'undoConflict:1', description: 'nothingUndone', conflicts: ['x.md'] });
   });
 
@@ -147,10 +149,11 @@ describe('the mergeFailure strings', () => {
       'MERGE_CONFLICT', 'CR_HEAD_MOVED', 'CR_NOTHING_TO_MERGE', 'CR_NOT_OPEN', 'CR_HEAD_GONE', 'CR_SECRET_DETECTED',
       'CR_SECRET_SCAN_INCOMPLETE', 'MANIFEST_INVALID', 'CR_GOVERNANCE_UNVERIFIED', 'repository_disconnected',
       'repository_push_rejected', 'git_mirror_unavailable', 'CR_RISK_NOT_LOW', 'CR_SELF_MERGE_REFUSED', 'CR_NOT_MERGED',
-      'CR_ALREADY_REVERTED', 'CR_NOT_REVERTED', 'REVERT_CONFLICT', 'REVERT_NOT_ATTRIBUTABLE', 'REVERT_GOVERNED',
-      'agent_human_only_action', 'REVERT_EMPTY', 'CR_MERGE_FAILED', 'request_deadline',
+      'CR_ALREADY_REVERTED', 'CR_REVERT_CONFLICT', 'CR_REVERT_CARRIED', 'CR_REVERT_EMPTY', 'CR_REVERT_NOT_ON_BASE',
+      'CR_REVERT_UNAVAILABLE', 'CR_REVERT_FAILED', 'agent_human_only_action', 'CR_ALREADY_MERGED', 'CR_HEAD_NOT_PUSHED',
+      'CR_MERGE_FAILED', 'request_deadline',
     ]) {
-      for (const op of ['merge', 'undo', 'reapply'] as const) {
+      for (const op of ['merge', 'undo'] as const) {
         mergeFailure(apiError(code === 'request_deadline' ? 503 : 409, { code }), op, record);
         mergeFailure(apiError(403, {}), op, record);
       }

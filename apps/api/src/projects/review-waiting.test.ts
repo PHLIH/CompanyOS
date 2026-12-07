@@ -177,6 +177,14 @@ describe('dismissing a change that waited too long', () => {
     expect(staleDismissDecision(change(opened, meta), on, at('2026-12-09T10:00:00Z'), true)).toEqual({ dismiss: false, reason: 'busy' });
   });
 
+  test('a change a session opened itself is left to change-request-expiry while change_request_lifecycle is on', () => {
+    const meta = { ...dayFive('2026-12-07T09:00:00Z'), opened_by_session: 'session-1' };
+    const due = at('2026-12-08T09:00:00Z');
+    expect(staleDismissDecision(change(opened, meta), on, due, false, true)).toEqual({ dismiss: false, reason: 'expiry_owns' });
+    expect(staleDismissDecision(change(opened, meta), on, due, false, false)).toEqual({ dismiss: true, afterDays: 7 });
+    expect(staleDismissDecision(change(opened, dayFive('2026-12-07T09:00:00Z')), on, due, false, true)).toEqual({ dismiss: true, afterDays: 7 });
+  });
+
   test('with reminders on, no day-5 reminder for the current clock means no dismissal', () => {
     expect(staleDismissDecision(change(opened), on, at('2026-12-20T10:00:00Z'), false)).toEqual({ dismiss: false, reason: 'reminder_pending' });
     const stale = { review_reminders: { clock_at: '2026-11-01T10:00:00.000Z', stage: 5, at: '2026-11-08T10:00:00Z' } };

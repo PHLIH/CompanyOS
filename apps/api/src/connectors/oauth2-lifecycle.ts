@@ -10,6 +10,40 @@ import { CompactSign } from 'jose';
 import { safeEgressFetch } from '../shared/ssrf-guard';
 
 const ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+
+/**
+ * Parameters Kortix sets itself on an authorization request. An application's
+ * `authorization_params` add provider extras (`access_type`, `prompt`) and
+ * never replace these: the state and PKCE challenge bind the response to this
+ * session, and `redirect_uri` is the one callback Kortix owns. `scope` and
+ * `resource` stay open: an application may already set them this way.
+ */
+export const RESERVED_AUTHORIZATION_PARAMS: ReadonlySet<string> = new Set([
+  'response_type',
+  'client_id',
+  'redirect_uri',
+  'state',
+  'code_challenge',
+  'code_challenge_method',
+]);
+
+/** Parameters Kortix sets itself on a token request; `token_params` never replace them. */
+export const RESERVED_TOKEN_PARAMS: ReadonlySet<string> = new Set([
+  'grant_type',
+  'code',
+  'redirect_uri',
+  'code_verifier',
+  'refresh_token',
+  'device_code',
+  'client_id',
+  'client_secret',
+  'client_assertion',
+  'client_assertion_type',
+]);
+
+function isReserved(reserved: ReadonlySet<string>, key: string): boolean {
+  return reserved.has(key.trim().toLowerCase());
+}
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
@@ -165,7 +199,9 @@ async function tokenRequest(
   const tokenUrl = endpoint(application, 'token_url');
   const headers = new Headers({ 'content-type': 'application/x-www-form-urlencoded' });
   await applyClientAuthentication(application, tokenUrl, body, headers, runtime);
-  for (const [key, value] of Object.entries(application.token_params ?? {})) body.set(key, value);
+  for (const [key, value] of Object.entries(application.token_params ?? {})) {
+    if (!isReserved(RESERVED_TOKEN_PARAMS, key)) body.set(key, value);
+  }
   if (application.resource) body.set('resource', application.resource);
   if (application.audience) body.set('audience', application.audience);
   const response = await providerFetch(
@@ -213,11 +249,8 @@ export function buildOAuth2AuthorizationRequest(
   // RFC 8707: bind the grant to the protected resource. MCP requires it on the
   // authorization request as well as on every token request.
   if (application.resource) url.searchParams.set('resource', application.resource);
-  for (const [key, value] of Object.entries(application.authorization_params ?? {})) {
-    url.searchParams.set(key, value);
-  }
-  for (const [key, value] of Object.entries(input.authorizationParams ?? {})) {
-    url.searchParams.set(key, value);
+  for (const [key, value] of Object.entries({ ...application.authorization_params, ...input.authorizationParams })) {
+    if (!isReserved(RESERVED_AUTHORIZATION_PARAMS, key)) url.searchParams.set(key, value);
   }
   return {
     authorizationUrl: url.href,

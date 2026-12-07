@@ -92,6 +92,7 @@ function decide(overrides: Record<string, unknown> = {}) {
     realUserId: ADMIN,
     authType: 'supabase',
     isPlatformAdmin: true,
+    mfaAal: 'aal2',
     path: '/v1/projects',
     // The durable-access entries are method-aware, so the default here is the
     // method they refuse. `/v1/admin/*` is refused for every method.
@@ -127,6 +128,17 @@ const DURABLE_ACCESS_PATHS = [
   '/v1/tunnel/device-auth/CODE123/approve',
   '/v1/tunnel/connections/x',
   '/v1/projects/p1/computers',
+  // Browser accounts: durable signed-in profiles and operator-chosen egress.
+  '/v1/projects/p1/browser-accounts',
+  '/v1/projects/p1/browser-accounts/c1',
+  '/v1/projects/p1/browser-accounts/c1/connect',
+  '/v1/projects/p1/browser-accounts/c1/connect/complete',
+  '/v1/projects/p1/browser-accounts/c1/connect/cancel',
+  // The session browser's live link, take-over and the workspace defaults.
+  '/v1/projects/p1/sessions/s1/browser/live-url',
+  '/v1/projects/p1/sessions/s1/browser/takeover',
+  '/v1/projects/p1/sessions/s1/browser/release',
+  '/v1/projects/p1/browser-defaults',
   // Public shares without expiry = permanent unauthenticated link.
   '/v1/projects/p1/sessions/s1/public-shares',
   // Agent governance written into kortix.yaml.
@@ -195,6 +207,23 @@ describe('decideImpersonation', () => {
 
   test('an unknown grant id is denied', () => {
     expect(decide({ grant: null })).toEqual({ ok: false, reason: 'grant_not_found' });
+  });
+
+  test('a session that did not pass TOTP (aal1, or no aal claim) may not act as an account', () => {
+    expect(decide({ mfaAal: 'aal1' })).toEqual({ ok: false, reason: 'mfa_required' });
+    expect(decide({ mfaAal: undefined })).toEqual({ ok: false, reason: 'mfa_required' });
+  });
+
+  test('the TOTP check runs last: a stranger at aal1 learns nothing about the grant', () => {
+    expect(decide({ mfaAal: 'aal1', grant: grantRow({ adminUserId: OTHER_ADMIN }) })).toEqual({
+      ok: false,
+      reason: 'grant_not_owned',
+    });
+    expect(decide({ mfaAal: 'aal1', grant: null })).toEqual({ ok: false, reason: 'grant_not_found' });
+    expect(decide({ mfaAal: 'aal1', isPlatformAdmin: false })).toEqual({
+      ok: false,
+      reason: 'not_platform_admin',
+    });
   });
 
   test('only a logged-in human session may act as an account', () => {
@@ -334,6 +363,27 @@ describe('decideImpersonation', () => {
       expect(isImpersonationForbiddenPath(path, 'POST'), `POST ${path}`).toBe(true);
     }
     expect(isImpersonationForbiddenPath('/v1/projects/p1', 'PATCH')).toBe(true);
+  });
+
+  test('an impersonated session gets route_forbidden on every Browser account write, and keeps reading', () => {
+    const writes: Array<[string, string]> = [
+      ['POST', '/browser-accounts'],
+      ['PATCH', '/browser-accounts/c1'],
+      ['DELETE', '/browser-accounts/c1'],
+      ['POST', '/browser-accounts/c1/connect'],
+      ['POST', '/browser-accounts/c1/connect/complete'],
+      ['POST', '/browser-accounts/c1/connect/cancel'],
+    ];
+    for (const prefix of ['/v1/projects/p1', '/v1/workspaces/p1']) {
+      for (const [method, tail] of writes) {
+        expect(isImpersonationForbiddenPath(`${prefix}${tail}`, method), `${method} ${prefix}${tail}`).toBe(true);
+        expect(decide({ path: `${prefix}${tail}`, method })).toEqual({ ok: false, reason: 'route_forbidden' });
+      }
+      for (const tail of ['/browser-accounts', '/browser-accounts/c1']) {
+        expect(isImpersonationForbiddenPath(`${prefix}${tail}`, 'GET')).toBe(false);
+        expect(decide({ path: `${prefix}${tail}`, method: 'GET' })).toEqual({ ok: true, grantId: GRANT, targetAccountId: TARGET });
+      }
+    }
   });
 
   // The canonical workspace routes reach the same handlers as the legacy
@@ -524,12 +574,15 @@ interface FakeContextOptions {
   path?: string;
   userId?: string;
   authType?: string;
+  /** The session's `aal` claim. Defaults to `aal2`; `null` leaves it unset. */
+  mfaAal?: string | null;
 }
 
 function fakeContext(options: FakeContextOptions = {}) {
   const vars = new Map<string, unknown>();
   vars.set('userId', options.userId ?? ADMIN);
   vars.set('authType', options.authType ?? 'supabase');
+  if (options.mfaAal !== null) vars.set('mfaAal', options.mfaAal ?? 'aal2');
   return {
     vars,
     req: {
@@ -633,6 +686,24 @@ describe('applyImpersonation', () => {
     await expectDenied({ header: '55555555-5555-4555-8555-555555555555' });
   });
 
+  test('the grant owner at aal1 gets 403 admin_mfa_required and the handler never runs', async () => {
+    for (const mfaAal of ['aal1', null]) {
+      state.handlerRan = 0;
+      const out = await run({ header: GRANT, mfaAal });
+      expect(out.ok).toBe(false);
+      expect(state.handlerRan).toBe(0);
+      expect(out.context).toBeNull();
+      const error = (out as { error: { status?: number; res?: Response } }).error;
+      expect(error.status).toBe(403);
+      expect((await error.res!.clone().json()).code).toBe('admin_mfa_required');
+    }
+  });
+
+  test("another admin's grant at aal1 keeps the uniform impersonation_invalid", async () => {
+    state.grant = grantRow({ adminUserId: OTHER_ADMIN });
+    await expectDenied({ header: GRANT, mfaAal: 'aal1' });
+  });
+
   test('a non-JWT credential carrying the header denies', async () => {
     await expectDenied({ header: GRANT, authType: 'pat' });
     await expectDenied({ header: GRANT, authType: 'apiKey' });
@@ -646,6 +717,25 @@ describe('applyImpersonation', () => {
   test('an impersonated request may not mint a durable credential', async () => {
     await expectDenied({ header: GRANT, path: '/v1/accounts/tokens', method: 'POST' });
     await expectDenied({ header: GRANT, path: '/v1/projects/p1/cli-token', method: 'POST' });
+  });
+
+  test('an impersonated request gets 403 on every Browser account write, and its reads still run', async () => {
+    const base = '/v1/projects/p1/browser-accounts';
+    for (const [method, path] of [
+      ['POST', base],
+      ['PATCH', `${base}/c1`],
+      ['DELETE', `${base}/c1`],
+      ['POST', `${base}/c1/connect`],
+      ['POST', `${base}/c1/connect/complete`],
+      ['POST', `${base}/c1/connect/cancel`],
+    ] as const) {
+      await expectDenied({ header: GRANT, method, path });
+    }
+    for (const path of [base, `${base}/c1`]) {
+      const out = await run({ header: GRANT, method: 'GET', path });
+      expect(out.ok).toBe(true);
+      expect(out.context?.targetAccountId).toBe(TARGET);
+    }
   });
 
   test('a denial never falls back to the operator own account', async () => {

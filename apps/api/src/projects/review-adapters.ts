@@ -282,27 +282,21 @@ function crOutcomeDetail(meta: Record<string, unknown>): Record<string, unknown>
 }
 
 /**
- * Undo and auto-merge facts as the item detail shows them:
- * - `reverted_at`: `metadata.revert.at`, unless a later `reapplied_at` merged
- *   the change again.
- * - `landed_via`: the cr_id of the change that carried this one (stored at
- *   `metadata.landed_via`). The number of that change needs a second query, so the
- *   adapter returns the id; the client resolves the number when it needs it.
- * - `auto_merged_by_name`: who set the rule that merged it automatically.
+ * Revert and auto-merge facts as the item detail shows them, from the fields
+ * the change request serves (`serializeChangeRequest`):
+ * - `reverted_at`: the revert columns (`revert.reverted_at`).
+ * - `merged_automatically`: auto-merge merged it (`merge_mode: "auto"`), and
+ *   `auto_merge_agent` the agent it merged for, when recorded.
  */
 function crHistoryDetail(cr: ChangeRequestRow, meta: Record<string, unknown>): Record<string, unknown> {
-  const revert = isPlainRecord(meta.revert) ? meta.revert : null;
-  const revertedAt = nonEmptyString(revert?.at);
-  const reappliedAt = nonEmptyString(revert?.reapplied_at);
-  const stillReverted =
-    revertedAt !== null && (reappliedAt === null || Date.parse(reappliedAt) <= Date.parse(revertedAt));
-  const landedVia = nonEmptyString(meta.landed_via);
-  const auto = isPlainRecord(meta.auto) ? meta.auto : null;
-  const autoBy = nonEmptyString(auto?.enabled_by_name);
+  const reverted = cr.status === 'merged' && cr.revertCommitSha && cr.revertedAt ? cr.revertedAt.toISOString() : null;
+  const autoMerge = isPlainRecord(meta.auto_merge) ? meta.auto_merge : null;
+  const auto = cr.status === 'merged' && autoMerge?.status === 'merged';
+  const agent = auto ? nonEmptyString(autoMerge?.agent) : null;
   return {
-    ...(stillReverted ? { reverted_at: revertedAt } : {}),
-    ...(landedVia ? { landed_via: landedVia } : {}),
-    ...(autoBy ? { auto_merged_by_name: autoBy } : {}),
+    ...(reverted ? { reverted_at: reverted } : {}),
+    ...(auto ? { merged_automatically: true } : {}),
+    ...(agent ? { auto_merge_agent: agent } : {}),
   };
 }
 

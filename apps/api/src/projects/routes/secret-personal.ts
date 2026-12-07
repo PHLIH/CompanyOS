@@ -20,6 +20,7 @@ import {
   loadSecretViewsForUser,
 } from '../lib/serializers';
 import { propagateProjectSecretsToActiveSandboxes } from '../lib/sandbox-env-sync';
+import { secretValueWriteRefusalFor } from '../lib/secret-env-budget';
 import { isGatewayManagedEnv } from '../../llm-gateway/sandbox-credentials';
 import { encryptProjectSecret, isValidSecretName } from '../secrets';
 import { workspaceIdParam } from '../../shared/route-params';
@@ -34,6 +35,9 @@ export function registerSecretPersonalRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/secrets/{name}/personal',
+      operationId: 'secrets.personal.set',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['secrets'],
       summary: 'Set your personal override of a project secret',
       ...auth,
@@ -99,6 +103,12 @@ export function registerSecretPersonalRoutes(): void {
       return c.json({ error: 'value or active is required' }, 400);
     }
 
+    // A private override reaches the caller's sandboxes as an env var.
+    if (value !== null) {
+      const refusal = await secretValueWriteRefusalFor({ projectId, label: name, name, value, envDelivered: true });
+      if (refusal) return c.json(refusal, 400);
+    }
+
     const [existingMine] = await db
       .select({ secretId: projectSecrets.secretId })
       .from(projectSecrets)
@@ -153,6 +163,9 @@ export function registerSecretPersonalRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/secrets/{name}/personal',
+      operationId: 'secrets.personal.delete',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['secrets'],
       summary: 'Delete your personal override of a project secret',
       ...auth,

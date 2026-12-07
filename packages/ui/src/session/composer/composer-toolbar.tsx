@@ -60,6 +60,7 @@ export interface ComposerToolbarProps {
   /** Threaded through to ModelSelector so it can show its loading state —
    *  added on main while this toolbar was being extracted. */
   modelsLoading?: boolean;
+  onRetryModels?: () => void;
   selectedModel: { providerID: string; modelID: string } | null;
   onModelChange?: (model: { providerID: string; modelID: string } | null) => void;
   modelDefaultControls?: ModelDefaultControls;
@@ -146,6 +147,7 @@ export function ComposerToolbar({
   collapsed = false,
   models,
   modelsLoading,
+  onRetryModels,
   selectedModel,
   onModelChange,
   modelDefaultControls,
@@ -263,6 +265,7 @@ export function ComposerToolbar({
           <ModelSelector
             models={models}
             modelsLoading={modelsLoading}
+            onRetryModels={onRetryModels}
             selectedModel={selectedModel}
             onSelect={onModelChange!}
             providers={providers}

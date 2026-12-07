@@ -5,7 +5,7 @@
  * without a case here fails the first test.
  */
 import { describe, expect, test } from 'bun:test';
-import { CANONICAL_REWRITES, DEPRECATIONS, fixManifestText, parseManifestText, rewriteManifestText, validateManifest } from '../index.ts';
+import { CANONICAL_REWRITES, CONNECTOR_PROVIDERS, DEPRECATIONS, fixManifestText, parseManifestText, rewriteManifestText, validateManifest } from '../index.ts';
 
 /** id → [old file, path of the warning, the latest shape it reads as]. */
 const CASES: Record<string, [string, string, Record<string, unknown>]> = {
@@ -53,6 +53,14 @@ const CASES: Record<string, [string, string, Record<string, unknown>]> = {
   ],
   'acp-runtimes': ['runtimes:\n  opencode:\n    harness: opencode\nagents:\n  a:\n    prompt: x\n    tools: all\n    runtime: opencode\n', 'runtimes', { agents: { a: { prompt: 'x', tools: 'all' } } }],
   'permission-renamed': ['agents:\n  a:\n    prompt: x\n    tools: all\n    kortix_permissions: [project.cr.open]\n', 'agents.a.kortix_permissions', { agents: { a: { prompt: 'x', tools: 'all', kortix_permissions: ['project.gitops.push'] } } }],
+  'agent-mode-primary': ['agents:\n  a:\n    prompt: x\n    tools: all\n    # keep me\n    mode: primary\n', 'agents.a.mode', { agents: { a: { prompt: 'x', tools: 'all', primary: true } } }],
+  'agent-mode': ['agents:\n  a:\n    prompt: x\n    tools: all\n    # keep me\n    mode: subagent\n  b:\n    prompt: y\n    tools: all\n    mode: all\n', 'agents.a.mode', { agents: { a: { prompt: 'x', tools: 'all' }, b: { prompt: 'y', tools: 'all' } } }],
+  'agent-hidden': ['agents:\n  a:\n    prompt: x\n    tools: all\n    hidden: true\n', 'agents.a.hidden', { agents: { a: { prompt: 'x', tools: 'all' } } }],
+  'connector-pipedream': [
+    'connectors:\n  - slug: gh\n    provider: mcp\n    url: https://mcp.example.test\n  # keep me\n  - slug: gmail\n    provider: pipedream\n    app: gmail\n',
+    'connectors[1]',
+    { connectors: [{ slug: 'gh', provider: 'mcp', url: 'https://mcp.example.test' }] },
+  ],
   'tool-retired': ['agents:\n  a:\n    prompt: x\n    tools: [web_search, kortix-connectors_call]\n', 'agents.a.tools', { agents: { a: { prompt: 'x', tools: ['web_search'] } } }],
 };
 
@@ -80,6 +88,32 @@ describe.each(Object.entries(CASES))('%s', (id, [old, path, latest]) => {
     expect(validateManifest(text).issues).toEqual([]);
     for (const comment of old.match(/# .*/g) ?? []) expect(text).toContain(comment);
     expect(fixManifestText(text).text).toBe(text);
+  });
+});
+
+describe('connector-pipedream', () => {
+  test('drops every Pipedream connector, in any case, and an emptied list', () => {
+    const old = '# keep me\nconnectors:\n  - slug: a\n    provider: Pipedream\n    app: gmail\n  - slug: b\n    provider: pipedream\n    app: notion\nproject:\n  name: p\n';
+    expect(parseManifestText(old)).toEqual({ project: { name: 'p' } });
+    const result = validateManifest(old);
+    expect(result.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(result.issues.filter((i) => i.fix === 'connector-pipedream').map((i) => [i.path, i.line])).toEqual([
+      ['connectors[0]', 3],
+      ['connectors[1]', 6],
+    ]);
+    expect(fixManifestText(old).text).toBe('# keep me\nproject:\n  name: p\n');
+  });
+
+  test('keeps a Composio connector and the agent grants', () => {
+    const old = 'connectors:\n  - slug: gmail\n    provider: composio\n    app: gmail\n  - slug: notion\n    provider: pipedream\n    app: notion\nagents:\n  a:\n    prompt: x\n    tools: all\n    connectors: [gmail, notion]\n';
+    expect(parseManifestText(old)).toEqual({
+      connectors: [{ slug: 'gmail', provider: 'composio', app: 'gmail' }],
+      agents: { a: { prompt: 'x', tools: 'all', connectors: ['gmail', 'notion'] } },
+    });
+  });
+
+  test('pipedream is not a connector provider', () => {
+    expect(CONNECTOR_PROVIDERS as readonly string[]).not.toContain('pipedream');
   });
 });
 
@@ -121,16 +155,16 @@ test('a conflict is not rewritten: it stays an error', () => {
  * rewrite a line it did not change.
  */
 describe('every-grant-star', () => {
-  const old = 'agents:\n  a:\n    prompt: x\n    # keep me\n    tools: all\n    skills: ALL\n    connectors: [gh]\n    mode: all\n    secrets: "*"\n';
+  const old = 'agents:\n  a:\n    prompt: x\n    # keep me\n    tools: all\n    skills: ALL\n    connectors: [gh]\n    primary: true\n    secrets: "*"\n';
 
   test('is a canonical rewrite, not a deprecation', () => {
     expect(CANONICAL_REWRITES.map((r) => r.id)).toEqual(['every-grant-star']);
     expect(DEPRECATIONS.map((d) => d.id)).not.toContain('every-grant-star');
   });
 
-  test('--fix writes "*" for every `all` grant, keeps comments, lists, `mode` and an existing "*"', () => {
+  test('--fix writes "*" for every `all` grant, keeps comments, lists, `primary` and an existing "*"', () => {
     const { text, fixed } = fixManifestText(old, { canonical: true });
-    expect(text).toBe('agents:\n  a:\n    prompt: x\n    # keep me\n    tools: "*"\n    skills: "*"\n    connectors: [gh]\n    mode: all\n    secrets: "*"\n');
+    expect(text).toBe('agents:\n  a:\n    prompt: x\n    # keep me\n    tools: "*"\n    skills: "*"\n    connectors: [gh]\n    primary: true\n    secrets: "*"\n');
     expect(fixed).toEqual([
       { id: 'every-grant-star', path: 'agents.a.tools' },
       { id: 'every-grant-star', path: 'agents.a.skills' },
@@ -142,7 +176,8 @@ describe('every-grant-star', () => {
     expect(fixManifestText('agents:\n  a:\n    prompt: x\n    tools: all # every tool\n', { canonical: true }).text).toBe('agents:\n  a:\n    prompt: x\n    tools: "*" # every tool\n');
     const anchored = fixManifestText('agents:\n  a:\n    prompt: x\n    tools: &every all\n    skills: *every\n', { canonical: true });
     expect(anchored.text).toBe('agents:\n  a:\n    prompt: x\n    tools: &every "*"\n    skills: *every\n');
-    expect((parseManifestText(anchored.text).agents as Record<string, Record<string, unknown>>).a!.skills).toBe('*');
+    // A reader refuses the alias (`YAML_ALIAS_MESSAGE`): the library resolves an alias by walking the document.
+    expect(() => parseManifestText(anchored.text)).toThrow(/does not read YAML aliases \(\*name\).* at line 5, column 13/);
   });
 
   test('validate does not warn about `all`, and a reader keeps it', () => {

@@ -1,5 +1,5 @@
 /**
- * What a refused merge, undo or merge-again means to a person: one sentence
+ * What a refused merge or revert (undo merge) means to a person: one sentence
  * that says what happened, whether anything changed, and one next step.
  *
  * The server answers every refusal with `{ error, code, … }` (contracts C1 and
@@ -12,7 +12,7 @@
  */
 
 /** Which write failed. */
-export type MergeOp = 'merge' | 'undo' | 'reapply';
+export type MergeOp = 'merge' | 'undo';
 
 /** The one next step a failure offers. A surface wires the steps it can do. */
 export type MergeFailureAction =
@@ -117,6 +117,10 @@ export function mergeFailure(error: unknown, op: MergeOp, t: MergeFailureTransla
       return make('landed', t('alreadyInWorkspace'));
     case 'CR_NOT_OPEN':
       return make('stale', t(data.status === 'closed' ? 'alreadyDismissed' : 'alreadyMerged'));
+    case 'CR_ALREADY_MERGED':
+      return make('stale', t('alreadyMerged'));
+    case 'CR_HEAD_NOT_PUSHED':
+      return make('failed', t('headMoved'), nothing, 'open');
     case 'CR_HEAD_GONE':
       return make('failed', t('headGone'), undefined, 'dismiss');
     case 'CR_SECRET_DETECTED':
@@ -142,21 +146,21 @@ export function mergeFailure(error: unknown, op: MergeOp, t: MergeFailureTransla
       return make('failed', t('riskNotLow'), undefined, 'open');
     case 'CR_SELF_MERGE_REFUSED':
       return make('failed', t('selfMerge'), nothing);
-    // ── undo and merge again (C2) ──────────────────────────────────────────
+    // ── revert (undo merge) ────────────────────────────────────────────────
     case 'CR_NOT_MERGED':
       return make('stale', t('notMerged'));
     case 'CR_ALREADY_REVERTED':
       return make('stale', t('alreadyUndone'));
-    case 'CR_NOT_REVERTED':
-      return make('stale', t('notUndone'));
-    case 'REVERT_CONFLICT':
+    case 'CR_REVERT_CONFLICT':
       return make('failed', t('undoConflict', { count: conflicts.length }), t('nothingUndone'));
-    case 'REVERT_NOT_ATTRIBUTABLE':
+    case 'CR_REVERT_CARRIED':
       return make('failed', t('undoNotAttributable'), t('undoNotAttributableHint'));
-    case 'REVERT_EMPTY':
+    case 'CR_REVERT_EMPTY':
       return make('stale', t('undoEmpty'));
-    case 'REVERT_GOVERNED':
-      return make('failed', t('undoGoverned'), t('nothingUndone'));
+    case 'CR_REVERT_NOT_ON_BASE':
+    case 'CR_REVERT_UNAVAILABLE':
+    case 'CR_REVERT_FAILED':
+      return make('failed', t('undoGeneric'), t('nothingUndone'), 'try_again');
     case 'agent_human_only_action':
       return make('failed', t('personOnly'));
   }
@@ -165,10 +169,5 @@ export function mergeFailure(error: unknown, op: MergeOp, t: MergeFailureTransla
     return make('failed', t(op === 'merge' ? 'forbidden' : 'undoForbidden'), t('forbiddenHint'));
   }
   // `CR_MERGE_FAILED` and anything without a code.
-  return make(
-    'failed',
-    t(op === 'merge' ? 'generic' : op === 'undo' ? 'undoGeneric' : 'reapplyGeneric'),
-    undefined,
-    'try_again',
-  );
+  return make('failed', t(op === 'merge' ? 'generic' : 'undoGeneric'), undefined, 'try_again');
 }

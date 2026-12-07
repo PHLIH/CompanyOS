@@ -10,7 +10,7 @@ import {
   chunkOutputChars,
   extractUsageFromJson,
 } from '../usage';
-import { breakerKey, tripsBreaker, upstreamBreakers } from './circuit-breaker';
+import { upstreamBreakers } from './circuit-breaker';
 import {
   type DispatchOutcome,
   UPSTREAM_HEADERS_TIMEOUT_MS,
@@ -87,77 +87,68 @@ export async function respond(input: ResponseInput): Promise<Response> {
     candidate: UpstreamDescriptor,
     lastOption: boolean,
   ): Promise<ReadableStream<Uint8Array> | null> => {
-    const key = breakerKey(candidate, routedModel);
-    const admitted = upstreamBreakers.allow(key);
+    const circuit = upstreamBreakers.attempt(candidate, routedModel);
     // An open circuit skips a pool peer; the last option is tried anyway.
-    if (!admitted && !lastOption) return null;
-    const admittedAt = upstreamBreakers.now();
-    const failed = async (status: number | undefined, message: string, retryAfter?: string | null): Promise<null> => {
-      if (tripsBreaker(status)) {
-        upstreamBreakers.failure(key, {
-          provider: candidate.provider,
-          model: candidate.resolvedModel ?? routedModel,
-          reason: status === undefined ? 'network_error' : String(status),
-          publicListing: candidate.billingMode !== 'none',
-        });
-      } else if (admitted) upstreamBreakers.release(key);
-      attempts += 1;
-      candidatesTried = [...candidatesTried, `${candidate.provider}:stream-retry:${status ?? 'network_error'}`];
-      const shown = candidate.publicProvider ? publicUpstreamError(status ?? 0, message, routedModel, sentRequestBytes) : null;
-      attemptFailures.push({
-        attempt: attemptFailures.length + 1,
-        provider: shownProvider(candidate),
-        routeModel: routedModel,
-        resolvedModel: shownModel(candidate, routedModel),
-        stage: 'dispatch',
-        status,
-        code: shown ? shown.code : status ?? 'network_error',
-        message: shown ? shown.message : message,
-      });
-      logger.warn(`[gateway] ${id}: stream-cut redispatch to ${candidate.provider} failed (${status ?? 'network error'}): ${message.slice(0, 300)}`);
-      if (status === 429 && candidate.poolSecretId && hooks.notePoolRateLimit) {
-        try {
-          await hooks.notePoolRateLimit(principal, candidate.poolSecretId, clampRetryAfterSeconds(retryAfter) ?? 30);
-        } catch (error) {
-          logger.error('[gateway] provider key cooldown could not be recorded', {
-            secretId: candidate.poolSecretId,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-      return null;
-    };
-    const timeoutMs = upstreamHeadersTimeoutMs(streamRedispatchBody!, candidate, true);
-    let response: Response;
+    if (!circuit.admitted && !lastOption) return null;
     try {
-      response = await callUpstream(structuredClone(streamRedispatchBody!), candidate, {
-        fetchImpl: withUpstreamHeadersTimeout(fetchImpl ?? upstreamFetch, timeoutMs),
-        signal: req.signal,
-        requestId: id,
-      });
-    } catch (error) {
-      if (error instanceof ClientAbortError || req.signal?.aborted) {
-        if (admitted) upstreamBreakers.release(key);
+      const failed = async (status: number | undefined, message: string, retryAfter?: string | null): Promise<null> => {
+        circuit.failure(status);
+        attempts += 1;
+        candidatesTried = [...candidatesTried, `${candidate.provider}:stream-retry:${status ?? 'network_error'}`];
+        const shown = candidate.publicProvider ? publicUpstreamError(status ?? 0, message, routedModel, sentRequestBytes) : null;
+        attemptFailures.push({
+          attempt: attemptFailures.length + 1,
+          provider: shownProvider(candidate),
+          routeModel: routedModel,
+          resolvedModel: shownModel(candidate, routedModel),
+          stage: 'dispatch',
+          status,
+          code: shown ? shown.code : status ?? 'network_error',
+          message: shown ? shown.message : message,
+        });
+        logger.warn(`[gateway] ${id}: stream-cut redispatch to ${candidate.provider} failed (${status ?? 'network error'}): ${message.slice(0, 300)}`);
+        if (status === 429 && candidate.poolSecretId && hooks.notePoolRateLimit) {
+          try {
+            await hooks.notePoolRateLimit(principal, candidate.poolSecretId, clampRetryAfterSeconds(retryAfter) ?? 30);
+          } catch (error) {
+            logger.error('[gateway] provider key cooldown could not be recorded', {
+              secretId: candidate.poolSecretId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
         return null;
+      };
+      const timeoutMs = upstreamHeadersTimeoutMs(streamRedispatchBody!, candidate, true);
+      let response: Response;
+      try {
+        response = await callUpstream(structuredClone(streamRedispatchBody!), candidate, {
+          fetchImpl: withUpstreamHeadersTimeout(fetchImpl ?? upstreamFetch, timeoutMs),
+          signal: req.signal,
+          requestId: id,
+        });
+      } catch (error) {
+        if (error instanceof ClientAbortError || req.signal?.aborted) {
+          return null;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        return failed(error instanceof UpstreamHttpError ? error.status : undefined, message);
       }
-      const message = error instanceof Error ? error.message : String(error);
-      return failed(error instanceof UpstreamHttpError ? error.status : undefined, message);
+      if (!response.ok) {
+        const message = (await response.text().catch(() => '')).slice(0, 500);
+        return failed(response.status, message, response.headers.get('retry-after'));
+      }
+      if (!response.body) return null;
+      circuit.success();
+      // Attribute whatever gets billed/logged from here on to the candidate
+      // that actually answered, exactly like dispatch()'s own retries do.
+      served = candidate;
+      attempts += 1;
+      candidatesTried = [...candidatesTried, `${candidate.provider}:stream-retry`];
+      return response.body;
+    } finally {
+      circuit.release();
     }
-    if (!response.ok) {
-      const message = (await response.text().catch(() => '')).slice(0, 500);
-      return failed(response.status, message, response.headers.get('retry-after'));
-    }
-    if (!response.body) {
-      if (admitted) upstreamBreakers.release(key);
-      return null;
-    }
-    upstreamBreakers.success(key, admittedAt);
-    // Attribute whatever gets billed/logged from here on to the candidate
-    // that actually answered, exactly like dispatch()'s own retries do.
-    served = candidate;
-    attempts += 1;
-    candidatesTried = [...candidatesTried, `${candidate.provider}:stream-retry`];
-    return response.body;
   };
   // Pool peers first, then the served descriptor again. A failed peer moves
   // to the next one within the same retry; the served descriptor ends it.

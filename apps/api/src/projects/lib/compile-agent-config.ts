@@ -8,21 +8,47 @@
  * `agents`, `extensions` the agent's list. Only declared agents run.
  *
  * `compileAgentConfig` is pure — no I/O, no DB. The `resolve…ForSession`
- * functions are the I/O half: they read kortix.yaml and the prompt files from
- * git and compile what a running project applies (`usableManifest`): a broken
- * part of the file is turned off or dropped, never fatal, and the errors ride
- * along as `manifest_issues` so the session's agent can fix the file.
+ * functions are the I/O half: they read kortix.yaml and the prompt files at
+ * one ref and compile what a running project applies (`usableManifest`): a
+ * broken part of the file is turned off or dropped, never fatal, and the
+ * errors ride along as `manifest_issues` so the session's agent can fix the
+ * file.
+ *
+ * Where a compile reads (`compileReads`: `configReaderAt`, Config Volume Plan
+ * P3.4, P3.6 and P3.7):
+ * 1. A config volume version id (`vc_…`): the config volume at that version,
+ *    through the config seam. The manifest read is strict:
+ *    an unknown or unreadable version throws and never compiles as a project
+ *    with no manifest. A version with no `kortix.yaml` throws
+ *    `ConfigVolumeNoManifestError`: on git, no manifest compiles no
+ *    governance (every tool, no permission rule), which a volume version must
+ *    never read as. (P0.1 found 2 of 539 active projects with no manifest,
+ *    both on their own repository; P8.5 handles them.) Git keeps its rule.
+ * 2. A commit sha, full or short (7 to 40 lowercase hex characters): git at
+ *    that sha, whatever the flag, with no flag lookup, exactly as before.
+ * 3. A branch name (and a tag, or any other name): the config volume head when the workspace is served from
+ *    its volume (the flag `config_volume` resolves on AND the workspace has a
+ *    volume head). The head id is read once and every file is read at it, so
+ *    one compile sees one version. Otherwise git at the branch, exactly as
+ *    before.
+ * The flag (`configVolumeFlag`, the selector's one rule) costs no query for
+ * a project that carries `metadata` (a `ProjectRow`); for a bare
+ * `GitBackedProject` it costs one query while the flag is available (a
+ * Platinum key, and the switch not `off`). A volume head costs one more
+ * query, only with the flag on. On the volume, each prompt file costs one
+ * query (the volume row) and one Platinum read, at most
+ * `BOUNDED_PROMPT_READS` at a time whatever `maxPromptChars` is: the database
+ * pool holds 6 connections.
  */
 import { createHash } from 'node:crypto';
 import { z } from '@hono/zod-openapi';
 import type { CompiledAgent, CompiledAgentSet } from '@kortix/api-contract/runtime-relay';
 import { orderPermissionRules } from '@kortix/api-contract/permission-rules';
 import {
+  frontmatterBody,
   safeAgentFile,
-  manifestCandidatePaths,
   HARNESS_TOOL_NAMES,
   safeToolFile,
-  splitFrontmatter,
   TOOL_NAME_RE,
   usableManifest,
   validateManifest,
@@ -49,15 +75,10 @@ import {
   type EnvironmentV3,
   resolveAgentEnvironment,
 } from '@kortix/manifest-schema';
-import {
-  isRepoFileNotFoundError,
-  readManifestFromRepo,
-  readRepoFile,
-  type GitBackedProject,
-  type MirrorRefresh,
-} from '../git';
+import { isRepoFileNotFoundError, type GitBackedProject, type MirrorRefresh } from '../git';
 import { manifestIssueSummary } from '../manifest-io';
-import { prefetchRepoFiles } from '../git/files';
+import { configReaderAt, type ConfigManifestFile } from '../config-source';
+import { ConfigVolumeNoManifestError } from '../config-source/volume';
 import { reportedManifestIssues } from './manifest-health';
 
 /**
@@ -71,8 +92,8 @@ type CompiledAgentEntry = CompiledAgent & { permission?: PermissionConfigV2 };
  * The compiled agent set `compileAgentConfig` produces (`CompiledAgentSet`).
  * `model` is the default agent's compiled model, so a session that picked no
  * agent starts on the model its default agent resolves to; omitted when that
- * agent declares none. `default_agent` is omitted when that agent is disabled
- * or a subagent, which cannot run as the primary. `manifest_issues`: the
+ * agent declares none. `default_agent` is omitted when that agent is disabled.
+ * `manifest_issues`: the
  * file's errors, at most `MANIFEST_ISSUE_LIMIT`; omitted when there are none.
  * kortixd lists them in the session's config notice.
  */
@@ -102,8 +123,8 @@ const PROGRAM_AGENT_FALLBACK_PROMPT =
   'This agent runs a program, and this sandbox cannot run program agents yet. Do not call any tool. ' +
   'Reply with exactly this line: "This sandbox cannot run program agents yet. It updates itself within a few minutes: send the message again then."';
 
-/** Behavior keys an agent block copies onto its compiled agent. */
-const BEHAVIOR_KEYS = ['description', 'mode', 'model', 'variant', 'temperature', 'top_p', 'options', 'color', 'steps', 'hidden'] as const;
+/** Behavior keys an agent block copies onto its compiled agent. The deprecated `mode` and `hidden` are not copied. */
+const BEHAVIOR_KEYS = ['description', 'model', 'variant', 'temperature', 'top_p', 'options', 'color', 'steps'] as const;
 
 /** The agent-config editor's wire schema for the `behavior` half of a PUT
  *  body: the behavior keys of an `agents.<name>` block, typed for their real
@@ -111,6 +132,9 @@ const BEHAVIOR_KEYS = ['description', 'mode', 'model', 'variant', 'temperature',
 export const AgentBehaviorConfigSchema = z
   .object({
     description: z.string().max(2000).optional(),
+    /** Show the agent up front (sidebar, composer agent list). `false` deletes the key. */
+    primary: z.boolean().optional(),
+    /** @deprecated Old clients: `primary` maps to `primary: true`, any other mode to `false`. Never written. */
     mode: z.enum(['primary', 'subagent', 'all']).optional(),
     model: z.string().max(200).optional(),
     variant: z.string().max(200).optional(),
@@ -118,6 +142,7 @@ export const AgentBehaviorConfigSchema = z
     top_p: z.number().optional(),
     /** The `.md` BODY (the system prompt text), not a file path. */
     prompt: z.string().max(50_000).optional(),
+    /** @deprecated Changes nothing; never written. */
     hidden: z.boolean().optional(),
     options: z.record(z.string(), z.any()).optional(),
     color: z.string().max(64).optional(),
@@ -294,13 +319,23 @@ function promptText(files: Record<string, string>, path: string, where: string, 
   return null;
 }
 
-/** The declared agents `name` may start as subagents: enabled, mode `subagent` or `all`, not itself. */
-function subagentUniverse(blocks: Record<string, AgentBlockV3>, name: string): string[] {
+/** The declared agents any agent may start as subagents: every enabled agent, whatever its `mode`. */
+function subagentPool(blocks: Record<string, AgentBlockV3>): string[] {
   return Object.entries(blocks)
-    .filter(([other, block]) => other !== name && block.enabled !== false && (block.mode ?? 'all') !== 'primary')
-    .map(([other]) => other);
+    .filter(([, block]) => block.enabled !== false)
+    .map(([name]) => name);
 }
 
+/**
+ * The subagents `name` may start. `all` and `{ exclude }` select from `pool`
+ * without `name` itself; a list is taken as written. One pass over the grant,
+ * so the compile's cost grows with what it writes, never with agents × agents
+ * for a short list.
+ */
+function grantedSubagents(value: unknown, pool: string[], name: string): string[] {
+  const granted = grantedNames(value, pool);
+  return Array.isArray(value) && !isEveryGrant(value) ? granted : granted.filter((other) => other !== name);
+}
 
 function compileManifest(
   manifest: Record<string, unknown>,
@@ -314,6 +349,9 @@ function compileManifest(
   const commands = mapOf<CommandV3>(m.commands);
   const extensions = mapOf<ExtensionV3>(m.extensions);
   const skillNames = [...KORTIX_SKILL_NAMES, ...Object.keys(skills)];
+  const commandNames = Object.keys(commands);
+  const extensionNames = Object.keys(extensions);
+  const pool = subagentPool(blocks);
 
   let names = Object.keys(blocks);
   if (selected !== undefined) {
@@ -321,7 +359,7 @@ function compileManifest(
     if (blocks[selected]!.enabled === false) throw new CompileAgentConfigError(`Agent "${selected}" is disabled.`, selected);
     const reach = new Set([selected]);
     for (const name of reach) {
-      for (const sub of grantedNames(blocks[name]!.subagents, subagentUniverse(blocks, name))) reach.add(sub);
+      for (const sub of grantedSubagents(blocks[name]!.subagents, pool, name)) reach.add(sub);
     }
     names = names.filter((name) => reach.has(name));
   }
@@ -330,8 +368,8 @@ function compileManifest(
   for (const name of names) {
     agent[name] = compileAgent(name, blocks[name]!, files, issues, {
       skills: skillNames,
-      subagents: subagentUniverse(blocks, name),
-      extensions: Object.keys(extensions),
+      subagents: grantedSubagents(blocks[name]!.subagents, pool, name),
+      extensions: extensionNames,
     });
     const network = compiledNetwork(manifest, name);
     if (network && !agent[name]!.disable) agent[name]!.network = network;
@@ -344,9 +382,19 @@ function compileManifest(
     if (!blocks[builtin]) agent[builtin] = { disable: true };
   }
 
+  // Each agent's `commands` grant is read once: command → the agents that run it, in agent order.
+  const runnersOf = new Map<string, string[]>();
+  for (const name of names) {
+    if (agent[name]!.disable) continue;
+    for (const command of new Set(grantedNames(blocks[name]!.commands, commandNames))) {
+      const runners = runnersOf.get(command);
+      if (runners) runners.push(name);
+      else runnersOf.set(command, [name]);
+    }
+  }
   const compiledCommands: NonNullable<CompiledAgentSet['commands']> = {};
   for (const [command, entry] of Object.entries(commands)) {
-    const runners = names.filter((name) => !agent[name]!.disable && grantedNames(blocks[name]!.commands, Object.keys(commands)).includes(command));
+    const runners = runnersOf.get(command) ?? [];
     if (runners.length === 0) continue;
     const template = entry.prompt ?? promptText(files, entry.prompt_file ?? '', `commands.${command}.prompt_file`, issues);
     if (template === null) continue;
@@ -369,7 +417,7 @@ function compileManifest(
 
   const primary = selected ?? (typeof m.default_agent === 'string' ? m.default_agent : undefined);
   const primaryAgent = primary ? agent[primary] : undefined;
-  const runnable = primaryAgent && !primaryAgent.disable && primaryAgent.mode !== 'subagent';
+  const runnable = primaryAgent && !primaryAgent.disable;
   return {
     schema: 3,
     ...(primaryAgent?.model ? { model: primaryAgent.model } : {}),
@@ -401,10 +449,14 @@ function compileAgent(
   block: AgentBlockV3,
   files: Record<string, string>,
   issues: ManifestIssue[],
+  /** `skills` and `extensions`: the registered names. `subagents`: the agents this one may start (`grantedSubagents`). */
   universe: { skills: string[]; subagents: string[]; extensions: string[] },
 ): CompiledAgentEntry {
   if (block.enabled === false) return { disable: true };
-  const out: CompiledAgentEntry = {};
+  // `mode` is the wire's visibility field (the runtime state lists it): `primary`, else `all`.
+  // ponytail: `all`, not omitted, because a daemon built before 2026-12-02 offers only
+  // `subagent`/`all` agents to the agent tool; drop it once no such daemon runs.
+  const out: CompiledAgentEntry = { mode: block.primary === true || block.mode === 'primary' ? 'primary' : 'all' };
   for (const key of BEHAVIOR_KEYS) {
     if (block[key] !== undefined) (out as Record<string, unknown>)[key] = block[key];
   }
@@ -415,7 +467,7 @@ function compileAgent(
     // An agent file another tool reads too (`.claude/agents/<name>.md`) opens
     // with that tool's frontmatter: its settings, not prompt text. kortix.yaml
     // holds the agent's settings, so the prompt is the body.
-    out.prompt = splitFrontmatter(prompt).body;
+    out.prompt = frontmatterBody(prompt);
   }
   const tools = agentToolsMap(block.tools);
   if (tools) out.tools = tools;
@@ -423,7 +475,7 @@ function compileAgent(
   // Omitted permission is `allow`: a tool never waits for an answer unless the agent says `ask`.
   // `"*"` and `all` as an action are `allow`: the harness sees only allow, ask and deny.
   let permission = withPermissionRule(normalizePermissionConfig(block.permission) ?? 'allow', 'skill', skillsRule(block.skills, universe.skills));
-  permission = withPermissionRule(permission, 'task', allowlistRule(grantedNames(block.subagents, universe.subagents)));
+  permission = withPermissionRule(permission, 'task', allowlistRule(universe.subagents));
   out.permission = orderPermissionRules(denyToolsBehindDeniedPermission(permission));
 
   const extensions = grantedNames(block.extensions, universe.extensions);
@@ -567,7 +619,7 @@ export function manifestPiPackageLists(raw: unknown): unknown[][] {
 async function readUsableManifest(project: GitBackedProject, baseRef?: string | null): Promise<Record<string, unknown> | null> {
   const ref = baseRef?.trim() || project.defaultBranch;
   try {
-    const found = await readManifestFromRepo(project, manifestCandidatePaths(project.manifestPath), ref);
+    const found = await (await compileReads(project, ref)).manifest({});
     if (!found) return null;
     const { parsed, issues } = validateManifest(found.content);
     return usableManifest(parsed, issues);
@@ -681,6 +733,7 @@ async function readPromptFiles(
   overlay: Record<string, string> = {},
   maxPromptChars = Infinity,
 ): Promise<Record<string, string>> {
+  const reads = await compileReads(project, ref);
   const paths = new Set<string>();
   for (const block of [...Object.values(mapOf<{ prompt_file?: unknown }>(raw.agents)), ...Object.values(mapOf<{ prompt_file?: unknown }>(raw.commands))]) {
     if (typeof block?.prompt_file === 'string' && safeAgentFile(block.prompt_file)) paths.add(block.prompt_file);
@@ -690,7 +743,7 @@ async function readPromptFiles(
   // one store run serially — the per-file reads would pay one fetch per file
   // (KRTX-4740: a prompt-heavy project's tick paid 40-260 of them, p95 7.9 s).
   // A converted legacy file (in the overlay) reads without the repo.
-  await prefetchRepoFiles(project, [...paths].filter((path) => overlay[path] === undefined), ref);
+  await reads.prefetch([...paths].filter((path) => overlay[path] === undefined));
   const files: Record<string, string> = {};
   const queue = [...paths];
   let chars = 0;
@@ -700,9 +753,13 @@ async function readPromptFiles(
       let text = overlay[path];
       if (text === undefined) {
         try {
-          text = await readRepoFile(project, path, ref);
+          text = await reads.file(path);
         } catch (err) {
-          if (!isRepoFileNotFoundError(err)) throw err;
+          if (!isRepoFileNotFoundError(err)) {
+            // Nobody waits for the rest: the other lanes stop at their next file.
+            queue.length = 0;
+            throw err;
+          }
           continue;
         }
       }
@@ -714,31 +771,73 @@ async function readPromptFiles(
       files[path] = text;
     }
   };
-  // Unbounded, every file is read at once, as before the bound existed.
-  const lanes = Number.isFinite(maxPromptChars) ? BOUNDED_PROMPT_READS : queue.length;
-  await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, readNext));
+  await Promise.all(Array.from({ length: reads.lanes(queue.length, maxPromptChars) }, readNext));
   return files;
 }
 
+type ManifestRead = ConfigManifestFile;
+
+/** The reads of one compile at one ref. */
+interface CompileReads {
+  /** The manifest file, not parsed yet; null when the version has no manifest file. */
+  manifest(options: Pick<CompileReadOptions, 'forceRefresh'>): Promise<ManifestRead | null>;
+  /** One file's text; throws `RepoFileNotFoundError` when it is not there. */
+  file(path: string): Promise<string>;
+  /** Warm the reads of `paths` (git: one batched fetch; the volume has no batch read). */
+  prefetch(paths: string[]): Promise<void>;
+  /** Prompt files read at once, of `count`, under `maxPromptChars`. */
+  lanes(count: number, maxPromptChars: number): number;
+}
+
 /**
- * kortix.yaml at `ref`, as the project applies it: `usable` (`usableManifest`)
- * and the validator's issues. Null when the project has no manifest file. A
- * YAML syntax error is an issue, not a throw; a git read failure throws.
+ * Where a compile at `ref` reads (see the header): `configReaderAt`, the
+ * project as given for git. A volume version reads with `strictRef` (an
+ * unknown version throws, never "no manifest"), and a version with no
+ * manifest fails closed (`ConfigVolumeNoManifestError`): never a compile with
+ * no governance. Git reads exactly as the compile read before the config seam.
  */
-async function readManifestForCompile(
-  project: GitBackedProject,
-  ref: string,
-  options: CompileReadOptions,
-): Promise<{ usable: Record<string, unknown>; issues: ManifestIssue[]; found: { commit: string | null; path: string; legacy?: { overlay: Record<string, string> } } } | null> {
-  const found = await readManifestFromRepo(project, manifestCandidatePaths(project.manifestPath), ref, {
-    forceRefresh: options.forceRefresh,
-  });
-  if (!found) return null;
+async function compileReads(project: GitBackedProject, ref: string): Promise<CompileReads> {
+  const reader = await configReaderAt(project, ref, { gitAuth: 'none' });
+  if (reader.store === 'volume') {
+    const at = reader.version!;
+    return {
+      manifest: async () => {
+        const found = await reader.readManifestFile({ strictRef: true });
+        if (!found) throw new ConfigVolumeNoManifestError(project.projectId, at);
+        return found;
+      },
+      file: (path) => reader.readFile(path),
+      prefetch: async () => {},
+      // Each read costs a query and a provider call: bounded whatever the char bound.
+      lanes: (count) => Math.min(BOUNDED_PROMPT_READS, count),
+    };
+  }
+  return {
+    manifest: (options) => reader.readManifestFile({ forceRefresh: options.forceRefresh }),
+    file: (path) => reader.readFile(path),
+    prefetch: (paths) => reader.prefetchFiles(paths),
+    // Unbounded, every file is read at once, as before the bound existed.
+    lanes: (count, maxPromptChars) => Math.min(Number.isFinite(maxPromptChars) ? BOUNDED_PROMPT_READS : count, count),
+  };
+}
+
+/** kortix.yaml at `ref`, not parsed yet. Null when the project has no manifest file; a read failure throws. */
+async function findManifestForCompile(project: GitBackedProject, ref: string, options: CompileReadOptions): Promise<ManifestRead | null> {
+  return (await compileReads(project, ref)).manifest(options);
+}
+
+/**
+ * What the project applies from `found`: `usable` (`usableManifest`) and the
+ * validator's issues. A YAML syntax error is an issue, not a throw. Runs only
+ * on a compile the per-commit cache does not hold: the parse and the checks
+ * are the compile's largest cost on the event loop.
+ */
+function applyManifest(found: ManifestRead, options: CompileReadOptions): { usable: Record<string, unknown>; issues: ManifestIssue[] } {
   // The root text carries line numbers; a merged `imports:` document, and a converted legacy file, have none to give.
   const { parsed, issues } = validateManifest(found.legacy ? parseManifestText(found.content) : found.imports ? found.imports.raw : found.content);
   const usable = usableManifest(parsed, issues);
   options.onManifest?.(usable);
-  return { usable, issues, found };
+  return { usable, issues };
 }
 
 /**
@@ -767,15 +866,19 @@ export async function resolveCompiledAgentConfigForSession(
   options: CompileReadOptions = {},
 ): Promise<string | null> {
   const ref = baseRef?.trim() || project.defaultBranch;
-  const read = await readManifestForCompile(project, ref, options);
-  if (!read) return null;
-  const key = commitKey(project, read.found, '*');
+  const found = await findManifestForCompile(project, ref, options);
+  if (!found) return null;
+  const key = commitKey(project, found, '*');
   const hit = compiledAt(key);
-  if (hit) return hit.compiled;
+  if (hit) {
+    options.onManifest?.(hit.raw);
+    return hit.compiled;
+  }
+  const { usable, issues } = applyManifest(found, options);
   // Every file is read at the commit the manifest came from: a sha read
   // needs no mirror fetch, and all files come from one commit.
-  const compiled = JSON.stringify(compileAgentConfig(read.usable, await readPromptFiles(project, read.usable, read.found.commit ?? ref, read.found.legacy?.overlay, options.maxPromptChars), [...read.issues]));
-  rememberCompiled(key, { raw: read.usable, compiled });
+  const compiled = JSON.stringify(compileAgentConfig(usable, await readPromptFiles(project, usable, found.commit ?? ref, found.legacy?.overlay, options.maxPromptChars), [...issues]));
+  rememberCompiled(key, { raw: usable, compiled });
   return compiled;
 }
 
@@ -791,17 +894,24 @@ export async function resolveSelectedAgentConfigForSession(
   options: CompileReadOptions = {},
 ): Promise<string> {
   const ref = baseRef?.trim() || project.defaultBranch;
-  const read = await readManifestForCompile(project, ref, options);
-  if (!read) {
+  const found = await findManifestForCompile(project, ref, options);
+  if (!found) {
     throw new CompileAgentConfigError(
       `Project ${project.projectId} has no manifest for selected-agent compilation.`,
       agentName,
     );
   }
-  const block = mapOf<AgentBlockV3>(read.usable.agents)[agentName];
+  const key = commitKey(project, found, `agent:${agentName}`);
+  const hit = compiledAt(key);
+  if (hit?.compiled) {
+    options.onManifest?.(hit.raw);
+    return hit.compiled;
+  }
+  const { usable, issues } = applyManifest(found, options);
+  const block = mapOf<AgentBlockV3>(usable.agents)[agentName];
   if (!block || block.enabled === false) {
     // Unknown keys are ignored at run time: they never explain why an agent is off.
-    const errors = read.issues.filter((i) => i.severity === 'error' && !i.unknownKey);
+    const errors = issues.filter((i) => i.severity === 'error' && !i.unknownKey);
     const own = errors.filter((i) => i.path === `agents.${agentName}` || i.path.startsWith(`agents.${agentName}.`));
     const cause = own.length > 0 ? own : errors;
     throw new CompileAgentConfigError(
@@ -809,11 +919,8 @@ export async function resolveSelectedAgentConfigForSession(
       agentName,
     );
   }
-  const key = commitKey(project, read.found, `agent:${agentName}`);
-  const hit = compiledAt(key);
-  if (hit?.compiled) return hit.compiled;
   // Read at the manifest's own commit, as the full compile does.
-  const compiled = JSON.stringify(compileSelectedAgentConfig(read.usable, agentName, await readPromptFiles(project, read.usable, read.found.commit ?? ref, read.found.legacy?.overlay, options.maxPromptChars), [...read.issues]));
-  rememberCompiled(key, { raw: read.usable, compiled });
+  const compiled = JSON.stringify(compileSelectedAgentConfig(usable, agentName, await readPromptFiles(project, usable, found.commit ?? ref, found.legacy?.overlay, options.maxPromptChars), [...issues]));
+  rememberCompiled(key, { raw: usable, compiled });
   return compiled;
 }

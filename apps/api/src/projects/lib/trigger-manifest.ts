@@ -4,7 +4,8 @@ import { isAbsolute } from 'node:path';
 import { commitFileToBranch, invalidateProjectMirror } from '../git';
 import { commitMultipleFilesToBranch } from '../git/branches';
 import { isRemotePushPolicyRejection, isTransientGitMirrorError } from '../git/mirror';
-import { MANIFEST_FILENAME, type GitTriggerSpec, type ParsedManifest, manifestWrites, readManifest, synthesizeBlankManifest, triggerSpecToOnRunEntry, triggerSpecToFlatEntry } from '../triggers';
+import { MANIFEST_FILENAME, type GitTriggerSpec, type ParsedManifest, manifestWrites, synthesizeBlankManifest, triggerSpecToOnRunEntry, triggerSpecToFlatEntry } from '../triggers';
+import { configReaderAt, type ConfigRefReader } from '../config-source';
 import { withProjectGitAuth } from './git';
 import type { ProjectRow } from './serializers';
 
@@ -63,11 +64,22 @@ async function gitAuthOr502<T>(
  * 60 s, and a write refreshes only the replica that handled it, so an
  * unforced read on another replica serves the manifest from before the save.
  * Editor reads are not a hot path; one `git fetch` per read is the price of
- * showing what was committed.
+ * showing what was committed. A workspace served from its config volume reads
+ * the volume head (`configReaderAt`): never stale, and a write of its config is
+ * refused (409 `served_from_config_volume`) until the volume takes writes.
+ * `reader`: the caller's reader of the default branch, when it reads more
+ * files with it (one git-auth resolve for all of them).
+ * `rethrowReadErrors`: a read that failed throws instead of answering the
+ * blank manifest. A reader of rules sets it on a workspace its config volume
+ * serves (`readRulesManifest`): there a failed read is never "no rule".
  */
-export async function loadManifestForEdit(project: ManifestProject): Promise<ParsedManifest> {
-  const gitProject = hasResolvedGitAuth(project) ? project : await withProjectGitAuth(project);
-  const existing = await readManifest(gitProject, { forceRefresh: true });
+export async function loadManifestForEdit(
+  project: ManifestProject,
+  reader?: ConfigRefReader,
+  opts?: { rethrowReadErrors?: boolean },
+): Promise<ParsedManifest> {
+  const at = reader ?? (await configReaderAt(project, project.defaultBranch, { gitAuth: 'eager' }));
+  const existing = await at.readServedManifest({ forceRefresh: true, ...(opts?.rethrowReadErrors ? { rethrowReadErrors: true } : {}) });
   if (existing) return existing;
   return synthesizeBlankManifest({ name: project.name, manifestPath: project.manifestPath });
 }

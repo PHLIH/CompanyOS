@@ -7,7 +7,6 @@ import {
   CreditCardIcon,
   FingerprintIcon,
   KeyIcon,
-  LockKeyIcon as SecurityIcon,
   MonitorPlayIcon,
   NetworkIcon,
   PaintBrushIcon,
@@ -63,7 +62,6 @@ export interface WorkspaceSettingsRailHost {
 
 /** Rail glyphs for the account rows, the account hub's own (`sections.ts`). */
 const ACCOUNT_SECTION_ICONS: Record<WorkspaceAccountSectionKey, Icon> = {
-  security: SecurityIcon,
   branding: PaintBrushIcon,
   'api-keys': KeyIcon,
   members: UsersIcon,

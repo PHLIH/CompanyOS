@@ -30,7 +30,9 @@ import {
   FileXIcon as FileWarning,
   ArrowCounterClockwiseIcon as RotateCcw,
 } from '@phosphor-icons/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { sessionDriveMountPath } from '../../internal/files/session-drive-files';
+import { useFileContent } from '../runtime/hooks/use-file-content';
 import { useHostPreviewUrl } from '../../providers/use-host-preview-url';
 import { useSessionIds } from '../../providers/session-ids';
 import { useUiPreviewUrlResolver, type UiPreviewUrlResolver } from '../../providers/ui-provider';
@@ -93,6 +95,9 @@ type HtmlPreviewProps = {
 export function HtmlPreview(props: HtmlPreviewProps) {
   // A host-resolved preview retries by mounting again: the resolver runs once per mount.
   const [attempt, setAttempt] = useState(0);
+  // A page in a session drive mount (`/drives/<mount>/…`) is not under /workspace,
+  // so the static file server cannot serve it: it is read through the drive API.
+  if (sessionDriveMountPath(props.path)) return <DriveHtmlPreview key={attempt} {...props} onRetry={() => setAttempt((n) => n + 1)} />;
   return <HtmlPreviewFrame key={attempt} {...props} onHostRetry={() => setAttempt((n) => n + 1)} />;
 }
 
@@ -171,31 +176,72 @@ function HtmlPreviewFrame({
 }
 
 /**
- * An HTML file from a source with no sandbox behind it (a git ref: the Files
- * page, a change's outputs on the Review page). Nothing serves the file, so the
- * markup goes to the frame as `srcDoc`. The frame follows the same `document`
- * policy as a served page: scripts run, but the origin is opaque, so the page
- * cannot reach this app's DOM, cookies or storage. Relative stylesheets and
- * images do not resolve: an `about:srcdoc` document has no URL to resolve them
- * against. A self-contained page renders in full.
+ * A page in a session drive mount (a Bot's `/drives/bot/…`): read through the
+ * drive API and shown from a blob URL in the same `document` frame, so its
+ * origin stays opaque. Its relative assets do not resolve (there is no server
+ * behind it); a self-contained page, which is what an agent writes, renders whole.
  */
-export function HtmlSourcePreview({
-  html,
+function DriveHtmlPreview({
+  path,
   fileName,
   className,
-}: {
-  html: string;
-  fileName: string;
-  className?: string;
-}) {
+  reloadKey,
+  pendingLabel = 'Starting preview server…',
+  onRetry,
+}: HtmlPreviewProps & { onRetry: () => void }) {
+  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const { data, error, refetch } = useFileContent(path);
+  const html = data?.content ?? null;
+  useEffect(() => {
+    if (reloadKey !== undefined) void refetch();
+  }, [reloadKey, refetch]);
+
+  if (error) {
+    return (
+      <div className={cn('text-muted-foreground flex h-full flex-col items-center justify-center gap-3 px-6 text-center', className)}>
+        <FileWarning className="h-5 w-5 opacity-40" />
+        <p className="max-w-xs text-xs opacity-60">{tI18nComplete.raw('texte65afdeb4024')}</p>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          <RotateCcw className="h-3.5 w-3.5" />
+          {tI18nComplete.raw('text942087cc2d41')}
+        </Button>
+      </div>
+    );
+  }
+  if (html === null) {
+    return (
+      <div className={cn('text-muted-foreground flex h-full flex-col items-center justify-center gap-3', className)}>
+        <Loading className="h-5 w-5 opacity-40" />
+        <p className="text-xs opacity-50">{pendingLabel}</p>
+      </div>
+    );
+  }
+  return <HtmlDocumentFrame key={`${path}:${reloadKey ?? ''}`} html={html} fileName={fileName} className={className} />;
+}
+
+/**
+ * Markup the caller already holds, shown from a blob URL in the `document`
+ * frame, so its origin stays opaque. Relative assets do not resolve (there is
+ * no server behind it); a self-contained page renders whole. A Drive page and a
+ * bytes-only source's page (the project's Files) both land here.
+ */
+export function HtmlDocumentFrame({ html, fileName, className }: { html: string; fileName: string; className?: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    setUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+      setUrl((current) => (current === objectUrl ? null : current));
+    };
+  }, [html]);
+  if (!url) return null;
   return (
     <iframe
-      data-html-source-preview=""
-      srcDoc={html}
+      src={url}
       title={fileName}
       className={cn(HTML_PREVIEW_IFRAME_CLASS, className)}
-      sandbox={framePolicy('document', 'about:srcdoc').sandbox}
-      referrerPolicy="no-referrer"
+      sandbox={framePolicy('document', url).sandbox}
     />
   );
 }

@@ -223,13 +223,13 @@ marked `@deprecated`, until the next major.
 
 ### 13d. Agent-minted setup links  ✅
 Short-lived links the in-sandbox agent mints so a human can enter a secret
-value or 1-click connect a Pipedream app, without the agent ever seeing the
+value or sign in to a connector's app, without the agent ever seeing the
 value/credential. `projects-client/setup-links.ts` ✅; facade
 `project(id).setupLinks.{requestSecret, requestConnector}` ✅:
 | op | REST |
 |---|---|
 | mint a secret-entry link | `POST /v1/projects/:id/secret-requests` |
-| mint a Pipedream Quick Connect link | `POST /v1/projects/:id/connect-requests` |
+| mint a connector sign-in (Quick Connect) link | `POST /v1/projects/:id/connect-requests` |
 
 ### 13e. Manifest validate + git token  ✅
 Two small project-scoped mutations, added to `projects-client/projects.ts`:

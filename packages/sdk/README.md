@@ -103,7 +103,7 @@ await linear.accounts();
 ```
 
 An action outside the file accepts any object and returns `output: unknown`.
-Managed Composio and Pipedream connectors publish no output schema, so their
+Managed Composio connectors publish no output schema, so their
 `output` stays `unknown`. `ConnectorArgs<'linear', 'list_issues'>` and
 `ConnectorResult<'linear', 'list_issues'>` name the same types.
 
@@ -136,8 +136,8 @@ Nothing connected yet? Start a hosted authorization and say who the new account
 belongs to:
 
 ```ts
-await project.connectors.pipedream.connect('gmail', { owner: 'me' });      // my own
-await project.connectors.pipedream.connect('gmail', { owner: 'project' }); // shared
+await project.connectors.connect('gmail', { owner: 'me' });      // my own
+await project.connectors.connect('gmail', { owner: 'project' }); // shared
 
 // Or hand a human a link instead of authorizing inline:
 await project.setupLinks.requestConnector({ slug: 'gmail', owner: 'project' });
@@ -396,6 +396,12 @@ await s.answerQuestion(questions[0].id, [["Yes"]]); // null dismisses it
 await s.compact(); // only when health() lists `session.compact`
 ```
 
+### Git hosting migration
+
+`listGitHostingProviders(workspaceId)` reports provider availability and connection references, never provider credentials. Use `connectGitHostingProvider`, `listGitHostingRepositories` and `createGitHostingRepository` to prepare a destination. GitHub repository creation can use `installation_id` plus a short-lived `github_user_token`; GitLab and Bitbucket use a workspace `connection_id`.
+
+`migrateWorkspaceGit({ workspace_id, provider, connection_id, repo_url, expected_repo_url })` copies managed history and returns `{ project, git_connection }`. GitHub also accepts its installation and user-proof pair. Stop active sessions and close open change requests first. A stale expected source or conflicting destination is refused. The owned repository is never deleted on rollback. Provisioning accepts optional `git` with `source_workspace_id`, `provider`, `connection_id` and exactly one of `repository: { clone_url }` or `create: { name, namespace? }`.
+
 ### Agent directory
 
 Experimental, behind the workspace flag `channels`. The agent directory lists the agents from `kortix.yaml` that a person can message, each in their own chat. An entry is not a new record. Every agent except `mode: subagent` ones is listed, and My Kortix is one when the workspace runs it. An agent's chat is the person's DM space with the agent.
@@ -410,6 +416,23 @@ const { agent, stopped_sessions } = await directory.setPaused('marketing', true)
 `status` is `active`, `paused` or `off` (kortix.yaml disables the agent). A paused agent still gets messages. No schedule, webhook, event or monitor starts it, and pausing stops its running tasks for every person. A person firing a trigger by hand still runs it. Pausing needs the trigger-update permission. Both calls reject with 403 `feature_disabled` while `channels` is off. The REST functions are `listWorkspaceAgentDirectory(workspaceId)` and `setWorkspaceAgentPaused(workspaceId, name, paused)`; the types are `WorkspaceAgentEntry` and `WorkspaceAgentPauseResult`.
 
 React: `useWorkspaceAgentDirectory(workspaceId, { enabled })` and `useSetWorkspaceAgentPaused(workspaceId)`. Opening a chat with `useOpenWorkspaceDm` refreshes the list's `chat_space_id`.
+
+### Bots
+
+Experimental, behind the workspace flag `kortix_bot`. A Bot is the point of contact people chat with. It runs on an agent, keeps memory, and does work in child sessions that report back to it.
+
+```ts
+const bots = kortix.workspace(workspaceId).bots;
+const bot = await bots.create({ name: 'Release helper' }); // visibility defaults to 'private'
+const chat = await bots.chat(bot.bot_id); // { session_id, generation, previous_session_ids, member_count }
+await bots.members.add(bot.bot_id, 'member', userId); // or ('group', groupId)
+```
+
+**One chat per Bot.** A Bot has one chat, shared by everyone who uses it. Open `chat.session_id` with `useSession`. The API replaces the session when it can no longer continue (it is gone or failed, it runs an old Bot prompt, or its log no longer fits a full restore): `generation` goes up by 1 and the older sessions are in `previous_session_ids`, newest first, at most 20. `member_count` is the owner plus each member grant; for a `workspace` Bot it is the workspace's member count.
+
+**Members.** A `private` Bot (the default) is used by its owner and the people and groups it is shared with; a `workspace` Bot by every workspace member. `listBotMembers(workspaceId, botId)` lists the grants (`BotMember`). `addBotMember(workspaceId, botId, principalType, principalId)` adds one: `member` is a person of the workspace, `group` is a group of the workspace's account; anyone else rejects with 400 `bot_invalid`. It needs `access.share` (the owner and workspace admins) and is idempotent; a Bot has at most 100 members. `removeBotMember(...)` removes one; a person may remove themselves, and removing a non-member is a no-op. The Bot's chat sessions follow the grants: an added member reads the chat, a removed member no longer does. React: `useBotMembers(workspaceId, botId)`, `useAddBotMember(workspaceId, botId)` and `useRemoveBotMember(workspaceId, botId)`; each write refreshes the Bot, its members and its chat.
+
+Refusals reject with an `ApiError`: 404 `bot_not_found`, 403 `bot_forbidden`, 400 `bot_invalid`.
 
 ### Apps
 
@@ -458,7 +481,18 @@ await apps.update(site.app_id, { uses: ['api'], labels: ['frontend'] });    // t
 await apps.update(api.app_id, { display: { preview: 'none' } });           // its Apps-tab card shows an icon, not a live thumbnail
 ```
 
-`@kortix/sdk/react` adds `useAppMachines`, `useAppVolumes`, and `useAppVolumeSnapshots`.
+A custom domain (capability `custom_domains`) serves an App on a domain its owner controls. It needs a TXT record that proves ownership and a CNAME record that routes the traffic; both come back in `dns_records`. The status moves `pending` → `connecting` → `active`, or `failed` with a `message`. An active domain costs `credits_per_month` credits per 30 days. An App holds at most `max_domains`.
+
+```ts
+const added = await apps.domains.add(site.app_id, 'app.acme.com');   // pending, with the TXT and CNAME records
+for (const record of added.dns_records) console.log(record.type, record.name, record.value);
+const checked = await apps.domains.verify(site.app_id, added.domain_id); // checks DNS now; Kortix also checks every 2 min
+await apps.domains.remove(site.app_id, added.domain_id);              // stops serving and stops the charge
+```
+
+A refusal is an `ApiError` with `code` `app_domain_invalid`, `app_domain_reserved`, `app_domain_taken`, `app_domain_limit` (5 per App, 20 per account), `app_domain_removing` (the App is still removing it) or `app_domains_unavailable`.
+
+`@kortix/sdk/react` adds `useAppMachines`, `useAppVolumes`, `useAppVolumeSnapshots`, and `useAppDomains`.
 
 `send()` reads the persisted session model and
 agent before the first prompt on a handle. This prevents a snapshot-inherited
@@ -762,6 +796,28 @@ if (first?.capabilities.pause) {
 - Deprecated: `WorkspaceGoal.heartbeat` is always `null`;
   `CreateWorkspaceGoalInput.sessionId` is sent as the goal id.
 
+## Any API operation by id
+
+Every Kortix API operation has a stable id (`secrets.set`, `sessions.list`),
+the same ids the CLI, MCP and the `kortix` connector use. `callOperation`
+reaches any of them without a hand-written client function:
+
+```ts
+import { callOperation, listOperations } from '@kortix/sdk'
+
+await callOperation('secrets.set', { workspaceId, body: { name: 'API_KEY', value } })
+const { sessions } = await callOperation<{ sessions: unknown[] }>('sessions.list', { workspaceId, limit: 20 })
+listOperations().filter((op) => op.exposure === 'agent')   // id, method, path, parameters, IAM action
+```
+
+- Path parameters fill the path, `body` is the JSON body, every other
+  argument is a query parameter.
+- A workspace rule can hold an agent's call for a person: it resolves to
+  `{ status: 'pending_approval', execution_id, runs_on_approval: true }`.
+  Kortix runs it once after approval; do not call it again.
+- Any other non-2xx answer throws `ApiError`.
+- On the client: `kortix.call(id, args)` and `kortix.operations()`.
+
 ## The facade surface
 
 `createKortix(config)` returns one client. The table below is illustrative, not
@@ -772,7 +828,7 @@ exhaustive — see `API-MAP.md` for the full per-domain surface:
 | `kortix.workspaces` | `list` (every workspace the caller can open, across accounts, one request) · `get` (role + state + settings) · `update` · `create` · `delete` · `restore`. See [Workspaces](#workspaces) |
 | `kortix.workspace(id)` | everything on `kortix.project(id)`, except that `get` / `update` read and change the `Workspace` and `tokens` manages workspace keys (the project CLI tokens are `cliTokens`), plus `delete` · `restore` · `setup` · `accountId` · `members.{list,invite,updateRole,remove,invites,cancelInvite,resendInvite}` · `leave` · `billing.state` · `iam.{assignments.{list,create,revoke},roles,groups,can,canBatch}` |
 | `kortix.projects` | project-named calls, kept permanently: list · get · detail · create · provision · createWorkspace · update · archive · llmCatalog · modelPicker · sandboxTemplates · sessions (+ more: `listForAccount`, `sandboxHealth`, `createSession`) |
-| `kortix.accounts` | list · get · create · members · invites · `secretResources.{list,create,rotate,retry,verify,remove,grant,revoke,setAccess}` (a provider API key is checked against its provider on create and rotate; `verify` checks it again; the result is `verification`) · `subscriptions.{list,usage}` (project-authorized usage for named and legacy ChatGPT logins; reads credentials in place) · `tokens.{list,create,revoke}` (account-scoped CLI PATs, `kortix_pat_…`) · `audit.{log,export,activity,webhooks.*}` (filterable project/session reconstruction log; `activity` = who was active and how often, per UTC day) · `branding.{get,update,uploadAsset,removeAsset,reset}` (Enterprise organization branding: logo / icon / favicon, light + dark, product name) (+ more: `updateName`, `leave`, `invite`, `removeMember`, `updateMemberRole`) |
+| `kortix.accounts` | list · get · create · members · invites · `secretResources.{list,create,rotate,retry,update,verify,remove,grant,revoke,setAccess}` (a provider API key is checked against its provider on create and rotate; `verify` checks it again; the result is `verification`; `update` pauses or resumes one account (`paused`) and sets a ChatGPT or Claude login's `usage_limit_percent`, 1–99 or `null`) · `subscriptions.{list,usage}` (project-authorized usage for named and legacy ChatGPT logins; reads credentials in place) · `tokens.{list,create,revoke}` (account-scoped CLI PATs, `kortix_pat_…`) · `audit.{log,export,activity,webhooks.*}` (filterable project/session reconstruction log; `activity` = who was active and how often, per UTC day) · `branding.{get,update,uploadAsset,removeAsset,reset}` (Enterprise organization branding: logo / icon / favicon, light + dark, product name) (+ more: `updateName`, `leave`, `invite`, `removeMember`, `updateMemberRole`) |
 | `kortix.billing` | entitlement/usage reads: `accountState` · `accountStateMinimal` · `transactions` · `transactionsSummary` · `creditBreakdown` · `usageHistory` · `usageRollup` · `sessionCosts.{list,get}` · `tierConfigurations` (with `min_monthly_usd` / `max_monthly_usd`) — plus a curated mutation surface: `setPlan` (subscribe to or change the credits plan; `useSetBillingPlan()` in `@kortix/sdk/react`) · `subscription.{createPortalSession,cancel,reactivate}` · `credits.{purchase,redeem,autoTopupSettings,configureAutoTopup}` (`redeem({ code, accountId })` adds a credit code's amount to the non-expiring credits, once per account). `checkout.{createSession,confirmSession}`, `subscription.{scheduleDowngrade,cancelScheduledChange,prorationPreview}`, `createPerSeatCheckout` and `claimPerSeatBilling` are deprecated: they reject with `ENDPOINT_RETIRED` |
 | `kortix.marketplace` | **Deprecated.** The marketplace was removed (2026-11-20); every call rejects with `410 ENDPOINT_RETIRED`. Removed in the next major. |
 | `kortix.github` | account-scoped GitHub App installs and repo linking: `getInstallation` · `listInstallations` · `listLinkableInstallations` (each entry carries `linked_to_other_accounts`, a count and never a tenant name) · `listRepositories` · `listRepositoryBranches` · `linkInstallation` · `saveInstallation` · `deleteInstallation` · `linkRepository` (`source: 'managed'` imports a repository the instance backend holds — self-host operator only, and mutually exclusive with `installation_id`) · `replaceProjectRepository` (changes an existing project's repository with an expected old URL; accepts a repository-scoped PAT or a temporary GitHub user proof for a repository-scoped App grant; can atomically copy selected shared runtime secrets from another project in the same account) |
@@ -848,9 +904,9 @@ const connection = await project.connectors.connections.reconcileMember({
   connector_alias: "gmail",
   label: "My Gmail",
 });
-await project.connectors.connections.pipedreamConnect(connection.connection_id);
+await project.connectors.connections.connect(connection.connection_id);
 // Complete OAuth, then:
-await project.connectors.connections.pipedreamFinalize(connection.connection_id);
+await project.connectors.connections.finalize(connection.connection_id);
 await project.sessions.create({
   connector_bindings: { gmail: { connection_id: connection.connection_id } },
 });
@@ -1206,6 +1262,55 @@ The root barrel reads catalog helpers from `@kortix/llm-catalog/lite`, which
 never includes the ~7.6 MB models.dev snapshot, so a bundler that does not
 tree-shake (Metro) stays small.
 
+## Session terminal
+
+`attachTerminal` attaches a local terminal to a terminal in the session's
+sandbox and keeps the attach through a lost connection. It reconnects at the
+exact byte, so no output is lost or shown twice. It keeps the local terminal
+in the modes the remote program set (mouse, alternate screen, bracketed
+paste) and restores them when the attach ends. The socket, the timers and
+the sinks are injected: the function runs in a browser, Bun, Node and React
+Native.
+
+```ts
+import {
+  TERMINAL_RESUME_CAPABILITY, attachTerminal, createKortixPty, getKortixPtyWebSocketUrl,
+} from '@kortix/sdk';
+
+const session = kortix.session(projectId, sessionId);
+const { runtimeUrl } = await session.ensureReady();
+const { health } = await session.health();
+const pty = await createKortixPty(runtimeUrl, { title: 'Session terminal' });
+
+const terminal = attachTerminal({
+  ptyId: pty.id,
+  connectUrl: async ({ query, wake }) => {
+    const url = await getKortixPtyWebSocketUrl(pty.id, runtimeUrl, { wake });
+    return query ? `${url}${url.includes('?') ? '&' : '?'}${query}` : url;
+  },
+  openSocket: (url) => new WebSocket(url),
+  size: () => ({ cols: 120, rows: 40 }),
+  write: (bytes) => screen.write(bytes),        // output for your terminal emulator
+  resume: health?.capabilities?.includes(TERMINAL_RESUME_CAPABILITY) ?? false,
+  onStatus: (status) => showStatus(status.state), // live, reconnecting, asleep, waking, unresponsive
+  timers: { now: () => Date.now(), setTimeout, clearTimeout },
+  windowId: crypto.randomUUID().replaceAll('-', ''),
+});
+
+screen.onData((bytes) => terminal.input(bytes)); // keys, as bytes
+screen.onResize((cols, rows) => terminal.resize(cols, rows));
+const end = await terminal.done;                 // exit (with the code), detached or failed
+```
+
+`terminal.detach()` leaves and keeps the remote shell running. Pass `probe` to
+report a stopped sandbox as `asleep`: the next key wakes it and is not typed.
+Pass `from: { epoch: pty.epoch, offset: 0 }` for a terminal you just created:
+the attach then reads its output from the first byte, also when its command
+ended before the client connected.
+With `resume: false` the attach speaks the previous protocol: it reconnects,
+but the daemon replays its last output instead of resuming, and the host
+resizes with `updateKortixPty`.
+
 ## Errors
 
 One typed hierarchy, produced by **every** HTTP layer — `backendApi`, the
@@ -1264,6 +1369,7 @@ await ws.session(sessionId).send("hello"); // every project(id) member is here t
 | `WorkspaceState` | `'active'` · `'setup_required'` (pays, no repository yet: `setupWorkspace`) · `'deleting'` (owners only, until `deletion_scheduled_for`: `restoreWorkspace`) |
 | `listWorkspaces({ includeInactive? })` · `getWorkspace(id)` · `updateWorkspace(id, input)` | the entity. `listWorkspaces` is one `GET /v1/workspaces`; active workspaces unless `includeInactive` |
 | `createWorkspace(input, onEvent?)` · `deleteWorkspace(id)` · `restoreWorkspace(id)` · `setupWorkspace(id, input?)` | the lifecycle |
+| `listWorkspaceRegions()` · `getWorkspaceRegion(id)` · `setWorkspaceRegion(id, 'eu' \| 'us')` | where the workspace's Files and sessions run (`WorkspaceRegion`: `region`, `regions`, `can_change`, `locked_by`). `createWorkspace({ name, region })` picks it at the start; `set` works until the workspace has Files or sessions (`409 workspace_region_locked`). Also `kortix.workspaces.regions()` and `kortix.workspace(id).region.get/set` |
 | `listWorkspaceMembers` · `inviteWorkspaceMember` · `updateWorkspaceMemberRole` · `removeWorkspaceMember` · `listWorkspaceInvites` · `cancelWorkspaceInvite` · `resendWorkspaceInvite` · `leaveWorkspace` | people, on the `WorkspaceRole` ladder (an owner is made by transfer, never by invite) |
 | `listWorkspaceTokens` · `createWorkspaceToken` · `revokeWorkspaceToken` | workspace keys (`kortix_pat_…` that act on this workspace only) |
 | `listPersonalTokens()` · `revokePersonalToken(id)` | the caller's personal keys (the CLI login; act as the person in every workspace) |
@@ -1541,7 +1647,9 @@ view again ends the watch. Without `onNotify`, no watch runs. See
 response of the REST client (`backendApi`), also one made with `showErrors: false`.
 The session runtime proxy and the event stream do not call it. A browser also receives the
 `kortix:sso-required` or `kortix:mfa-required` window event. React Native has no
-DOM events, so `apps/mobile` uses the hook.
+DOM events, so `apps/mobile` uses the hook. A platform-admin route refuses a
+browser session that did not pass TOTP with 403 `admin_mfa_required`. That code
+raises only the `kortix:mfa-required` window event, never `onAccessRemedy`.
 
 `clientSource` is deprecated and inert. The audit log records what the API
 authenticated (`credential_kind`: browser session, personal access token,

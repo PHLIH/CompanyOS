@@ -15,7 +15,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../../types';
 import { PROJECT_ACTIONS } from '../../iam';
 import { actorOf, type Actor } from '../../iam/actor';
-import { assertAgentScope, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { buildDenialError } from '../../iam/denial-message';
 import { actsAsFullIdentity } from '../../iam/person-credential';
 import { auth, errors, json, lenientBody } from '../../openapi';
@@ -65,6 +65,9 @@ export function registerReviewPolicyRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/review-policy',
+      operationId: 'review.policy.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Read the review policy',
       ...auth,
@@ -76,7 +79,6 @@ export function registerReviewPolicyRoutes(): void {
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_READ);
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_READ);
       const view = await readReviewPolicyView(projectId);
       if (!view) return c.json({ error: 'Not found' }, 404);
       return c.json({ review_policy: view });
@@ -88,6 +90,9 @@ export function registerReviewPolicyRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/review-policy',
+      operationId: 'review.policy.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_MERGE,
+      'x-kortix-exposure': 'human',
       tags: ['change-requests'],
       summary: 'Change the review policy',
       ...auth,
@@ -111,7 +116,6 @@ export function registerReviewPolicyRoutes(): void {
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
       // A person's decision: an agent never sets how Kortix treats waiting changes.
       const actor = await actorOf(c, loaded.row.accountId);
       if (!isPersonCaller(isProjectSessionPrincipal(c), c.get('authType') as string | undefined, actor)) {

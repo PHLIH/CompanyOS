@@ -25,9 +25,13 @@ import { errorToast, infoToast, successToast } from '../../primitives/toast';
 import { useProjectContext } from '../../files/project/context';
 import { getFileIcon } from '../../files/project/components/file-icon';
 import {
+  useChangeRequest,
   useChangeRequestDiff,
   useChangeRequestMergePreview,
 } from '../../files/project/hooks/use-change-requests';
+import { canRevertChangeRequest } from '../../files/project/change-request-outcome';
+import { ChangeRequestOutcomeNote } from '../../files/project/components/change-request-outcome-note';
+import { ChangeRequestRevertButton } from '../../files/project/components/change-request-revert-button';
 import { ShowContentRenderer } from '../../files/renderers/show-content-renderer';
 import { getShowFileCategory } from '../../files/renderers/show-type-utils';
 import {
@@ -68,7 +72,7 @@ import { Hint } from '../../primitives/hint';
 import { formatItemAgeLong } from './review-actions';
 import { PROPERTY, RiskSummary } from './risk-badge';
 import { riskBlockerLine, riskReasonLines } from './risk-copy';
-import { canUndoMerge, mergeNote } from './undo-copy';
+import { mergeNote } from './undo-copy';
 import { readMergeError } from './merge-failure';
 import { DismissReasonPopover } from './dismiss-reason-popover';
 import { useOutputComments } from './output-comments';
@@ -108,14 +112,6 @@ export interface ReviewActions {
    *  `reviewVerdictAllowed` over the viewer's leaves. A control for a verdict
    *  it refuses does not render. */
   allows: (item: ReviewItem, verdict: ReviewVerdict) => boolean;
-  /** Undo a merged change (the host confirms first). Absent: no Undo merge. */
-  undoMerge?: (item: Extract<ReviewItem, { kind: 'change' }>) => void;
-  /** Merge an undone change again. */
-  mergeAgain?: (item: Extract<ReviewItem, { kind: 'change' }>) => void;
-  /** The change whose undo or merge again is in flight. */
-  undoPendingCrId?: string | null;
-  /** The number of a loaded change by its `cr_id`: names the change that carried a merge. */
-  changeNumber?: (crId: string) => number | undefined;
   /**
    * Send one reply to a change's origin session (`replyToChangeRequest`).
    * Rejects with the API error; the pane names it. Absent: no composer.
@@ -758,7 +754,7 @@ function ApprovalActionRow({
         </div>
         <div className="shrink-0">
           {action.decided ? (
-            <Badge variant={action.decided === 'approved' ? 'success' : 'destructive'} size="sm">
+            <Badge variant={action.decided === 'approved' ? 'success' : 'destructive'}>
               {action.decided === 'approved' ? 'Approved' : 'Denied'}
             </Badge>
           ) : readOnly ? null : (
@@ -1060,7 +1056,7 @@ function DecisionBody({
               <div className="flex items-center gap-2">
                 <span className="text-foreground text-sm font-medium">{opt.label}</span>
                 {opt.recommended && (
-                  <Badge variant="kortix" size="xs">
+                  <Badge variant="kortix">
                     {tI18nComplete.raw('textd70604e84304')}
                   </Badge>
                 )}
@@ -1103,7 +1099,7 @@ function BatchBody({ item }: { item: Extract<ReviewItem, { kind: 'batch' }> }) {
               )}
               <span className="text-foreground min-w-0 flex-1 truncate text-sm">{c.title}</span>
               {c.status === 'needs_review' && (
-                <Badge variant="warning" size="xs">
+                <Badge variant="warning">
                   {tI18nComplete.raw('texta0de5719f595')}
                 </Badge>
               )}
@@ -1175,6 +1171,7 @@ function ActionBar({
   setComposing,
   replyAvailable = false,
   dismiss,
+  revert,
 }: {
   item: ReviewItem;
   actions: ReviewActions;
@@ -1189,6 +1186,8 @@ function ActionBar({
   replyAvailable?: boolean;
   /** The Dismiss question's open state, shared with the `d` key. */
   dismiss?: { open: boolean; setOpen: (open: boolean) => void };
+  /** A merged change request's Revert, for a viewer who may merge. */
+  revert?: React.ReactNode;
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   // Decisions and native approvals decide inside their body, with their own session link.
@@ -1226,9 +1225,7 @@ function ActionBar({
         )}
         {openSession}
         {overflow}
-        {item.kind === 'change' && item.status === 'approved' ? (
-          <UndoMergeControl item={item} actions={actions} />
-        ) : null}
+        {revert}
       </div>
     );
   }
@@ -1376,41 +1373,6 @@ function ChangeOverflowMenu({
   );
 }
 
-/**
- * A merged change's own control: **Undo merge**, or **Merge again** once the
- * merge is undone. A change carried by another merge has none: its undo is
- * that merge's. Shown only to a viewer who may merge.
- */
-function UndoMergeControl({
-  item,
-  actions,
-}: {
-  item: Extract<ReviewItem, { kind: 'change' }>;
-  actions: ReviewActions;
-}) {
-  const tUndo = useTranslations('hardcodedUi.reviewUndo');
-  if (!actions.allows(item, 'approve') || !canUndoMerge(item.detail)) return null;
-  const busy = actions.undoPendingCrId != null && actions.undoPendingCrId === item.detail.crId;
-  if (item.detail.revertedAt) {
-    return actions.mergeAgain ? (
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => actions.mergeAgain?.(item)}>
-        {busy ? <Loading className="size-3.5 shrink-0" /> : null}
-        {busy ? tUndo('merging') : tUndo('mergeAgain')}
-      </Button>
-    ) : null;
-  }
-  return actions.undoMerge ? (
-    <Button size="sm" variant="secondary" disabled={busy} onClick={() => actions.undoMerge?.(item)}>
-      {busy ? (
-        <Loading className="size-3.5 shrink-0" />
-      ) : (
-        <ArrowCounterClockwise className="size-3.5 shrink-0" />
-      )}
-      {busy ? tUndo('undoing') : tUndo('undoMerge')}
-    </Button>
-  ) : null;
-}
-
 /** A ref as a quiet secondary badge (fill, no ring), mono; a long one is cut, with the full value on hover. */
 function RefBadge({ value, part }: { value: string; part: 'base' | 'head' }) {
   const badge = (
@@ -1550,7 +1512,7 @@ function ChangeProperties({
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
-  const tUndo = useTranslations('hardcodedUi.reviewUndo');
+  const tChange = useTranslations('sessionUi.changeRequest');
   const undone = item.status === 'approved' && !!item.detail.revertedAt;
   const glyph: ChangeStatusGlyph | null =
     item.status === 'needs_you'
@@ -1566,7 +1528,7 @@ function ChangeProperties({
     glyph === 'open'
       ? tOutcome('status.open')
       : glyph === 'undone'
-        ? tUndo('mergeUndone')
+        ? tChange('reverted')
         : glyph === 'merged'
           ? tOutcome('status.merged')
           : glyph === 'dismissed'
@@ -1575,7 +1537,7 @@ function ChangeProperties({
   const fallback = ROW_STATUS_GLYPH[item.status];
   const waiting = item.status === 'needs_you';
   const fullTime = formatFullTimestamp(item.createdAt);
-  // The status already says "Merge undone": the note would repeat it.
+  // The status already says "Reverted": the note would repeat it.
   const note = undone ? null : mergeLine;
   return (
     <div data-pane-part="properties" className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -1738,11 +1700,13 @@ export function ReviewDetail({
   paneRef?: React.Ref<PaneHandle>;
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
-  const tUndo = useTranslations('hardcodedUi.reviewUndo');
+  const tChange = useTranslations('sessionUi.changeRequest');
   const tV2 = useTranslations('hardcodedUi.reviewV2');
   const crId = item.kind === 'change' ? (item.detail.crId ?? null) : null;
   // A settled change has nothing left to preview: its merge state is final.
   const mergePreview = useChangeRequestMergePreview(crId, Boolean(crId) && item.status === 'needs_you');
+  // The request itself: the review item does not carry auto-merge or revert.
+  const record = useChangeRequest(crId).data?.change_request ?? null;
   const [composing, setComposing] = useState(false);
 
   const previewHasConflicts = Boolean(
@@ -1758,10 +1722,20 @@ export function ReviewDetail({
       : [];
   const tile = ROW_TILE[item.kind];
   const number = item.kind === 'change' ? item.detail.number : undefined;
+  // Mounted for every merged request, so a refused revert's dialog stays
+  // when the read after it turns `canRevert` false (another person reverted it).
+  const revert =
+    record?.status === 'merged' ? (
+      <ChangeRequestRevertButton
+        cr={record}
+        canRevert={canRevertChangeRequest(record, actions.allows(item, 'approve'))}
+        size="sm"
+      />
+    ) : null;
   const secondaryLabel = item.secondaryAction;
   const merged =
     item.kind === 'change' && item.status === 'approved'
-      ? mergeNote(item.detail, (key, values) => tUndo(key as never, values as never), actions.changeNumber)
+      ? mergeNote(item.detail, (key, values) => tChange(key as never, values as never))
       : null;
 
   const change = item.kind === 'change' ? item : null;
@@ -1922,6 +1896,7 @@ export function ReviewDetail({
             setComposing={setComposing}
             replyAvailable={replyAvailable && canAskChanges}
             dismiss={{ open: dismissOpen, setOpen: setDismissOpen }}
+            revert={revert}
           />
           {/* Close is not an action: a rule sets it apart from the group. */}
           <span aria-hidden className="bg-border hidden h-4 w-px @3xl/inbox:block" />
@@ -1963,6 +1938,7 @@ export function ReviewDetail({
 
           {item.kind === 'change' ? (
             <div className="space-y-6">
+              {record ? <ChangeRequestOutcomeNote cr={record} /> : null}
               <KindBody item={item} actions={actions} onClose={onResolved} conflicts={conflicts} talk={talk} />
             </div>
           ) : (

@@ -9,7 +9,6 @@ import {
 } from "../helpers/session-auth";
 
 const supabaseUrl = process.env.E2E_SUPABASE_URL || "http://localhost:13740";
-const apiBase = process.env.E2E_API_URL || "http://localhost:8008/v1";
 const databaseUrl =
   process.env.KE2E_DATABASE_URL || process.env.E2E_DATABASE_URL;
 const password = "E2eNewUserLanding123!";
@@ -41,10 +40,14 @@ test.describe("37 — A new user lands on create-or-join", () => {
         await expect(
           page.getByRole("heading", { name: "Create a workspace" }),
         ).toBeVisible({ timeout: 60_000 });
-        // The create form is on the page: a suggested name and one submit button.
-        await expect(page.getByTestId("selector-create-form")).toBeVisible();
+        // The create form `/workspaces/new` renders is on the page (KRTX-5440):
+        // a suggested name, one submit button, and Advanced collapsed.
+        const form = page.getByTestId("workspace-create-form");
+        await expect(form).toBeVisible();
         await expect(page.getByLabel("Workspace name")).not.toHaveValue("");
-        await expect(page.getByTestId("selector-create")).toHaveAttribute("type", "submit");
+        await expect(form.locator('button[type="submit"]')).toHaveCount(1);
+        await expect(page.getByTestId("new-workspace-advanced")).toHaveAttribute("aria-expanded", "false");
+        await expect(page.getByTestId("create-eu-data-boundary")).toHaveCount(0);
         await expect(page.getByText(`ask an admin to invite ${email}`)).toBeVisible();
         await expect(page.getByLabel("Account name")).toHaveCount(0);
         const members = await queryDatabaseRows<{ n: string }>(
@@ -59,27 +62,20 @@ test.describe("37 — A new user lands on create-or-join", () => {
         await expect(page).toHaveURL(/\/workspaces(\?|$)/);
       });
 
-      // With managed git the name is the whole create: no "More options"
-      // detour. Without it (the local profile), "More options" is the user's
-      // own way to the GitHub choice on /workspaces/new.
-      const backend = await fetch(`${apiBase}/workspaces/git/backend`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
+      await test.step("Advanced opens in place and closes again, keeping the EU choice", async () => {
+        const advanced = page.getByTestId("new-workspace-advanced");
+        await advanced.focus();
+        await page.keyboard.press("Enter");
+        await expect(advanced).toHaveAttribute("aria-expanded", "true");
+        const eu = page.getByTestId("create-eu-data-boundary").getByRole("checkbox");
+        await eu.check();
+        await advanced.focus();
+        await page.keyboard.press("Enter");
+        await expect(page.getByTestId("create-eu-data-boundary")).toHaveCount(0);
+        await advanced.click();
+        await expect(eu).toBeChecked();
+        await expect(page).toHaveURL(/\/workspaces(\?|$)/);
       });
-      expect(backend.status).toBe(200);
-      const { configured } = (await backend.json()) as { configured: boolean };
-      if (configured) {
-        await test.step("Managed git: the form has no More options link", async () => {
-          await expect(page.getByTestId("selector-create")).toBeVisible();
-          await expect(page.getByTestId("selector-create-more")).toHaveCount(0);
-        });
-      } else {
-        await test.step("No managed git: More options is the user's own way to /workspaces/new", async () => {
-          await page.getByTestId("selector-create-more").click();
-          await expect(page).toHaveURL(/\/workspaces\/new(\?|$)/, { timeout: 60_000 });
-          await expect(page).not.toHaveURL(/account=/);
-          await expect(page.getByText("Git account")).toBeVisible();
-        });
-      }
     } finally {
       const rows = await queryDatabaseRows<{ account_id: string }>(
         "select distinct account_id::text from kortix.account_members where user_id = $1::uuid",

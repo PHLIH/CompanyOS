@@ -28,6 +28,8 @@ import {
 import type { GitBackedProject } from './types';
 import { getRequestContext } from '../../lib/request-context';
 import { timeStage } from '../../lib/server-timing';
+import { registerGitStore } from '../../lib/config-git-reads';
+import { traceGitCall } from '../../lib/git-trace';
 
 export const execFileAsync = promisify(execFile);
 
@@ -236,7 +238,10 @@ function cacheRoot() {
 
 export function repoCachePath(project: GitBackedProject) {
   const id = createHash('sha256').update(project.projectId).digest('hex').slice(0, 32);
-  return join(cacheRoot(), `${id}.git`);
+  const repoPath = join(cacheRoot(), `${id}.git`);
+  // The one place a store path is made: the git read count names the project by it.
+  registerGitStore(repoPath, project.projectId);
+  return repoPath;
 }
 
 function sessionBranchWorkRoot() {
@@ -523,6 +528,29 @@ export function isTransientGitMirrorError(err: unknown): err is GitOperationErro
   return TRANSIENT_MIRROR_ERROR_PATTERN.test(text);
 }
 
+/**
+ * git's own words for a ref the remote refused, or a lease it rejected; and
+ * for a push the remote refused before it read any ref: the credentials
+ * (HTTP 401 or 403, "Authentication failed", "Permission ... denied") or a
+ * repository it does not serve ("Repository not found").
+ */
+const PUSH_REFUSAL_PATTERN =
+  /\[(?:remote )?rejected\]|stale info|requested url returned error: 40[13]\b|authentication failed|permission (?:to \S+ )?denied|repository not found|repository '[^']*' not found/i;
+
+/**
+ * A push the remote answered with a refusal: a ref it rejected for any
+ * reason (a branch rule, its own server error), a lease it rejected, or a
+ * push it refused before reading a ref (the credentials, a repository it does
+ * not serve). That push did not land. Any other failure says nothing about the
+ * remote. A `push` only: the same words from another git command say nothing
+ * about a push.
+ */
+export function isPushRefusal(err: unknown): boolean {
+  if (!isGitOperationError(err) || err.gitArgs[0] !== 'push') return false;
+  const text = `${err.message}\n${err.stderr}\n${err.stdout}`;
+  return PUSH_REFUSAL_PATTERN.test(text) || REMOTE_PUSH_POLICY_REJECTION_PATTERN.test(text);
+}
+
 /** Grant-resolution wrappers retain the original git failure via Error.cause. */
 export function transientGitMirrorCause(err: unknown): GitOperationError | null {
   const seen = new Set<unknown>();
@@ -548,6 +576,17 @@ export function transientGitMirrorCause(err: unknown): GitOperationError | null 
  * `FEATURE_NOT_SUPPORTED_CODE`).
  */
 export const GIT_MIRROR_UNAVAILABLE_CODE = 'git_mirror_unavailable';
+
+/** The body of that 503, for every route that answers it. */
+export const GIT_MIRROR_UNAVAILABLE_BODY = {
+  error: true,
+  code: GIT_MIRROR_UNAVAILABLE_CODE,
+  message: 'git mirror is temporarily unavailable',
+  status: 503,
+} as const;
+
+/** The `Retry-After` of that 503, in seconds. */
+export const GIT_MIRROR_RETRY_AFTER_S = '10';
 
 /**
  * GitHub rejects a push that a repository rule, branch protection or a
@@ -703,6 +742,7 @@ export async function runGitBuffer(
   const faulted = new Set<string>();
   for (;;) {
     try {
+      traceGitCall(args, cwd);
       const result = await timeStage('git', () => execFileAsync('git', args, {
         cwd,
         encoding: 'buffer',
@@ -774,15 +814,17 @@ export async function runGitCapture(
   extraEnv?: Record<string, string>,
   authHost = 'github.com',
   authHeaders?: Record<string, string>,
+  timeoutMs: number = GIT_DEFAULT_TIMEOUT_MS,
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   const faulted = new Set<string>();
   for (;;) {
     try {
+      traceGitCall(args, cwd);
       const result = await timeStage('git', () => execFileAsync('git', args, {
         cwd,
         env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...gitAuthEnv(authToken, authHost, authHeaders), ...(extraEnv || {}), ...NO_LAZY_FETCH_ENV },
         maxBuffer: 10 * 1024 * 1024,
-        timeout: 30_000,
+        timeout: timeoutMs,
       }));
       return { stdout: result.stdout.toString(), stderr: result.stderr.toString(), exitCode: 0 };
     } catch (error) {
@@ -796,6 +838,24 @@ export async function runGitCapture(
       };
     }
   }
+}
+
+/**
+ * The blobs of a `git ls-tree -z` output: NUL-separated records, each name as
+ * it is (never quoted). A blob id is 40 hex (SHA-1) or 64 hex (SHA-256), as
+ * the push manifest check reads one. The import reader and its prefetch, the
+ * object fetches, the commit writer's revision check and the push manifest
+ * check parse here. A reader that passes paths runs `--literal-pathspecs
+ * ls-tree -z`: a name from a manifest, an import or a request is never a
+ * pathspec and never quoted.
+ */
+export function lsTreeBlobs(stdout: string): Array<{ path: string; revision: string }> {
+  const entries: Array<{ path: string; revision: string }> = [];
+  for (const record of stdout.split('\0')) {
+    const match = /^\d+ blob ([0-9a-f]{40}(?:[0-9a-f]{24})?)\t([\s\S]+)$/.exec(record);
+    if (match?.[1] && match[2]) entries.push({ path: match[2], revision: match[1] });
+  }
+  return entries;
 }
 
 /** Re-export so callers that spawn directly (archive streaming) share one import surface. */
@@ -909,11 +969,7 @@ export async function ensurePathObjects(
   // Literal: a path from a repository-controlled manifest is never a pathspec.
   const listed = await runGitCapture(['--literal-pathspecs', 'ls-tree', '-z', rev, '--', ...paths], repoPath);
   if (listed.exitCode !== 0) return;
-  const blobs = listed.stdout
-    .split('\0')
-    .map((record) => /^\d+ blob ([0-9a-f]{40})\t/.exec(record)?.[1])
-    .filter((id): id is string => Boolean(id));
-  await ensureStoreObjects(repoPath, blobs, options);
+  await ensureStoreObjects(repoPath, lsTreeBlobs(listed.stdout).map((entry) => entry.revision), options);
 }
 
 /**
@@ -938,10 +994,7 @@ export async function ensureTreeContents(
   const tree = (await runGitCapture(['rev-parse', '--verify', '--quiet', `${treeish}^{tree}`], repoPath)).stdout.trim();
   const listed = await runGitCapture(['ls-tree', '-r', '-z', treeish], repoPath);
   if (listed.exitCode !== 0) return;
-  const blobs = listed.stdout
-    .split('\0')
-    .map((record) => /^\d+ blob ([0-9a-f]{40})\t/.exec(record)?.[1])
-    .filter((id): id is string => Boolean(id));
+  const blobs = lsTreeBlobs(listed.stdout).map((entry) => entry.revision);
   await withOverLimitMemo(repoPath, `tree:${tree || treeish}`, options, () => ensureStoreObjects(repoPath, blobs, options));
 }
 
@@ -975,37 +1028,6 @@ async function withOverLimitMemo<T>(
     }
     throw err;
   }
-}
-
-/**
- * Make every object reachable from `revArgs` (`rev-list` arguments such as
- * `[tip, '^root']`) present: what `git bundle` and `pack-objects` read.
- * Trees arrive first, then the files they name, each in one request.
- */
-export async function ensureRangeObjects(
-  repoPath: string,
-  revArgs: readonly string[],
-  options: EnsureObjectsOptions = {},
-): Promise<void> {
-  if (!storeOwners.has(repoPath)) return;
-  const commits = (await runGitCapture(['rev-parse', ...revArgs], repoPath)).stdout.trim().replace(/\s+/g, ' ');
-  await withOverLimitMemo(repoPath, `range:${commits || revArgs.join(' ')}`, options, () => fetchRange(repoPath, revArgs, options));
-}
-
-async function fetchRange(repoPath: string, revArgs: readonly string[], options: EnsureObjectsOptions): Promise<void> {
-  // The trees of excluded commits first: without them `rev-list` cannot see
-  // which files the range shares with them, and would fetch those too.
-  const excluded = revArgs.filter((arg) => arg.startsWith('^')).map((arg) => arg.slice(1));
-  if (excluded.length > 0) await ensureCommitTrees(repoPath, excluded);
-  // Trees, then files, in separate requests: under `--filter=blob:none` a
-  // file asked for in the same request as a tree that contains it is left out.
-  await ensureRangeTrees(repoPath, revArgs);
-  const listed = await runGitCapture(['rev-list', '--objects', '--missing=print', '--no-object-names', ...revArgs], repoPath);
-  const missing = listed.stdout
-    .split('\n')
-    .filter((line) => line.startsWith('?'))
-    .map((line) => line.slice(1).trim());
-  if (missing.length > 0) await ensureStoreObjects(repoPath, missing, options);
 }
 
 /**
@@ -1663,8 +1685,8 @@ export function normalizeTreePath(input?: string | null) {
 
 /**
  * Materialize a subtree of the repo at a commit into a fresh local
- * directory — the snapshot builder feeds this to Daytona's Image API
- * which expects a local Dockerfile + context. Archives to a temporary tarball
+ * directory — the snapshot builder stages it as a local Dockerfile +
+ * context for the provider build. Archives to a temporary tarball
  * before extraction so Bun child-process stream backpressure cannot truncate
  * large trees under load.
  *

@@ -14,6 +14,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { clearComposerStashes } from '@/lib/session/composer-stash';
+
 import {
   applyDraftWrite,
   createKeyedDebouncer,
@@ -46,6 +48,26 @@ const draftStorage = {
 
 const debouncer = createKeyedDebouncer(DRAFT_WRITE_DELAY_MS);
 
+/**
+ * Consumed clips the store keeps. A mark only guards the short window between
+ * the draft write and the clip's deletion (`lib/session/dictation-clips.ts`),
+ * so the newest marks are enough; the map no longer grows with every clip.
+ */
+export const MAX_CONSUMED_DICTATION = 50;
+
+/** `consumed` with `uri` added as the newest mark, at most `max` marks (oldest dropped first). */
+export function rememberConsumedClip(
+  consumed: Record<string, true>,
+  uri: string,
+  max: number = MAX_CONSUMED_DICTATION,
+): Record<string, true> {
+  const uris = Object.keys(consumed).filter((existing) => existing !== uri);
+  uris.push(uri);
+  const kept: Record<string, true> = {};
+  for (const keep of uris.slice(-max)) kept[keep] = true;
+  return kept;
+}
+
 export const useComposerDraftStore = create<ComposerDraftState>()(
   persist(
     (set) => ({
@@ -53,7 +75,7 @@ export const useComposerDraftStore = create<ComposerDraftState>()(
       consumedDictation: {},
       commitDictation: (key, text, uri) => set((state) => ({
         drafts: applyDraftWrite(state.drafts, key, text, Date.now()),
-        consumedDictation: { ...state.consumedDictation, [uri]: true },
+        consumedDictation: rememberConsumedClip(state.consumedDictation, uri),
       })),
       write: (key, text) =>
         set((state) => {
@@ -62,6 +84,7 @@ export const useComposerDraftStore = create<ComposerDraftState>()(
         }),
       reset: () => {
         debouncer.cancelAll();
+        clearComposerStashes();
         set({ drafts: {}, consumedDictation: {} });
       },
     }),

@@ -464,10 +464,10 @@ describe('handleCall — channel (slack)', () => {
   });
 
   test('legacy connector="slack" calls use the reserved channel connector before a user-defined slack connector', async () => {
-    const pipedreamSlack: GatewayConnector = {
-      connectorId: 'conn-user-pipedream-slack',
+    const userSlack: GatewayConnector = {
+      connectorId: 'conn-user-composio-slack',
       slug: 'slack',
-      provider: 'pipedream',
+      provider: 'composio',
       baseUrl: null,
       auth: { type: 'none', in: 'header', name: null, prefix: null },
       hasAuth: true,
@@ -494,13 +494,13 @@ describe('handleCall — channel (slack)', () => {
     const deps: GatewayDeps = {
       loadConnectorBySlug: async (_projectId, slug) => {
         if (slug === SLACK_CHANNEL_CONNECTOR_SLUG) return SLACK;
-        if (slug === 'slack') return pipedreamSlack;
+        if (slug === 'slack') return userSlack;
         return null;
       },
       loadAction: async (connectorId, relPath) =>
         connectorId === SLACK.connectorId && relPath === 'get_thread' ? getThread : null,
       resolveCredential: async (connector) =>
-        connector.provider === 'channel' ? 'xoxb-install-token' : 'pipedream-account-id',
+        connector.provider === 'channel' ? 'xoxb-install-token' : 'composio-account-id',
       loadPolicies: async () => [],
       loadProjectPolicies: async () => [],
       loadDefaultMode: async () => 'allow_all',
@@ -621,6 +621,41 @@ describe('handleCall — slack thread auto-bind', () => {
     const { deps, binds } = bindingDeps('{"ok":true,"ts":"200.2","channel":"C123"}');
     await handleCall(deps, { ...input, args: { channel: 'C123', text: 'hi', thread_ts: '100.1' } });
     expect(binds[0]?.threadTs).toBe('100.1');
+  });
+
+  test('a threaded reply tells the turn it may have answered; a top-level post does not', async () => {
+    const { deps } = bindingDeps('{"ok":true,"ts":"200.2","channel":"C123"}');
+    const replies: Array<Parameters<NonNullable<GatewayDeps['slackReplyPosted']>>[0]> = [];
+    deps.slackReplyPosted = async (i) => replies.push(i);
+    await handleCall(deps, { ...input, args: { channel: 'C123', text: 'hi', thread_ts: '100.1' } });
+    await handleCall(deps, { ...input, args: { channel: 'C123', text: 'top level' } });
+    expect(replies).toEqual([{ sessionId: 'sess-1', channel: 'C123', threadTs: '100.1', postedTs: '200.2' }]);
+  });
+
+  test("a reply into the open turn's thread carries the turn's buttons; any other post does not", async () => {
+    const { deps } = bindingDeps('{"ok":true,"ts":"200.2","channel":"C123"}');
+    const buttons = { type: 'actions', block_id: 'answer_controls', elements: [] };
+    deps.slackTurnFooter = async (i) => (i.threadTs === '100.1' && i.channel === 'C123' ? [buttons] : null);
+    const sent: Array<Record<string, any>> = [];
+    const realFetch = deps.fetchImpl;
+    deps.fetchImpl = async (url, init) => {
+      if (typeof init?.body === 'string' && init.body.startsWith('{')) sent.push(JSON.parse(init.body));
+      return realFetch(url, init);
+    };
+    await handleCall(deps, { ...input, args: { channel: 'C123', text: 'two', thread_ts: '100.1' } });
+    await handleCall(deps, { ...input, args: { channel: 'C123', text: 'elsewhere', thread_ts: '999.9' } });
+    expect(sent[0]!.blocks.at(-1)).toEqual(buttons);
+    expect(sent[0]!.blocks[0].type).toBe('rich_text');
+    expect(sent[1]!.blocks).toBeUndefined();
+  });
+
+  test('a failing turn close never fails the delivered reply', async () => {
+    const { deps } = bindingDeps('{"ok":true,"ts":"200.2","channel":"C123"}');
+    deps.slackReplyPosted = async () => {
+      throw new Error('db down');
+    };
+    const res = await handleCall(deps, { ...input, args: { channel: 'C123', text: 'hi', thread_ts: '100.1' } });
+    expect(res).toMatchObject({ status: 'ok', data: { ts: '200.2' } });
   });
 
   test('a thread owned by another session is reported, not stolen', async () => {

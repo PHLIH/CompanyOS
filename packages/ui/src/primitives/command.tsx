@@ -29,9 +29,8 @@ const CommandPrimitive = Object.assign(CommandRoot, {
   Item: CommandItemCore,
 });
 
-// Even inset: the group pads every side by the same step (`p-1`), and a row
-// pads every side by the same step (`px-1.5 py-1.5`), so a row's content sits
-// as far from the panel's side as from its top.
+// The group pads every side by the same step (`p-1`). A row pads `px-1.5`
+// across and `py-1` down, so a text row lands at the 28px (md) control height.
 const CMDK_SHARED_CLASSES = [
   '[&_[cmdk-group]]:px-1',
   '[&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0',
@@ -258,7 +257,7 @@ function CommandItem({ className, ...props }: React.ComponentProps<typeof Comman
         // read too dark next to the sidebar rows.
         'hover:bg-hover hover:text-foreground transition-none',
         '[&:not([data-nav=pointer]_*)]:data-[selected=true]:bg-hover [&:not([data-nav=pointer]_*)]:data-[selected=true]:text-foreground',
-        "[&_svg:not([class*='text-'])]:text-muted-foreground relative flex items-center gap-2 rounded-md px-1.5 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "[&_svg:not([class*='text-'])]:text-muted-foreground relative flex items-center gap-2 rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -346,7 +345,7 @@ function CommandPopoverContent({
       className={cn(
         'bg-sidebar text-sidebar-foreground hover:text-foreground relative w-[300px] overflow-hidden rounded-lg border p-0 shadow-xs ease-out',
         'border-border',
-        'data-[state=closed]:duration-[140ms] data-[state=open]:duration-[180ms]',
+        'data-[state=closed]:duration-normal data-[state=open]:duration-moderate',
         'data-[state=open]:zoom-in-[0.97] data-[state=closed]:zoom-out-[0.97]',
         '[&_[data-slot=command-input-wrapper]]:h-9 [&_[data-slot=command-input-wrapper]]:gap-2 [&_[data-slot=command-input-wrapper]]:px-3',
         '[&_[data-slot=command-input]]:h-9 [&_[data-slot=command-input]]:text-sm',

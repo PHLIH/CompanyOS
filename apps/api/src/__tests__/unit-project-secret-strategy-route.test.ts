@@ -127,6 +127,7 @@ function queryResult(fields: Record<string, unknown> | undefined) {
         strategyLocked: row.strategyLocked,
         egressPolicy: row.egressPolicy,
         handlePrefix: row.handlePrefix,
+        valueEnc: row.valueEnc,
       }
     : row;
   return {
@@ -157,6 +158,11 @@ const databaseMock = {
       // resolves to a LIST rather than a single row.
       if (fields && 'identifier' in fields && 'egressPolicy' in fields && !('secretId' in fields)) {
         return { where: async () => boundarySecrets.map((secret) => ({ ...secret })) };
+      }
+      // The env budget read (secret-env-budget.ts): the only projectSecrets
+      // select that asks for valueEnc and no secretId. No other secret is stored.
+      if (fields && 'valueEnc' in fields && !('secretId' in fields)) {
+        return { where: async () => [] };
       }
       return { where: () => queryResult(fields) };
     },
@@ -701,7 +707,7 @@ describe('PUT /v1/projects/:projectId/secrets/:identifier/strategy', () => {
           managed: null,
           withheld: null,
           agent_env_written: false,
-          reason: 'Sandbox provider daytona does not support network-boundary secret delivery',
+          reason: 'active sandbox has no service key',
         }),
       ],
     });
@@ -731,7 +737,7 @@ describe('PUT /v1/projects/:projectId/secrets/:identifier/strategy', () => {
         {
           session_id: 'session-bad',
           sandbox_id: 'sandbox-bad',
-          reason: 'Sandbox provider daytona does not support network-boundary secret delivery',
+          reason: 'active sandbox has no service key',
         },
       ],
     });
@@ -1123,7 +1129,7 @@ describe('POST /v1/projects/:projectId/secrets audit', () => {
           managed: null,
           withheld: null,
           agent_env_written: false,
-          reason: 'Sandbox provider daytona does not support network-boundary secret delivery',
+          reason: 'active sandbox has no service key',
         }),
       ],
     });
@@ -1153,7 +1159,7 @@ describe('POST /v1/projects/:projectId/secrets audit', () => {
         {
           session_id: 'session-bad',
           sandbox_id: 'sandbox-bad',
-          reason: 'Sandbox provider daytona does not support network-boundary secret delivery',
+          reason: 'active sandbox has no service key',
         },
       ],
     });

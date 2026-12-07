@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 import { QuestionPrompt } from './question-prompt';
 import { UiProvider } from '../../providers/ui-provider';
 import { defaultUiMessages } from '../../i18n';
@@ -236,4 +236,70 @@ test('a composer host with discussion: composer text clarifies, the card row ans
   await act(async () => { tree.root.findAllByType('form')[0].props.onSubmit({ preventDefault() {} }); });
   expect(replies).toEqual([[['Markdown']]]);
   await act(async () => { tree.unmount(); });
+});
+
+// KRTX-5394: the agent writes the question and its options. A long unbroken
+// string wraps inside the card (`overflow-wrap: anywhere`, inherited by every
+// row) instead of scrolling the card sideways at phone width.
+test('the card wraps agent-written text anywhere, so a long string never overflows it', async () => {
+  let tree: ReactTestRenderer | undefined;
+  await act(async () => {
+    tree = create(<QuestionPrompt request={request} onReject={() => undefined} onReply={() => undefined} />);
+  });
+  const root = tree?.toJSON();
+  const rootClass = root && !Array.isArray(root) ? String(root.props.className) : '';
+  expect(rootClass.split(/\s+/)).toContain('wrap-anywhere');
+  await act(async () => {
+    tree?.unmount();
+  });
+});
+
+// KRTX-5420: on a phone the minimize and dismiss controls sit in their own row
+// above the card's scroll region, so they never share its edge with the scroll
+// bar and never scroll out of reach. A desktop width keeps them floated inside
+// the region, beside the question, as before.
+describe('card controls and the scroll region', () => {
+  const previousWindow = globalThis.window;
+  afterAll(() => {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: previousWindow });
+  });
+  const insidePanel = (tree: ReactTestRenderer, label: RegExp) => {
+    const button = tree.root.find(
+      (node) => node.type === 'button' && label.test(String(node.props['aria-label'] ?? '')),
+    );
+    for (let node = button.parent; node; node = node.parent) {
+      if (node.props.id === `${request.id}-panel`) return true;
+    }
+    return false;
+  };
+  for (const [width, phone] of [[390, true], [1280, false]] as const) {
+    test(`${width} px: controls are ${phone ? 'outside' : 'inside'} the scroll region`, async () => {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: {
+          innerWidth: width,
+          // The card asks one query: is this a phone?
+          matchMedia: () => ({
+            matches: phone,
+            addEventListener() {},
+            removeEventListener() {},
+          }),
+          addEventListener() {},
+          removeEventListener() {},
+        },
+      });
+      let tree: ReactTestRenderer | undefined;
+      await act(async () => {
+        tree = create(
+          <QuestionPrompt request={request} onReject={() => undefined} onReply={() => undefined} />,
+        );
+      });
+      if (!tree) throw new Error('not rendered');
+      expect(insidePanel(tree, /minimize/i)).toBe(!phone);
+      expect(insidePanel(tree, /dismiss/i)).toBe(!phone);
+      await act(async () => {
+        tree?.unmount();
+      });
+    });
+  }
 });

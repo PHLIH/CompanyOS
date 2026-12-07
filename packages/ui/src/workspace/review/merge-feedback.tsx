@@ -4,23 +4,21 @@
  * What every merge surface does with the server's answer, in one place: the
  * Review Center, the change dialog and the session's result card.
  *
- * - `useMergeFeedback().report(error, …)` turns a refused merge, undo or merge
- *   again into its sentence (`merge-failure.ts`). A request that ran out of
+ * - `useMergeFeedback().report(error, …)` turns a refused merge or revert
+ *   into its sentence (`merge-failure.ts`). A request that ran out of
  *   time does not vanish: it shows "Still merging…" and reads the change
  *   again until the write settles.
  * - `useUndoMerge()` asks once ("Undo restores the files. It cannot take back
- *   a trigger that already ran."), then undoes the merge; `mergeAgain` puts it
- *   back. `undoAction` is the merge success toast's **Undo merge** link.
+ *   a trigger that already ran."), then reverts the merge through the revert
+ *   route (`revertChangeRequest`). `undoAction` is the merge success toast's
+ *   **Undo merge** link.
  */
 
 import { useState } from 'react';
 
 import { fetchChangeRequest, type ChangeRequest } from '../../files/project/api/change-requests';
 import { useProjectContext } from '../../files/project/context';
-import {
-  useReapplyChangeRequest,
-  useRevertChangeRequest,
-} from '../../files/project/hooks/use-change-requests';
+import { useRevertChangeRequest } from '../../files/project/hooks/use-change-requests';
 import { useTranslations } from '../../i18n';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
 import {
@@ -78,8 +76,7 @@ export async function waitForChangeRequest(
 /** Whether `op` has landed on `cr`. */
 const landed: Record<MergeOp, (cr: ChangeRequest) => boolean> = {
   merge: (cr) => cr.status === 'merged',
-  undo: (cr) => Boolean(cr.reverted_at),
-  reapply: (cr) => cr.status === 'merged' && !cr.reverted_at,
+  undo: (cr) => Boolean(cr.revert),
 };
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -92,7 +89,6 @@ type Translate = (key: string, values?: Record<string, string | number>) => stri
 export function landedTitle(op: MergeOp, number: number | null | undefined, tChange: Translate, tUndo: Translate) {
   const numbered = number != null;
   if (op === 'undo') return numbered ? tUndo('undoneToast', { number }) : tUndo('undoneToastUnnumbered');
-  if (op === 'reapply') return numbered ? tUndo('mergedAgainToast', { number }) : tUndo('mergedAgainToastUnnumbered');
   return numbered ? tChange('mergedToast', { number }) : tUndo('mergedToastUnnumbered');
 }
 
@@ -173,35 +169,16 @@ export function useMergeFeedback() {
 }
 
 /**
- * Undo merge and Merge again for one surface. Render `confirm` once; call
- * `requestUndo(target)` from a button or a toast link. `onChanged` runs after
- * either write lands (the caller reads its list again).
+ * Undo merge for one surface. Render `confirm` once; call `requestUndo(target)`
+ * from a button or a toast link. `onChanged` runs after the revert lands (the
+ * caller reads its list again).
  */
 export function useUndoMerge({ onChanged }: { onChanged?: () => void } = {}) {
   const t = useTranslations('hardcodedUi.reviewUndo');
   const revert = useRevertChangeRequest();
-  const reapply = useReapplyChangeRequest();
   const { report } = useMergeFeedback();
   const [target, setTarget] = useState<MergeTarget | null>(null);
-  const [pending, setPending] = useState<{ crId: string; op: 'undo' | 'reapply' } | null>(null);
-
-  const mergeAgain = (next: MergeTarget) => {
-    setPending({ crId: next.crId, op: 'reapply' });
-    reapply.mutateAsync(next.crId).then(
-      () => {
-        successToast(
-          next.number != null ? t('mergedAgainToast', { number: next.number }) : t('mergedAgainToastUnnumbered'),
-          { entity: entityOf(next), actions: [undoAction(next)] },
-        );
-        onChanged?.();
-      },
-      (error: unknown) => report(error, { op: 'reapply', target: next, onSettled: onChanged }).settled,
-    ).then((settled: unknown) => {
-      // A timed-out write keeps its button busy until the change settles.
-      if (settled instanceof Promise) void settled.finally(() => setPending(null));
-      else setPending(null);
-    });
-  };
+  const [pending, setPending] = useState<{ crId: string; op: 'undo' } | null>(null);
 
   const undo = (next: MergeTarget) => {
     setTarget(null);
@@ -210,7 +187,6 @@ export function useUndoMerge({ onChanged }: { onChanged?: () => void } = {}) {
       () => {
         successToast(next.number != null ? t('undoneToast', { number: next.number }) : t('undoneToastUnnumbered'), {
           entity: entityOf(next),
-          actions: [{ label: t('mergeAgain'), onClick: () => mergeAgain(next) }],
         });
         onChanged?.();
       },
@@ -243,10 +219,9 @@ export function useUndoMerge({ onChanged }: { onChanged?: () => void } = {}) {
 
   return {
     requestUndo: setTarget,
-    mergeAgain,
     undoAction,
     confirm,
-    /** The change whose undo or merge again is in flight, and which. */
+    /** The change whose revert is in flight. */
     pending,
   };
 }

@@ -13,10 +13,10 @@
  * workspace key (`middleware/auth-oauth.ts`); an older token is unbound.
  */
 import { asLegacyWorkspaceRoute } from '@kortix/shared/workspace-routes';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { oauthAccessTokens, oauthClients } from '@kortix/db';
 import { db } from '../shared/db';
-import { hashSecretKeyAsync, markTokenValidated } from '../shared/token-hash';
+import { markTokenValidated, scryptHashCandidatesAsync } from '../shared/token-hash';
 
 export const OAUTH_ACCESS_TOKEN_PREFIX = 'kortix_oat_';
 export const OAUTH_REFRESH_TOKEN_PREFIX = 'kortix_ort_';
@@ -124,7 +124,7 @@ export async function readOAuthAccessTokenState(
 
 export async function validateOAuthAccessToken(token: string): Promise<OAuthAccessTokenValidation> {
   if (!isOAuthAccessToken(token)) return { isValid: false, error: 'Invalid OAuth access token' };
-  const tokenHash = await hashSecretKeyAsync(token);
+  const tokenHashes = await scryptHashCandidatesAsync(token);
   const [row] = await db
     .select({
       id: oauthAccessTokens.id,
@@ -140,7 +140,7 @@ export async function validateOAuthAccessToken(token: string): Promise<OAuthAcce
     })
     .from(oauthAccessTokens)
     .innerJoin(oauthClients, eq(oauthClients.clientId, oauthAccessTokens.clientId))
-    .where(and(eq(oauthAccessTokens.tokenHash, tokenHash), isNull(oauthAccessTokens.revokedAt)))
+    .where(and(inArray(oauthAccessTokens.tokenHash, tokenHashes), isNull(oauthAccessTokens.revokedAt)))
     .limit(1);
   if (!row) return { isValid: false, error: 'Invalid OAuth access token' };
   if (row.expiresAt < new Date()) return { isValid: false, error: 'OAuth access token expired' };

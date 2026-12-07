@@ -24,7 +24,8 @@ import {
   transitionSession,
 } from '../../projects/session-lifecycle/status-transitions';
 import { signalSessionRuntimeActive } from '../../projects/session-lifecycle/runtime-active-signal';
-import { nextFailoverProvider } from '../../projects/lib/provider-precedence';
+import { euBoundarySandboxRefusal, nextFailoverProvider } from '../../projects/lib/provider-precedence';
+import { accountDataBoundary, DataBoundaryError } from '../../accounts/data-boundary';
 import { notifySessionProvisioningFailed } from '../../shared/session-failure-notifier';
 import { createAccountToken } from '../../repositories/account-tokens';
 import { ensureAgentServiceAccount } from '../../repositories/service-accounts';
@@ -52,6 +53,7 @@ import {
 import {
   ensureSessionImage,
   ensureMyKortixSandboxImage,
+  forgetReadyMyKortixImages,
   deleteSandboxImage,
   resolveTemplate,
   DEFAULT_SANDBOX_SLUG,
@@ -148,7 +150,7 @@ export interface ProvisionSessionSandboxResult {
 }
 
 /**
- * Daytona occasionally drops an image between when we resolved it and when we
+ * A provider can drop an image between when we resolved it and when we
  * tried to boot from it — `snapshot.get` says active, then `sandbox.create`
  * says missing. Detect that one specific race so we can rebuild and retry once.
  */
@@ -198,7 +200,7 @@ export async function mintSessionToken(opts: {
   projectId: string;
   sandboxId: string;
   agentName: string;
-  gitProject: GitBackedProject;
+  gitProject: GitBackedProject & { metadata?: unknown };
 }): Promise<string> {
   const platformMetaAgent = isMyKortixAgentName(opts.agentName);
   // The reserved coordinator uses a platform-owned full project grant. It acts
@@ -212,6 +214,8 @@ export async function mintSessionToken(opts: {
           repoUrl: opts.gitProject.repoUrl,
           defaultBranch: opts.gitProject.defaultBranch,
           manifestPath: opts.gitProject.manifestPath,
+          // The row's `metadata` when the caller put it on the git project: no flag query.
+          ...(opts.gitProject.metadata === undefined ? {} : { metadata: opts.gitProject.metadata }),
         }),
         null,
       ]
@@ -286,10 +290,9 @@ export function sessionBootByTemplateIdEnabled(): boolean {
  *   - the activation records an image name that exactly matches the resolved
  *     image name, AND
  *   - MANDATORY provider-match: the pin belongs to the provider it was activated
- *     for — `routing.activeProvider === providerName`. This is what makes a
- *     rollback safe: a project reverted to Daytona with a leftover Platinum id
- *     pin (activeProvider='daytona') booting a Daytona session must use the NAME,
- *     never the stale Platinum id.
+  *     for — `routing.activeProvider === providerName`. This is what makes a
+ *     rollback safe: a project reverted to another provider with a leftover
+ *     Platinum id pin must boot by NAME, never by the stale Platinum id.
  * `disabledForSession` lets the caller drop to name-boot after a 404 fallback.
  */
 export function decideSessionBoot(input: {
@@ -375,7 +378,7 @@ interface SessionProvisionState {
   provider: SessionSandboxProvider;
   firstImagePromise: Promise<FirstImage> | null;
   bgExternalId: string | null;
-  // Single retry hook: if Daytona's sandbox.create races a snapshot deletion
+  // Single retry hook: if the provider's create races a snapshot deletion
   // and reports "not found", we rebuild and retry once. More than once means
   // something is genuinely broken — surface the error.
   healedStaleSnapshot: boolean;
@@ -420,6 +423,8 @@ interface SessionProvisionContext {
   providerCreateInput: CreateSandboxOpts;
   tl: ProvisionTimeline;
   providerWasExplicitlySelected: boolean;
+  /** EU data boundary: the provider never changes, so no failover leaves the EU. */
+  euDataBoundary: boolean;
   resolveGitProject: () => Promise<GitBackedProject>;
   resolveImage: (gitProject: GitBackedProject, targetProvider: string) => Promise<EnsureSandboxImageResult>;
   /** Record the image step this session waits on (`imageStepReporter`). */
@@ -527,7 +532,7 @@ export async function provisionSessionSandbox(opts: {
   allowProjectImage?: boolean;
   /**
    * Extra env vars injected into the sandbox at provider create-time. These
-   * land in the Daytona snapshot's environment so its boot script can read
+   * land in the sandbox image's environment so its boot script can read
    * them (e.g. `KORTIX_PROJECT_REPO_URL`, `KORTIX_PROJECT_BRANCH`).
    *
    * A promise is awaited only where the provider input is built, so the env
@@ -538,10 +543,12 @@ export async function provisionSessionSandbox(opts: {
   /**
    * Project + ref the session boots against. The boot path resolves the
    * commit SHA for `baseRef` and asks the snapshot builder for the matching
-   * Daytona image — building inline if it doesn't exist yet. When `baseRef`
-   * is omitted, defaults to `gitProject.defaultBranch`.
+   * image — building inline if it doesn't exist yet. When `baseRef`
+   * is omitted, defaults to `gitProject.defaultBranch`. `metadata` (the
+   * project row's) lets the agent grant's config read decide the
+   * `config_volume` flag with no query.
    */
-  gitProject: GitBackedProject;
+  gitProject: GitBackedProject & { metadata?: unknown };
   resolveGitProject?: () => Promise<GitBackedProject>;
   baseRef?: string;
   /**
@@ -555,9 +562,12 @@ export async function provisionSessionSandbox(opts: {
   const { sandboxId, accountId, projectId, userId, serverType } = opts;
   // An explicit caller location wins; otherwise where the project's Files
   // live, else its `us_region` flag (sandbox-region.ts). Only Platinum reads it.
-  const placement = opts.location !== undefined
-    ? { location: opts.location, required: false }
-    : await resolveSessionPlacement(projectId, opts.projectMetadata);
+  const [placement, dataBoundary] = await Promise.all([
+    opts.location !== undefined
+      ? { location: opts.location, required: false }
+      : resolveSessionPlacement(projectId, opts.projectMetadata),
+    accountDataBoundary(accountId),
+  ]);
   const providerWasExplicitlySelected = opts.providerLocked ?? opts.provider !== undefined;
   // Resolution order:
   //   1. Explicit per-request `opts.provider` (set by callers that need a
@@ -571,6 +581,11 @@ export async function provisionSessionSandbox(opts: {
   const extraEnvRead = Promise.resolve(opts.extraEnvVars ?? {});
   extraEnvRead.catch(() => undefined);
   const providerName = opts.provider || (await selectProvider());
+  // Backstop for the create gate (session-create.ts): a box of an EU-boundary
+  // account runs only on Platinum in its home region. Thrown before the row
+  // exists, so the caller marks the session failed with this message.
+  const boundaryRefusal = dataBoundary ? euBoundarySandboxRefusal({ provider: providerName, location: placement.location }) : null;
+  if (boundaryRefusal) throw new DataBoundaryError(boundaryRefusal);
   const state: SessionProvisionState = {
     providerName,
     provider: getProvider(providerName),
@@ -637,8 +652,7 @@ export async function provisionSessionSandbox(opts: {
   // with the ~100-300ms cache-check, taking the smaller off the critical path.
   // Cold-only: every session boots from its Dockerfile snapshot (the shared
   // default or a per-project template), resolved by ensureSandboxImage. No warm
-  // / stateful-snapshot fast path — Platinum and Daytona take the identical cold
-  // path.
+  // / stateful-snapshot fast path.
   state.firstImagePromise = (async () => {
     const gitProject = await resolveGitProject();
     // Parallel branch: note() keeps the main path's deltas truthful. These two
@@ -751,8 +765,7 @@ export async function provisionSessionSandbox(opts: {
     },
     // Idle lifecycle: we pass NO explicit autoStopInterval for a normal session,
     // so each provider gets its native idle timer set from
-    // providerAutoStopBackstopMinutes() (Daytona → daytonaLifecycle(); Platinum →
-    // auto_stop_minutes). That timer is a LAST-RESORT backstop for a box this API
+    // providerAutoStopBackstopMinutes() (Platinum → auto_stop_minutes). That timer is a LAST-RESORT backstop for a box this API
     // can no longer reach — 12h, deliberately far above any real turn, because it
     // sees only inbound traffic and nothing resets it during a local tool run.
     // The primary stop is `deadline_at` (projects/sandbox-deadline.ts), enforced
@@ -771,6 +784,7 @@ export async function provisionSessionSandbox(opts: {
       providerCreateInput,
       tl,
       providerWasExplicitlySelected,
+      euDataBoundary: dataBoundary !== null,
       resolveGitProject,
       resolveImage,
       reportImageStep,
@@ -792,7 +806,7 @@ async function resolveAttemptImage(
   branch: string,
 ): Promise<EnsureSandboxImageResult> {
   const { sandbox, providerCreateInput, tl } = ctx;
-  // Stateless image resolution: ask Daytona if it has the image; build if not.
+  // Stateless image resolution: ask the provider if it has the image; build if not.
   // No DB lookup, no degraded fallback — the snapshot is either there or we
   // build it inline. The build log captures the attempt for the dashboard;
   // it is never read on this path. The first attempt consumes the promise we
@@ -923,6 +937,13 @@ async function prepareAttemptVolumes(ctx: SessionProvisionContext, state: Sessio
   const folders = Object.keys(state.driveMounts?.volumes ?? {});
   providerCreateInput.optionalVolumes = folders.length ? folders : undefined;
   if (state.workspaceVolume) applyWorkspaceVolume(providerCreateInput, state.workspaceVolume);
+  // EU data boundary: the Files plan and a /workspace volume recorded before
+  // the switch can move the box to another region after the gate in
+  // provisionSessionSandbox. Check the region the provider receives.
+  if (ctx.euDataBoundary) {
+    const refusal = euBoundarySandboxRefusal({ provider: state.providerName, location: providerCreateInput.location });
+    if (refusal) throw new DataBoundaryError(refusal);
+  }
 }
 
 /** What the box mounted (its drives), for its row. */
@@ -1033,8 +1054,8 @@ async function createAttemptSandbox(
   const createFn = bootDecision.bootByTemplateId
     ? (o: CreateSandboxOpts) => provider.createFromExternalId!(bootDecision.bootByTemplateId!, o)
     : undefined;
-  // No provider edge is armed at create: one mechanism serves platinum
-  // and daytona alike. The guest holds a handle; the broker route substitutes server-side.
+  // No provider edge is armed at create: one mechanism serves every
+  // provider. The guest holds a handle; the broker route substitutes server-side.
   let result: ProvisionResult;
   let attempts: number;
   try {
@@ -1235,7 +1256,7 @@ async function activateProvisionedSandbox(
         providerExternalId: result.externalId,
         ...boot.box,
         runtimeArtifact: {
-          artifactType: providerName === 'daytona' ? 'daytona_snapshot' : `${providerName}_template`,
+          artifactType: `${providerName}_template`,
           providerArtifactRef: state.imageInfo!.snapshotName,
           contentHash: state.imageInfo!.contentHash,
           sandboxSlug: state.imageInfo!.slug,
@@ -1393,7 +1414,7 @@ async function runProvisionAttempt(
   // throws on a policy no session could serve, which is what turns a broken
   // secret config into `invalid-secret-boundary-policy` instead of a
   // generic provider fault. There is nothing to register with a provider —
-  // one mechanism serves platinum and daytona alike: the guest gets a HANDLE
+  // one mechanism serves every provider: the guest gets a HANDLE
   // and the broker route substitutes the real value server-side.
   //
   // It runs beside the image, the volumes and the provider create, and is
@@ -1439,6 +1460,8 @@ async function healMissingSnapshot(
   // and retry once. Capped at one heal per session start.
   if (isSnapshotMissingOnProvider(bgErr) && state.imageInfo && !state.healedStaleSnapshot) {
     state.healedStaleSnapshot = true;
+    // This process may still trust the image as ready (`forgetReadyMyKortixImages`).
+    forgetReadyMyKortixImages(state.imageInfo.snapshotName);
     // Delete the EXACT snapshot name the session booted — never re-derive it
     // from the slug (a project template named `default-warm` that disappears
     // mid-provision would re-resolve to the shared platform default and make
@@ -1482,7 +1505,7 @@ async function failOverToNextProvider(
   state: SessionProvisionState,
   bgMessage: string,
 ): Promise<boolean> {
-  const { opts, sandbox, providerCreateInput, tl, providerWasExplicitlySelected, drivesRequirePlatinum, drivesSyncAllowed } =
+  const { opts, sandbox, providerCreateInput, tl, providerWasExplicitlySelected, euDataBoundary, drivesRequirePlatinum, drivesSyncAllowed } =
     ctx;
   const { accountId } = opts;
   const { providerName, provider } = state;
@@ -1500,6 +1523,7 @@ async function failOverToNextProvider(
     // So does a session whose web traffic leaves through a residential IP.
     providerLocked:
       providerWasExplicitlySelected ||
+      euDataBoundary ||
       (drivesRequirePlatinum && !drivesSyncAllowed) ||
       !!state.workspaceVolume ||
       state.residentialProxyRequested ||
@@ -1580,7 +1604,7 @@ async function failSessionSandboxProvisioning(
   const { accountId } = opts;
   const { providerName, provider, bgExternalId } = state;
   // Keep provider SDK text in diagnostic metadata. Show one stable contract
-  // for Platinum, Daytona, and future providers.
+  // for Platinum and future providers.
   // A project with drives runs on Platinum only: when Platinum cannot be
   // reached at all, say that, instead of a generic provider failure.
   const platinumUnreachable =

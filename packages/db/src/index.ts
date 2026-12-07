@@ -1,6 +1,7 @@
 // Main exports
 export { createDb, connectRetry, instrumentSql, type Database, type DbHooks } from './client';
-export { requiresTls } from './tls';
+export { requiresTls, supabaseTls, verifiedSupabaseUrl } from './tls';
+export { SUPABASE_ROOT_CAS } from './supabase-ca';
 export * as schema from './schema';
 
 // Re-export frequently used schemas and types for convenience
@@ -85,6 +86,9 @@ export {
   projectTriggerExecutions,
   projectTriggerAdmissions,
   projectMonitorEvents,
+  workspaceEvents,
+  workspaceEventUsage,
+  workspaceEventKeys,
   projectMonitorBoxes,
   sessionLifecycleCommands,
   chatChannelBindings,
@@ -92,6 +96,9 @@ export {
   chatInstalls,
   chatPendingAuthMessages,
   chatThreads,
+  phoneCalls,
+  phoneMessages,
+  phoneUsageCharges,
   chatThreadParticipants,
   chatTurnStreams,
   voiceCallTurns,
@@ -107,6 +114,11 @@ export {
   projectSpaceLinks,
   projectSpaceMembers,
   projectSpaceActivity,
+  bots,
+  botMembers,
+  botRuns,
+  botInboxItems,
+  botChannels,
   projectSpaceWatchers,
   projectSpaceEvents,
   projectGoals,
@@ -182,6 +194,10 @@ export {
   storageCharges,
   providerOrphanBoxCosts,
   platinumVolumeDeletions,
+  // The config volume of a workspace (Config Volume Plan)
+  configVolumes,
+  configCompiled,
+  configVersionPaths,
   driveMountRevocations,
   driveConflicts,
   driveIndexEntries,
@@ -225,6 +241,11 @@ export {
   sandboxComputeSessions,
   apps,
   appAccessGrants,
+  appDomains,
+  appDomainEdgeBudgets,
+  appDomainEdgeReleases,
+  edgeCertificateNames,
+  previewPortOpens,
   appLinks,
   appConvexInstances,
   projectSigningKeys,
@@ -333,6 +354,9 @@ export {
   projectSessionConnectorBindingSourceEnum,
   connectors,
   connectorConnections,
+  // Kortix Web Accounts (apps/api/src/connectors/kortix-agent/browser)
+  browserAccounts,
+  browserAccountRuns,
   projectSessionConnectorBindings,
   connectionCredentials,
   connectionOAuthApplications,

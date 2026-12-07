@@ -19,7 +19,11 @@ mock.module('../repositories/service-accounts', () => ({
     ? { isValid: true, serviceAccountId: 'sa-1', accountId: 'account-1' }
     : { isValid: false, error: 'Invalid service account' },
 }));
+// Spread the real module: the in-process caller (`auth-in-process.ts`) reads
+// another export of it.
+import * as realAccountTokens from '../repositories/account-tokens';
 mock.module('../repositories/account-tokens', () => ({
+  ...realAccountTokens,
   validateAccountToken: async (token: string) => token === 'kortix_pat_valid'
     ? { isValid: true, userId: 'user-1', accountId: 'account-1', projectId: 'project-1', tokenId: 'pat-1' }
     : { isValid: false, error: 'Invalid PAT' },

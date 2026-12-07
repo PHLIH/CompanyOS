@@ -1,3 +1,4 @@
+import { assertGitHostingSourceDeletable } from '../shared/git-hosting-dependency';
 /**
  * The workspace lifecycle (design.md §3.1 K2, §3.2 C1, C2, C5): the workspace
  * lifecycle IS the account lifecycle.
@@ -38,6 +39,7 @@ import { WORKSPACE_CLOSE_REASON, WORKSPACE_CLOSE_REASON_SUBSCRIPTION } from './d
 import { db, withDbTransaction } from '../shared/db';
 import { isUniqueViolation } from '../shared/postgres-errors';
 import { cancelDeletionRequest } from '../billing/repositories/account-deletion';
+import { clearTriggerPauseExemptions } from '../accounts/automation-pause';
 import { asWorkspaceId, type WorkspaceAccountKey, type WorkspaceId } from './ids';
 import { accountIsPaying, getWorkspace, type WorkspaceRecord } from './store';
 
@@ -149,6 +151,7 @@ async function bustIamCache(accountId: string): Promise<void> {
  * answers its scheduled date again. Authorization is the caller's.
  */
 export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUserId: string }): Promise<CloseWorkspaceResult> {
+  await assertGitHostingSourceDeletable({ projectId: input.workspaceId });
   const record = await getWorkspace(input.workspaceId);
   if (!record) throw notFound(input.workspaceId);
   if (record.lifecycle === 'closing' && record.deletionScheduledFor) {
@@ -171,6 +174,7 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
   try {
     requestId = await withDbTransaction(async () => {
       if (record.projectId) await lockProjectRow(record.projectId);
+      await assertGitHostingSourceDeletable({ projectId: record.projectId ?? undefined, accountId: record.accountId });
       const [request] = await db
         .insert(accountDeletionRequests)
         .values({
@@ -193,6 +197,8 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
         .update(accounts)
         .set({ automationsPausedAt: now, automationsPausedBy: input.actorUserId })
         .where(and(eq(accounts.accountId, record.accountId), isNull(accounts.automationsPausedAt)));
+      // A closed workspace runs nothing: no "Run just this one" survives the close.
+      await clearTriggerPauseExemptions({ accountId: record.accountId });
       return request!.id;
     });
   } catch (error) {
@@ -217,6 +223,7 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
  */
 export async function archiveProjectRow(projectId: string, accountId: string): Promise<typeof projects.$inferSelect | undefined> {
   return withDbTransaction(async () => {
+    await assertGitHostingSourceDeletable({ projectId });
     const now = new Date();
     const [archived] = await db
       .update(projects)

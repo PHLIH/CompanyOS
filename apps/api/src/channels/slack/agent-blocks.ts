@@ -34,7 +34,7 @@ import { SLACK_STOP_ACTION, SLACK_SWITCH_AGENT_ACTION } from './stop-action';
 type Json = Record<string, unknown>;
 
 /** `block_id`s the platform's own blocks use on an answer message. */
-const RESERVED_BLOCK_IDS = new Set(['answer_controls', 'live_run_controls']);
+const RESERVED_BLOCK_IDS = new Set(['answer_controls', 'follow_up_controls', 'live_run_controls']);
 
 /**
  * `action_id`s that `handleBlockAction` (interactivity.ts) routes to a Kortix

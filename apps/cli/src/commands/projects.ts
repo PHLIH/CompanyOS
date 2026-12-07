@@ -66,6 +66,11 @@ Subcommands:
   create <name>        Create a workspace; prints its id (--json).
                        --host <name> selects the host. Then run
                        workspaces use <id> to select it.
+                       --eu-data-boundary starts it inside the EU data
+                       boundary: sandboxes and Files stay in the EU,
+                       Composio connectors are refused.
+                       --region <eu|us> chooses where its Files and
+                       sessions run (default: the host's default region).
                        --account <id>: Deprecated. Adds a second project to
                        that account instead of creating a workspace.
   ls                   List every workspace you belong to. --query <text>
@@ -95,6 +100,10 @@ Subcommands:
                        (defaults to the linked one). Repositories you
                        connected yourself are never touched.
                        -y / --yes skips the confirmation.
+  region [eu|us]       Show or set where the workspace's Files and sessions
+                       run (the feature flag us_region). It changes only
+                       until the workspace has Files or sessions. (--json)
+                       Takes --workspace <id>; defaults to linked/default.
   features [ls]        List every feature flag with its effective state for the
                        workspace (${settingsWhere('feature-flags')}). (--json)
   features enable <flag>   Turn a flag on for the workspace.
@@ -114,6 +123,9 @@ KORTIX_PROJECT_ID (KORTIX_WORKSPACE_ID wins when both are set).
 
 Examples:
   kortix workspaces create "Acme"
+  kortix workspaces create "Acme EU" --eu-data-boundary
+  kortix workspaces create "Acme US" --region us
+  kortix workspaces region
   kortix workspaces ls
   kortix workspaces use 3f2a9c1e-…
 `;
@@ -141,6 +153,7 @@ export async function runProjects(argv: string[], options: RunProjectsOptions = 
   // subcommands listed here DO own their help text and parse the flag
   // themselves, so the fallback must not swallow it.
   const OWNS_HELP = new Set([
+    'region',
     'features',
     'flags',
     'set',
@@ -267,12 +280,103 @@ export async function runProjects(argv: string[], options: RunProjectsOptions = 
     case 'rm':
     case 'remove':
       return projectsRm(rest);
+    case 'region':
+      return projectsRegion(rest);
     case 'features':
     case 'flags':
       return projectsFeatures(rest);
     default:
       process.stderr.write(`${status.err(`unknown subcommand "${sub}"`)}\n\n${HELP}`);
       return 2;
+  }
+}
+
+// ── Region (the us_region feature flag, "US sandboxes") ─────────────────────────────
+
+const REGION_HELP = help`Usage: kortix workspaces region [eu | us]
+
+Where the workspace's Files and its sessions' sandboxes run: eu (Europe) or
+us (United States). The same choice as the feature flag us_region
+(${settingsWhere('feature-flags')}). It does
+not move the Kortix API or its database.
+
+The region changes only until the workspace has Files or sessions. After
+that, contact support@kortix.com to move it. With the EU data boundary on,
+the workspace stays in eu.
+
+Arguments:
+  (none)                Show the region, the regions this host offers, and
+                        whether it can change.
+  eu | us               Set the region.
+
+Options:
+  --workspace <id>      Act on this workspace (default: linked/default).
+                        --project <id> is the older name.
+  --host <name>         Use this logged-in host.
+  --json                Print the API response.
+`;
+
+interface RegionView {
+  region: 'eu' | 'us';
+  regions: Array<{ id: 'eu' | 'us'; name: string }>;
+  can_change: boolean;
+  locked_by: 'data_boundary' | 'in_use' | null;
+}
+
+const REGION_LOCK_REASON: Record<NonNullable<RegionView['locked_by']>, string> = {
+  data_boundary: 'the EU data boundary keeps this workspace in eu',
+  in_use: 'the workspace already has Files or sessions; contact support@kortix.com to move it',
+};
+
+function printRegion(view: RegionView): void {
+  const name = (id: string) => view.regions.find((r) => r.id === id)?.name ?? id;
+  process.stdout.write(`${pad('Region', 12)}${name(view.region)} (${view.region})\n`);
+  process.stdout.write(`${pad('Offered', 12)}${view.regions.map((r) => `${r.name} (${r.id})`).join(', ')}\n`);
+  const change = view.can_change
+    ? 'yes'
+    : view.locked_by
+      ? `no: ${REGION_LOCK_REASON[view.locked_by]}`
+      : 'no: this host offers one region';
+  process.stdout.write(`${pad('Can change', 12)}${change}\n`);
+}
+
+async function projectsRegion(argv: string[]): Promise<number> {
+  const rest = [...argv];
+  if (rest.includes('-h') || rest.includes('--help')) {
+    process.stdout.write(REGION_HELP);
+    return 0;
+  }
+  const json = takeFlagBool(rest, ['--json']);
+  let projectArg: string | undefined;
+  let hostArg: string | undefined;
+  try {
+    projectArg = takeFlagValue(rest, ['--workspace', '--project']);
+    hostArg = takeFlagValue(rest, ['--host']);
+  } catch (err) {
+    process.stderr.write(`${status.err((err as Error).message)}\n`);
+    return 2;
+  }
+  const target = rest[0];
+  if (rest.length > 1 || (target !== undefined && target !== 'eu' && target !== 'us')) {
+    process.stderr.write(`${status.err('region takes eu, us or nothing.')}\n\n${REGION_HELP}`);
+    return 2;
+  }
+  const ctx = await resolveProjectContext({ projectArg, hostArg });
+  if (!ctx) return 1;
+  const { client, projectId } = ctx;
+  try {
+    const view = target
+      ? await client.patch<RegionView>(`/workspaces/${projectId}/region`, { region: target })
+      : await client.get<RegionView>(`/workspaces/${projectId}/region`);
+    if (json) {
+      emitJson(view);
+      return 0;
+    }
+    if (target) process.stdout.write(`${status.ok(`Region set to ${view.regions.find((r) => r.id === view.region)?.name ?? view.region} (${view.region}).`)}\n`);
+    printRegion(view);
+    return 0;
+  } catch (err) {
+    return surfaceApiError(err);
   }
 }
 
@@ -1004,18 +1108,31 @@ function filterProjects(projects: ProjectSummary[], query?: string): ProjectSumm
 async function projectsCreate(argv: string[]): Promise<number> {
   const rest = [...argv];
   const json = takeFlagBool(rest, ['--json']);
+  const euDataBoundary = takeFlagBool(rest, ['--eu-data-boundary']);
   let hostArg: string | undefined;
   let accountArg: string | undefined;
+  let regionArg: string | undefined;
   try {
     hostArg = takeFlagValue(rest, ['--host']);
     accountArg = takeFlagValue(rest, ['--account']);
+    regionArg = takeFlagValue(rest, ['--region']);
   } catch (err) {
     process.stderr.write(`${status.err(err instanceof Error ? err.message : String(err))}\n`);
     return 2;
   }
   const name = rest[0]?.trim();
   if (rest.length !== 1 || !name || name.startsWith('-') || hostArg === '' || accountArg === '') {
-    process.stderr.write('Usage: kortix workspaces create <name> [--host <name>] [--json]\n');
+    process.stderr.write('Usage: kortix workspaces create <name> [--eu-data-boundary] [--region <eu|us>] [--host <name>] [--json]\n');
+    return 2;
+  }
+  if (regionArg !== undefined && regionArg !== 'eu' && regionArg !== 'us') {
+    process.stderr.write(`${status.err(`--region takes eu or us, not "${regionArg}".`)}\n`);
+    return 2;
+  }
+  if (euDataBoundary && accountArg) {
+    // The switch is per account and the existing account may already hold
+    // sandboxes or Files outside the EU: turn it on in Workspace settings → General instead.
+    process.stderr.write(`${status.err('--eu-data-boundary starts a new workspace; it cannot be used with --account. Turn the switch on in the account\'s Security settings.')}\n`);
     return 2;
   }
   const auth = hostArg ? loadAuthForHost(hostArg) : requireAuth();
@@ -1025,7 +1142,8 @@ async function projectsCreate(argv: string[]): Promise<number> {
   }
   const body: Record<string, unknown> = accountArg
     ? { name, account_id: accountArg }
-    : { name, new_workspace: true };
+    : { name, new_workspace: true, ...(euDataBoundary ? { data_boundary: 'eu' } : {}) };
+  if (regionArg) body.region = regionArg;
   try {
     // Legacy-only route: provision and link-repository have no /v1/workspaces name
     // (WORKSPACE_LEGACY_ONLY_ROUTES); POST /v1/workspaces is the new-workspace create.

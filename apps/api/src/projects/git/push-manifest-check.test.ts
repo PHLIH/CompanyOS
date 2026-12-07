@@ -1,13 +1,19 @@
 // The push gate's manifest check, over real git: a bare upstream on disk, the
 // API mirror of it, and thin packs built by `git pack-objects` the way
 // `git push` builds them.
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { deflateSync } from 'node:zlib';
 import { createLocalGitUpstream } from '../../__tests__/helpers/local-git-upstream';
-import { refDeltaBases } from './pack-ref-deltas';
-import { pushedManifestRefusal, pushedManifestSyntaxError } from './push-manifest-check';
+import { partialStoresEnabled } from './object-store';
+import { MAX_WALK_ENTRY_BYTES, MAX_WALK_ENTRY_INPUT_BYTES, refDeltaBases } from './pack-ref-deltas';
+import { MAX_GIT_OUTPUT_BYTES, MAX_MANIFEST_BYTES, pushedChangedPaths, pushedManifestRefusal, pushedManifestSyntaxError } from './push-manifest-check';
 
 const GOOD = 'default_agent: kortix\nagents:\n  kortix:\n    prompt: You do the work.\napps:\n  site:\n    always_on: true\n';
 const BIG = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join('\n');
@@ -39,6 +45,19 @@ function commit(files: Record<string, string>) {
   });
   git('reset', '-q', '--hard', oldSha);
   return { update: { oldSha, newSha }, pack: new Uint8Array(pack), oldSha };
+}
+
+/** Add `path`, a file main does not hold, on top of the upstream's main and return the push it makes. */
+function add(path: string, content: string) {
+  git('reset', '-q', '--hard', 'main');
+  const oldSha = git('rev-parse', 'HEAD');
+  writeFileSync(join(work, path), content);
+  git('add', '-A');
+  git('commit', '-q', '-m', `add ${path}`);
+  const newSha = git('rev-parse', 'HEAD');
+  const pack = execFileSync('git', ['pack-objects', '--thin', '--stdout', '--revs', '-q'], { cwd: work, input: `${newSha}\n^${oldSha}\n` });
+  git('reset', '-q', '--hard', oldSha);
+  return { update: { oldSha, newSha }, pack: new Uint8Array(pack) };
 }
 
 describe('refDeltaBases', () => {
@@ -75,8 +94,239 @@ describe('pushedManifestSyntaxError', () => {
     expect(await pushedManifestSyntaxError(project, update, pack)).toBeNull();
   });
 
+  test('a manifest path git quotes (a non-ASCII byte) is read: a duplicate key there is the error', async () => {
+    const { update, pack } = add('kortix-ü.yaml', `${GOOD}  site:\n    always_on: false\n`);
+    const error = await pushedManifestSyntaxError({ ...project, manifestPath: 'kortix-ü.yaml' }, update, pack);
+    expect(error).toEqual({ path: 'kortix-ü.yaml', message: 'Map keys must be unique at line 8, column 3', line: 8, column: 3 });
+  });
+
+  test('a manifest path git would read as a pathspec (`:(top)kortix.yaml`) is read as named, never as the root kortix.yaml', async () => {
+    // `manifest_path` is any string the project create route accepts; the root kortix.yaml stays valid.
+    const { update, pack } = add(':(top)kortix.yaml', `${GOOD}  site:\n    always_on: false\n`);
+    const error = await pushedManifestSyntaxError({ ...project, manifestPath: ':(top)kortix.yaml' }, update, pack);
+    expect(error).toEqual({ path: ':(top)kortix.yaml', message: 'Map keys must be unique at line 8, column 3', line: 8, column: 3 });
+  });
+
   test('a pack the check cannot read passes: the gate never blocks on its own failure', async () => {
     const { update } = commit({ 'kortix.yaml': 'a: 1\na: 2\n' });
     expect(await pushedManifestSyntaxError(project, update, new TextEncoder().encode('PACKgarbage'))).toBeNull();
   });
+});
+
+/** Write `files` (new or changed) on top of the upstream's main, commit them, and return the push it makes. */
+function pushOf(files: Record<string, string | Uint8Array>) {
+  git('reset', '-q', '--hard', 'main');
+  const oldSha = git('rev-parse', 'HEAD');
+  for (const [path, content] of Object.entries(files)) writeFileSync(join(work, path), content);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'change');
+  const newSha = git('rev-parse', 'HEAD');
+  const pack = execFileSync('git', ['pack-objects', '--thin', '--stdout', '--revs', '-q'], {
+    cwd: work,
+    input: `${newSha}\n^${oldSha}\n`,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  git('reset', '-q', '--hard', oldSha);
+  return { update: { oldSha, newSha }, pack: new Uint8Array(pack) };
+}
+
+describe('the git work of a push check', () => {
+  // A `git` first on PATH: it logs the arguments of each git process it starts.
+  // KORTIX_TEST_GIT=sleep: `index-pack` writes its pid and sleeps.
+  // KORTIX_TEST_GIT=flood: `cat-file blob` and `diff-tree` write their pid, then
+  // a duplicate key and comments past MAX_GIT_OUTPUT_BYTES, then sleep 30 s,
+  // then write `ended`: a child the check did not stop runs to its end.
+  const stub = mkdtempSync(join(tmpdir(), 'push-check-git-'));
+  const calls = join(stub, 'calls');
+  const pidFile = join(stub, 'git.pid');
+  const ended = join(stub, 'ended');
+  const realGit = execFileSync('sh', ['-c', 'command -v git']).toString().trim();
+  writeFileSync(
+    join(stub, 'git'),
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\n` +
+      `case "$KORTIX_TEST_GIT $1 $2" in\n` +
+      `  'sleep index-pack '*) echo $$ > '${pidFile}'; exec sleep 30 ;;\n` +
+      `  'flood cat-file blob' | 'flood diff-tree '*) echo $$ > '${pidFile}'; exec perl -e '$| = 1; print "a: 1\\na: 2\\n", "#" x ${MAX_GIT_OUTPUT_BYTES}; sleep 30; open(my $f, ">", q{${ended}})' ;;\n` +
+      `esac\n` +
+      `exec '${realGit}' "$@"\n`,
+  );
+  chmodSync(join(stub, 'git'), 0o755);
+  const realPath = process.env.PATH;
+  const realSetTimeout = globalThis.setTimeout;
+  const realRm = fsPromises.rm;
+  let deadline: { mockRestore(): void } | undefined;
+  let removal: { mockRestore(): void } | undefined;
+
+  const gitCalls = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter(Boolean) : []);
+  const ran = (command: string) => gitCalls().some((call) => call.startsWith(command));
+  const childPid = () => (existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8').trim()) || null : null);
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  async function waitFor(ready: () => boolean, ms: number): Promise<boolean> {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => realSetTimeout(resolve, 10))) {
+      if (ready()) return true;
+    }
+    return ready();
+  }
+  /** Hold the check's 15 s deadline (CHECK_TIMEOUT_MS) instead of arming it: `fire()` runs it now. */
+  function holdDeadline(): { fire(): void } {
+    let held: (() => void) | undefined;
+    const spy = spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number, ...args: unknown[]) => {
+      if (ms !== 15_000) return realSetTimeout(run, ms, ...args);
+      held = run;
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }) as typeof setTimeout);
+    deadline = spy;
+    return { fire: () => held?.() };
+  }
+  /** For each temporary repository the check removes: whether the stub git child was still alive then. */
+  function watchQuarantineRemovals(): Array<{ childAlive: boolean }> {
+    const removals: Array<{ childAlive: boolean }> = [];
+    removal = spyOn(fsPromises, 'rm').mockImplementation(((path: Parameters<typeof realRm>[0], options?: Parameters<typeof realRm>[1]) => {
+      if (String(path).includes('kortix-push-check-')) {
+        const pid = childPid();
+        removals.push({ childAlive: pid !== null && alive(pid) });
+      }
+      return realRm(path, options);
+    }) as typeof realRm);
+    return removals;
+  }
+
+  beforeEach(() => {
+    process.env.PATH = `${stub}:${realPath}`;
+  });
+
+  afterEach(() => {
+    process.env.PATH = realPath;
+    delete process.env.KORTIX_TEST_GIT;
+    deadline?.mockRestore();
+    deadline = undefined;
+    removal?.mockRestore();
+    removal = undefined;
+    // A stub child the code under test left running is this test's child: kill it by its pid.
+    const pid = childPid();
+    if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
+    rmSync(pidFile, { force: true });
+    rmSync(calls, { force: true });
+    rmSync(ended, { force: true });
+  });
+
+  afterAll(() => rmSync(stub, { recursive: true, force: true }));
+
+  test('a push whose files pass the walk bounds after the edited kortix.yaml is still checked: git indexes it, and both checks decide', async () => {
+    const { update, pack } = pushOf({
+      'kortix.yaml': `${GOOD}  site:\n    always_on: false\n`,
+      // Random bytes do not compress: one file's stream passes the input bound, the other passes the entry bound.
+      // git writes new files in path order, so the walk names kortix.yaml's base before it stops at them.
+      'stream.bin': randomBytes(MAX_WALK_ENTRY_INPUT_BYTES + 64 * 1024),
+      'large.bin': randomBytes(MAX_WALK_ENTRY_BYTES + 1),
+    });
+    expect(await pushedManifestSyntaxError(project, update, pack)).toEqual({
+      path: 'kortix.yaml',
+      message: 'Map keys must be unique at line 8, column 3',
+      line: 8,
+      column: 3,
+    });
+    expect((await pushedChangedPaths(project, update, pack))?.sort()).toEqual(['kortix.yaml', 'large.bin', 'stream.bin']);
+    expect(ran('index-pack')).toBe(true);
+  });
+
+  // `a.bin` sorts before kortix.yaml, so git writes it before kortix.yaml's delta. Each case
+  // runs on a project of its own with a partial store, as in production: its mirror holds no
+  // file until a read names one. A partial store needs a `file://` URL and an upstream that
+  // serves filters and fetches by id (`__tests__/partial-store-fixture.ts`).
+  execFileSync('git', ['config', 'uploadpack.allowFilter', 'true'], { cwd: upstream.repoUrl });
+  execFileSync('git', ['config', 'uploadpack.allowAnySHA1InWant', 'true'], { cwd: upstream.repoUrl });
+  const editedYaml = `${GOOD}  site:\n    always_on: false\n`;
+  const ownMirror = () => ({ ...project, projectId: crypto.randomUUID(), repoUrl: pathToFileURL(upstream.repoUrl).href, gitAuthToken: 'local-test' });
+
+  test('a 900 KiB file (an ordinary image) that sorts before the edited kortix.yaml does not stop the walk: both checks decide', async () => {
+    const { update, pack } = pushOf({ 'a.bin': randomBytes(900 * 1024), 'kortix.yaml': editedYaml });
+    expect(refDeltaBases(pack)).toContain(git('rev-parse', 'main:kortix.yaml'));
+    const fresh = ownMirror();
+    expect(await pushedManifestSyntaxError(fresh, update, pack)).toEqual({
+      path: 'kortix.yaml',
+      message: 'Map keys must be unique at line 8, column 3',
+      line: 8,
+      column: 3,
+    });
+    expect((await pushedChangedPaths(fresh, update, pack))?.sort()).toEqual(['a.bin', 'kortix.yaml']);
+  });
+
+  test('a file past the walk input bound that sorts before the edited kortix.yaml stops the walk: git cannot resolve the delta, so both checks cannot decide', async () => {
+    // Git 2.45 or later, as in the API image: older git keeps whole stores, which hold every base.
+    expect(await partialStoresEnabled()).toBe(true);
+    const { update, pack } = pushOf({ 'a.bin': randomBytes(MAX_WALK_ENTRY_INPUT_BYTES + 64 * 1024), 'kortix.yaml': editedYaml });
+    expect(refDeltaBases(pack)).not.toContain(git('rev-parse', 'main:kortix.yaml'));
+    const fresh = ownMirror();
+    expect(await pushedManifestSyntaxError(fresh, update, pack)).toBeNull();
+    expect(await pushedChangedPaths(fresh, update, pack)).toBeNull();
+    expect(ran('index-pack')).toBe(true);
+  });
+
+  test('a manifest too large to parse is refused from its size, with the parser error, and is never read', async () => {
+    const { update, pack } = pushOf({ 'kortix.yaml': `a: 1\n${'#'.repeat(MAX_MANIFEST_BYTES)}\n` });
+    expect(await pushedManifestSyntaxError(project, update, pack)).toEqual({
+      path: 'kortix.yaml',
+      message: 'the file holds more than 1,048,576 characters, the most Kortix reads',
+      line: 1,
+      column: 1,
+    });
+    expect(ran('cat-file -s')).toBe(true);
+    expect(ran('cat-file blob')).toBe(false);
+  });
+
+  test('a pack whose entry inflates past its declared size starts no git process, and both checks answer that they cannot decide', async () => {
+    const { update } = pushOf({ 'kortix.yaml': 'a: 1\na: 2\n' });
+    // One blob entry that declares 100 bytes and inflates past them.
+    const head = Buffer.from('PACK\0\0\0\x02\0\0\0\x01', 'latin1');
+    const overCap = new Uint8Array(Buffer.concat([head, Buffer.from([0xb4, 0x06]), deflateSync(Buffer.alloc(1024 * 1024)), Buffer.alloc(20)]));
+    rmSync(calls, { force: true });
+    expect(await pushedManifestSyntaxError(project, update, overCap)).toBeNull();
+    expect(await pushedChangedPaths(project, update, overCap)).toBeNull();
+    expect(gitCalls()).toEqual([]);
+  });
+
+  for (const [name, check] of [
+    ['the manifest check', (update: { oldSha: string; newSha: string }, pack: Uint8Array) => pushedManifestSyntaxError(project, update, pack)],
+    ['the path check', (update: { oldSha: string; newSha: string }, pack: Uint8Array) => pushedChangedPaths(project, update, pack)],
+  ] as const) {
+    test(`${name} past its deadline kills the git index-pack it started, by its pid, and removes its repository only after that child exits`, async () => {
+      process.env.KORTIX_TEST_GIT = 'sleep';
+      const { update, pack } = pushOf({ 'kortix.yaml': `${GOOD}  docs:\n    always_on: false\n` });
+      const timer = holdDeadline();
+      const removals = watchQuarantineRemovals();
+      const pending = check(update, pack);
+      expect(await waitFor(() => childPid() !== null, 10_000)).toBe(true);
+      const pid = childPid()!;
+      expect(alive(pid)).toBe(true);
+      timer.fire();
+      expect(await pending).toBeNull();
+      // The answer comes at the deadline; the removal follows once the killed child has exited.
+      expect(await waitFor(() => removals.length > 0, 10_000)).toBe(true);
+      expect(removals).toEqual([{ childAlive: false }]);
+      expect(await waitFor(() => !alive(pid), 5_000)).toBe(true);
+    }, 30_000);
+
+    test(`${name}: a git read that passes the output bound is stopped by its pid, the check cannot decide, and it removes its repository only after that child exits`, async () => {
+      process.env.KORTIX_TEST_GIT = 'flood';
+      const { update, pack } = pushOf({ 'kortix.yaml': 'a: 1\na: 2\n' });
+      // No deadline ends the read here: only the bound does. A check without the bound answers
+      // after the child's 30 s sleep, from its output; this one answers once it stopped the child.
+      holdDeadline();
+      const removals = watchQuarantineRemovals();
+      expect(await check(update, pack)).toBeNull();
+      expect(existsSync(ended)).toBe(false);
+      expect(removals).toEqual([{ childAlive: false }]);
+      const pid = childPid();
+      expect(pid).not.toBeNull();
+      expect(await waitFor(() => !alive(pid!), 5_000)).toBe(true);
+    }, 60_000);
+  }
 });

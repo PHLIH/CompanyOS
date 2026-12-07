@@ -1,3 +1,5 @@
+import { prepareOwnGit } from '../own-host-provision';
+import { PROJECT_ACTIONS } from '../../iam/actions';
 /**
  * Projects: list, create, managed-git status, and provision. Imported first by
  * ../index.ts: its first statement registers the global `/*` auth middleware.
@@ -15,6 +17,8 @@ import { isAccountManager } from '../access';
 import { getBackend, hasBackend } from '../git-backends';
 import {
   buildNewWorkspaceProvisionContext,
+  dataBoundaryOnExistingAccount,
+  workspaceRegionRefusal,
   runProvision,
   type ProvisionContext,
   type ProvisionResult,
@@ -29,7 +33,7 @@ import type { Context } from 'hono';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { enforceProjectQuota, resolveProjectAccount } from '../lib/access';
 import { projectQuotaState } from '../lib/project-quota';
-import { ProjectSchema, projectsApp } from '../lib/app';
+import { DATA_BOUNDARY_FIELD, ProjectSchema, WORKSPACE_REGION_FIELD, projectsApp } from '../lib/app';
 import {
   GitHubInstallationRequiredError,
   createGitHubInstallationInstallUrl,
@@ -64,10 +68,23 @@ async function buildProvisionContext(c: Context): Promise<{ result: ProvisionRes
 async function provisionContextOf(c: Context): Promise<{ result: ProvisionResult } | { ctx: ProvisionContext }> {
   let body = await readJsonObject(c);
   const caller = newWorkspaceCallerOf(c);
+  const own = body.git === undefined ? null : await prepareOwnGit(body.git, caller.userId, async (accountId, projectId) => {
+    const actor = await actorOf(c, accountId);
+    return (await authorize(actor, PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE, { type: 'project', id: projectId })).allowed &&
+      (await authorize(actor, PROJECT_ACTIONS.PROJECT_CONNECTOR_CONNECTIONS_MANAGE, { type: 'project', id: projectId })).allowed;
+  });
+  if (own && 'result' in own) return own;
+  const ownGit = own && 'ownGit' in own ? own.ownGit : undefined;
+
   const newWorkspace = async () => {
-    const built = await buildNewWorkspaceProvisionContext(body, caller);
+    const built = await buildNewWorkspaceProvisionContext(body, caller, ownGit);
     if ('ctx' in built) c.set('accountId', built.ctx.scope.accountId);
     return built;
+  };
+  // A provision into an existing account never sets the EU data boundary.
+  const existingAccount = async (scope: ProvisionContext['scope']): Promise<{ result: ProvisionResult } | { ctx: ProvisionContext }> => {
+    const refused = dataBoundaryOnExistingAccount(body) ?? (await workspaceRegionRefusal(body, { boundary: null, accountId: scope.accountId }));
+    return refused ? { result: refused } : { ctx: { body, scope, ownGit } };
   };
   // `new_workspace: true`: the server picks or creates the account
   // (../new-workspace.ts). The caller sends no account_id.
@@ -94,14 +111,14 @@ async function provisionContextOf(c: Context): Promise<{ result: ProvisionResult
     if (person && !namesAccount && isNoWorkspaceError(err)) return newWorkspace();
     throw err;
   }
-  if (!person) return { ctx: { body, scope } };
+  if (!person) return existingAccount(scope);
   const idempotencyKey = normalizeString(body.idempotency_key ?? body.idempotencyKey) ?? null;
-  if (!(await accountTakenForNewProject(scope.accountId, idempotencyKey))) return { ctx: { body, scope } };
+  if (!(await accountTakenForNewProject(scope.accountId, idempotencyKey))) return existingAccount(scope);
   if (!namesAccount) return newWorkspace();
   // The named account must be one the person may create in: without that the
   // request keeps its old 403, and never turns into a workspace elsewhere.
   if (!(await authorize(await actorOf(c, scope.accountId), ACCOUNT_ACTIONS.PROJECT_CREATE)).allowed) {
-    return { ctx: { body, scope } };
+    return existingAccount(scope);
   }
   const { account_id: _a, accountId: _b, ...rest } = body;
   body = rest;
@@ -188,6 +205,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/',
+      operationId: 'projects.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'List projects',
       description:
@@ -245,6 +265,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/',
+      operationId: 'projects.create',
+      'x-kortix-action': ACCOUNT_ACTIONS.PROJECT_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Create a project from an existing GitHub repository',
       description:
@@ -354,6 +377,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/managed-git/status',
+      operationId: 'workspaces.managed_git.status.get',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Get managed Git availability',
       ...auth,
@@ -380,6 +406,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/quota',
+      operationId: 'projects.quota.get',
+      'x-kortix-action': ACCOUNT_ACTIONS.PROJECT_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Get whether an account may create its project',
       description:
@@ -425,6 +454,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/provision',
+      operationId: 'projects.provision',
+      'x-kortix-action': ACCOUNT_ACTIONS.PROJECT_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Create a project with a new managed repository',
       description:
@@ -440,7 +472,10 @@ export function registerProjectsRoutes(): void {
               default_branch: z.string().optional().openapi({ description: 'Default branch. Default main.' }),
               seed_starter: z.boolean().optional().openapi({ description: 'Set false when the client makes the first commit itself.' }),
               account_id: z.string().optional().openapi({ description: 'Account to create the project in. Defaults to the caller\'s account.' }),
+              git: z.unknown().optional().openapi({ description: 'Own Git source: source_workspace_id, provider, connection_id, and repository.clone_url or create.name/namespace.' }),
               new_workspace: NEW_WORKSPACE_FIELD,
+              data_boundary: DATA_BOUNDARY_FIELD,
+              region: WORKSPACE_REGION_FIELD,
             }) } } },
         },
       responses: {
@@ -483,6 +518,9 @@ export function registerProjectsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/provision-stream',
+      operationId: 'projects.provision_stream',
+      'x-kortix-action': ACCOUNT_ACTIONS.PROJECT_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Create a project with a new managed repository (streamed progress)',
       ...auth,
@@ -496,7 +534,10 @@ export function registerProjectsRoutes(): void {
               default_branch: z.string().optional().openapi({ description: 'Default branch. Default main.' }),
               seed_starter: z.boolean().optional().openapi({ description: 'Set false when the client makes the first commit itself.' }),
               account_id: z.string().optional().openapi({ description: 'Account to create the project in. Defaults to the caller\'s account.' }),
+              git: z.unknown().optional().openapi({ description: 'Own Git source: source_workspace_id, provider, connection_id, and repository.clone_url or create.name/namespace.' }),
               new_workspace: NEW_WORKSPACE_FIELD,
+              data_boundary: DATA_BOUNDARY_FIELD,
+              region: WORKSPACE_REGION_FIELD,
             }) } } },
         },
       responses: {

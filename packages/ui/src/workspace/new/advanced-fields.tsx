@@ -31,6 +31,9 @@ import {
   withRepositoryAction,
 } from './repository-options';
 import { withRepositoryChoice } from './github-source';
+import { useGitHostingProviders } from '../git/git-destination-fields';
+import { GIT_PROVIDERS, PROVIDER_LABEL, availableGitProviders, emptyDestination } from '../git/git-destination';
+import { GitDestinationFields } from '../git/git-destination-fields';
 import { newWorkspaceReturnPath } from './source-param';
 import { useDebounce } from '../../hooks/use-debounce';
 import { useTranslations } from '../../i18n';
@@ -96,6 +99,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 /** The `<Select>` value that opens the add-account dialog instead of picking. */
 const ADD_ACCOUNT_VALUE = '__add_github_account__';
+/** `<Select>` values for your own GitLab or Bitbucket (`state.git`). */
+const OWN_GIT_PREFIX = 'git:';
+const OWN_GIT_PROVIDERS = GIT_PROVIDERS.filter((provider) => provider !== 'github');
 
 export function AdvancedFields({
   state,
@@ -103,8 +109,16 @@ export function AdvancedFields({
   noGitHubSourceAccount = false,
   onChange,
   connectComputer,
+  forceChoice = false,
+  gitSourceWorkspaceId = null,
 }: {
   state: NewWorkspaceFormState;
+  /** Advanced is open: show the git account choice even where managed git
+   *  exists. `Kortix managed` stays the default. */
+  forceChoice?: boolean;
+  /** The workspace whose GitLab or Bitbucket connection a create uses. Null
+   *  for a first workspace: those providers then connect after the create. */
+  gitSourceWorkspaceId?: string | null;
   connectComputer?: boolean;
   /** The account the create targets — resolved by the page, which owns the
    *  "one account, nothing to pick" fallback. The GitHub queries below are
@@ -118,6 +132,8 @@ export function AdvancedFields({
 }) {
   const t = useTranslations('newWorkspace');
   const [addOpen, setAddOpen] = useState(false);
+  const hostingProviders = useGitHostingProviders(gitSourceWorkspaceId);
+  const ownGitProviders = availableGitProviders(hostingProviders.data?.providers).filter((provider) => provider !== 'github');
 
   // Whether this instance can create a managed repository at all. Any
   // authenticated user may read it; the platform-admin status endpoint must
@@ -128,10 +144,12 @@ export function AdvancedFields({
     staleTime: 60_000,
     retry: false,
   });
-  const choiceShown = showGitAccountChoice({
-    loading: managedQuery.isLoading,
-    configured: managedQuery.data?.configured ?? false,
-  });
+  const choiceShown =
+    forceChoice ||
+    showGitAccountChoice({
+      loading: managedQuery.isLoading,
+      configured: managedQuery.data?.configured ?? false,
+    });
 
   // Same cache key the account hub's Git tab and `connected-tab.tsx` use, so
   // arriving here after connecting an account on either surface hits a warm
@@ -169,8 +187,9 @@ export function AdvancedFields({
   // the managed read lands, and the render that enables it must still count
   // as loading, or the seed below runs on an empty list.
   const optionsLoading =
-    managedQuery.isLoading || (installationsEnabled && !installationsQuery.isFetched);
-  const selected = selectedGitAccount(options, state);
+    managedQuery.isLoading || (installationsEnabled && !installationsQuery.isFetched) || hostingProviders.isLoading;
+  // Own GitLab or Bitbucket rides the managed source, so it is not the managed row.
+  const selected = state.git ? null : selectedGitAccount(options, state);
   const action = repositoryAction(state);
 
   // Seed the default ONCE, when the options land. An effect, not a render-time
@@ -189,6 +208,12 @@ export function AdvancedFields({
       }
       return;
     }
+    // A state that already names a listed option is a pick, and stays: Kortix
+    // managed where managed git exists (connections or not), your own Git, or
+    // a GitHub account chosen before Advanced closed and opened again (its
+    // fields remount). Only an unlisted state, such as `?source=` back from
+    // `/github/setup` with no installation yet, takes the first account.
+    if (state.git || selectedGitAccount(options, state)) return;
     const fallback = defaultGitAccount(options);
     // `managed` is already the initial state; only a connection is a change.
     if (!fallback || fallback.kind === 'managed') return;
@@ -197,6 +222,11 @@ export function AdvancedFields({
     // field, and `seeded` makes it idempotent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionsLoading]);
+
+  // Kortix managed is the only git account and nothing can be added here (no
+  // account to connect GitHub to yet): a statement, never a one-row dropdown.
+  const managedOnly =
+    !accountId && ownGitProviders.length === 0 && options.length === 1 && options[0]?.kind === 'managed';
 
   // A personal account creates on the user's own GitHub authorization, so the
   // submit opens one popup the first time (`github-user-authorization.ts`).
@@ -227,7 +257,7 @@ export function AdvancedFields({
     <>
       {choiceShown ? (
         <div className="flex flex-col space-y-3">
-          <Label htmlFor="workspace-source">{t('repository.gitAccountLabel')}</Label>
+          <Label htmlFor={managedOnly ? undefined : 'workspace-source'}>{t('repository.gitAccountLabel')}</Label>
           {optionsLoading ? (
             // The trigger's own shape (md: `h-10`, the field radius), so the
             // Select lands in exactly the box that was holding its place — no
@@ -237,9 +267,18 @@ export function AdvancedFields({
               aria-label={t('repository.loadingOptions')}
               className="bg-muted h-10 w-full rounded-md motion-safe:animate-pulse"
             />
-          ) : options.length === 0 ? (
-            // No connection AND no managed git: the only honest thing left is to
-            // say managed git is unavailable and offer to add a GitHub account.
+          ) : managedOnly ? (
+            <div className="space-y-1">
+              <p className="text-sm">{t('repository.sources.managed.label')}</p>
+              <p className="text-muted-foreground text-xs">
+                {t('repository.sources.managed.description')}
+                {noGitHubSourceAccount ? <> {t('repository.githubAfterCreate')}</> : null}
+              </p>
+            </div>
+          ) : options.length === 0 && ownGitProviders.length === 0 ? (
+            // No connection, no managed git and no own GitLab or Bitbucket: the
+            // only honest thing left is to say managed git is unavailable and
+            // offer to add a GitHub account.
             <>
               <p className="text-muted-foreground text-xs">{t('repository.managedUnavailable')}</p>
               {accountId ? (
@@ -258,7 +297,7 @@ export function AdvancedFields({
           ) : (
             <>
               <Select
-                value={selected?.value ?? ''}
+                value={state.git ? `${OWN_GIT_PREFIX}${state.git.provider}` : (selected?.value ?? '')}
                 onValueChange={(value) => {
                   // The last row is an action, not a choice: it opens the dialog
                   // and leaves the picked account exactly as it was.
@@ -266,8 +305,17 @@ export function AdvancedFields({
                     setAddOpen(true);
                     return;
                   }
+                  const ownProvider = OWN_GIT_PROVIDERS.find((provider) => value === `${OWN_GIT_PREFIX}${provider}`);
+                  if (ownProvider) {
+                    onChange({
+                      ...withRepositoryChoice(state, { kind: 'managed', installationId: null }),
+                      repoFullName: null,
+                      git: emptyDestination(ownProvider),
+                    });
+                    return;
+                  }
                   const option = parseGitAccount(options, value);
-                  if (option) onChange(withGitAccount(state, option));
+                  if (option) onChange({ ...withGitAccount(state, option), git: null });
                 }}
               >
                 <SelectTrigger id="workspace-source" className="w-full" size="md">
@@ -291,6 +339,11 @@ export function AdvancedFields({
                       </SelectItem>
                     );
                   })}
+                  {ownGitProviders.map((provider) => (
+                    <SelectItem key={provider} size="md" value={`${OWN_GIT_PREFIX}${provider}`}>
+                      {PROVIDER_LABEL[provider]}
+                    </SelectItem>
+                  ))}
                   {accountId ? (
                     <>
                       <SelectSeparator />
@@ -319,6 +372,15 @@ export function AdvancedFields({
             </>
           )}
         </div>
+      ) : null}
+
+      {state.git && ownGitProviders.some(provider => provider === state.git?.provider) ? (
+        <GitDestinationFields
+          key={state.git.provider}
+          workspaceId={gitSourceWorkspaceId}
+          value={state.git}
+          onChange={(git) => onChange({ ...state, git })}
+        />
       ) : null}
 
       {selected?.kind === 'github' ? (

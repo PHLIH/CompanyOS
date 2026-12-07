@@ -894,6 +894,18 @@ export async function resolveProjectGitAuth(project: ProjectRow): Promise<Projec
     }
   }
 
+  if (connection?.authMethod === 'oauth') {
+    const metadata = normalizeJsonObject(connection.metadata);
+    const { hosting_connection_id: connectionId, hosting_project_id: projectId, hosting_account_id: accountId } = metadata;
+    if (typeof connectionId !== 'string' || typeof projectId !== 'string' || typeof accountId !== 'string' ||
+        !['github', 'gitlab', 'bitbucket'].includes(remote.provider)) return { authSource: 'none', reason: 'no_credential' };
+    const { resolveGitHostingCredential, gitHostingProviders } = await import('../git-hosting');
+    const provider = gitHostingProviders.find(value => value === remote.provider);
+    if (!provider) return { authSource: 'none', reason: 'no_credential' };
+    const token = await resolveGitHostingCredential({ projectId, accountId, provider, connectionId });
+    return { auth: { token, source: 'project_credential' }, authSource: 'project_credential' };
+  }
+
   if (remote.authMethod === 'project_credential') {
     const credential = await getProjectGitCredential(project.projectId, remote.provider);
     if (credential) {
@@ -1648,7 +1660,7 @@ export async function resolveProjectGitAccessById(projectId: string): Promise<{
 
 // GET /v1/projects/:projectId/sandboxes
 // Available templates for this project: platform default + any `sandbox:`
-// `templates:` entries from kortix.yaml. Each row includes its live Daytona
+// `templates:` entries from kortix.yaml. Each row includes its live provider
 // state so the picker can show "ready" / "building" / "missing" at a glance.
 
 export function parseGitHubRepoUrl(repoUrl: string): { owner: string; repo: string } | null {

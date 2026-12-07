@@ -43,11 +43,10 @@ process.env.GIT_NO_LAZY_FETCH = '1';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
-// Platinum is the reference provider. Daytona is a legacy fallback: its
-// removal is scheduled, existing Daytona sessions keep working for now, and it
-// gets no new features and no support guarantee. E2B support is discontinued;
-// the DB enum keeps `e2b` only so legacy rows stay readable.
-export type SandboxProviderName = 'platinum' | 'daytona';
+// Platinum is the only sandbox provider. Daytona (removed 2026-12) and E2B
+// (removed 2026-10) remain in the DB enum only so old rows stay readable; a
+// session on either opens on a fresh Platinum box (`allocateRuntimeOnOpen`).
+export type SandboxProviderName = 'platinum';
 type InternalKortixEnv = 'dev' | 'staging' | 'prod' | 'preview';
 
 // ─── Zod Helpers ────────────────────────────────────────────────────────────
@@ -135,6 +134,10 @@ const envSchema = z.object({
   // Debug only: append each SQL statement the API pool sends (whitespace-normalized
   // text, no params) as one line to this file. Empty = off.
   KORTIX_SQL_TRACE: optStr,
+  // Debug only: append one line per git process the API starts (time, git
+  // subcommand, working directory; never the arguments after the subcommand,
+  // which can carry a URL) to this file. Empty = off.
+  KORTIX_GIT_TRACE: optStr,
 
   // ── Supabase (REQUIRED) ──────────────────────────────────────────────────
   SUPABASE_URL: z
@@ -187,6 +190,10 @@ const envSchema = z.object({
 
   // ── API Key Hashing (REQUIRED) ───────────────────────────────────────────
   API_KEY_SECRET: z.string().min(1, 'API_KEY_SECRET is required — API key hashing will fail'),
+  // The master key this one replaced, during a rotation only. Read-only: values
+  // and token hashes written under it stay readable (shared/master-key.ts)
+  // until scripts/rotate-master-key.ts has rewritten them. Never signs anything.
+  API_KEY_SECRET_PREVIOUS: optStr,
 
   // ── Internal Deployment Controls (optional, safe defaults for self-hosted) ─
   // `preview` = ephemeral per-PR API on EKS (shares the dev data plane, never
@@ -242,6 +249,18 @@ const envSchema = z.object({
   CLAUDE_CODE_PATH: z.string().trim().optional().default('claude'),
   // 'false' stops the Apps deployment worker; 'static' drives only static deployments.
   KORTIX_APPS_WORKER_ENABLED: optStr,
+  // App custom domains on Kortix Cloud (apps/domains.ts): Cloudflare for SaaS
+  // custom hostnames on the Apps zone, and one Worker route per hostname to
+  // the script `<KORTIX_APPS_DOMAINS_WORKER>-<INTERNAL_KORTIX_ENV>`
+  // (infra/cloudflare/workers/apps-router/wrangler.domains.toml). The token
+  // needs, on that zone only: SSL and Certificates Edit, Workers Routes Edit.
+  // Unset on self-host: there Caddy serves a verified domain directly
+  // (on-demand TLS).
+  KORTIX_APPS_DOMAINS_CLOUDFLARE_API_TOKEN: optStr,
+  KORTIX_APPS_DOMAINS_CLOUDFLARE_ZONE_ID: optStr,
+  KORTIX_APPS_DOMAINS_WORKER: z.string().trim().optional().default('kortix-apps-domains'),
+  // The CNAME target customers point their domain at. Default: `cname.<Apps base domain>`.
+  KORTIX_APPS_DOMAINS_CNAME_TARGET: optStr,
   // Global background-worker switch. API-only and migration-shadow deployments
   // keep request handling active while disabling every recurring write loop.
   KORTIX_WORKERS_ENABLED: optBoolTrue,
@@ -253,6 +272,10 @@ const envSchema = z.object({
   // (`src/worker.ts`), which runs the scheduled jobs. ecs-deploy.sh sets it
   // per service, never in the shared secret blob.
   KORTIX_PROCESS_ROLE: z.enum(['all', 'web']).optional().default('all'),
+  // Set by ECS Fargate in every task. The task's private address comes from
+  // `<uri>/task`; API tasks reach each other there (a socket-mode phone call's
+  // audio, channels/phone/media.ts). Unset: one process, no peer replicas.
+  ECS_CONTAINER_METADATA_URI_V4: optStr,
   // '0' keeps the bundled model pricing / gateway model catalog and never
   // fetches the live ones. The local test stack sets both.
   KORTIX_MODEL_PRICING_LIVE_ENABLED: optStr,
@@ -514,12 +537,6 @@ const envSchema = z.object({
   // Git remote host for clone/push URLs. Defaults to `<CODE_STORAGE_ORG>.code.storage`
   // when blank.
   CODE_STORAGE_GIT_HOST: optStr,
-  // ── Pause / resume tuning ─────────────────────────────────────────────────
-  // The sandbox idle→stop / stop→archive / →delete intervals live below as
-  // KORTIX_SANDBOX_AUTOSTOP_MINUTES / AUTOARCHIVE_MINUTES / AUTODELETE_MINUTES
-  // (consumed by daytonaLifecycle()). Main's 3-day auto-archive default already
-  // keeps a hibernated box in the fast-resume "stopped" tier far longer than the
-  // earlier 120m, so the pause/resume win is subsumed there.
   // Mandatory declared agents. GATED OFF platform-wide by default — flipping it on would
   // immediately reject every session/trigger on a pre-existing, agent-less project.
   // The intent is ON for NEW projects: since there's no per-project flag store yet,
@@ -563,6 +580,21 @@ const envSchema = z.object({
   // costs Kortix a paid Resend inbox, so a project cannot turn this on: off,
   // every connect needs the project's own Resend key.
   RESEND_MANAGED_EMAIL_ENABLED: optBoolFalse,
+
+  // ── Channels — phone (Telnyx) ─────────────────────────────────────────────
+  // Kortix's Telnyx account: numbers, text messages and calls for agents.
+  // Unset key: no number can be added. Each environment has its own messaging
+  // profile and Call Control app, so a number's webhooks reach the
+  // environment that bought it.
+  TELNYX_API_URL: optUrl('https://api.telnyx.com/v2'),
+  TELNYX_API_KEY: optStr,
+  // The account's Ed25519 webhook verification key (base64), from GET /v2/public_key.
+  TELNYX_PUBLIC_KEY: optStr,
+  TELNYX_MESSAGING_PROFILE_ID: optStr,
+  TELNYX_CALL_CONTROL_APP_ID: optStr,
+  TELNYX_OUTBOUND_VOICE_PROFILE_ID: optStr,
+  // The 10DLC campaign every new US local number joins, so carriers deliver its texts.
+  TELNYX_MESSAGING_CAMPAIGN_ID: optStr,
 
   // ── Channels — Telegram Bot API. Overridable for tests. ──
   TELEGRAM_API_URL: optUrl('https://api.telegram.org'),
@@ -680,21 +712,6 @@ const envSchema = z.object({
   // ── Billing — RevenueCat (optional) ──────────────────────────────────────
   REVENUECAT_WEBHOOK_SECRET: optStr,
 
-  // ── Daytona — LEGACY fallback provider (removal scheduled; use Platinum) ──
-  // Required only if ALLOWED_SANDBOX_PROVIDERS includes daytona.
-  // Note: there is intentionally no DAYTONA_SNAPSHOT here. Every sandbox
-  // boots from a per-project snapshot built by the snapshot builder
-  // (apps/api/src/snapshots/builder.ts). A shared/global fallback image
-  // would silently bypass per-project Dockerfiles and is explicitly
-  // disallowed.
-  DAYTONA_API_KEY: optStr,
-  DAYTONA_SERVER_URL: optStr,
-  DAYTONA_TARGET: optStr,
-  // Org-level Daytona webhook signing secret (Svix `whsec_…`). When set, the
-  // /v1/billing/webhooks/daytona endpoint closes compute billing the instant a
-  // box stops; the reaper sweep is the backstop, so this is optional.
-  DAYTONA_WEBHOOK_SECRET: optStr,
-
   // When a template's content hash changes and a fresh snapshot is built, drop
   // the now-superseded predecessor immediately (reap-on-repoint) instead of
   // leaving it for the lazy, pressure-gated quota GC. Keeps steady state at ~1
@@ -721,10 +738,21 @@ const envSchema = z.object({
   // session gets one (the default since 2026-11-23). A session that already
   // has a volume keeps it (platform/services/workspace-volume.ts).
   KORTIX_WORKSPACE_VOLUMES: optStr,
+  // The `config_volume` flag (workspace config on one versioned Platinum
+  // volume instead of git). `on` (or 1/true/yes): on for every project without
+  // its own choice. `off` (or 0/false/no): kill switch, off for every project
+  // whatever it stored. Unset or anything else: each project's own choice,
+  // default off (feature-flags/registry.ts configVolumesSwitch).
+  KORTIX_CONFIG_VOLUMES: optStr,
   // The `us_region` default for a project that has made no choice: true puts
   // its new Files and sessions in KORTIX_PLATINUM_US_REGION. Off by default;
   // dev sets it (deploy-dev.yml). Inert while KORTIX_PLATINUM_US_REGION is unset.
   KORTIX_PLATINUM_US_REGION_DEFAULT: optBoolFalse,
+  // True once this deployment's API servers, database and file storage all run
+  // inside the EU. Read only by the EU data boundary status
+  // (accounts/data-boundary.ts): false shows "Kortix hosting" as an open part.
+  // Kortix cloud sets it after the Frankfurt move; an EU self-host may set it.
+  KORTIX_HOSTING_IN_EU: optBoolFalse,
   // The fresh-session Git fast path: KORTIX_SESSION_FRESH and the base-tip +
   // scaffold-delta hint (inline or remote bundle). Default ON;
   // `false` restores the pre-2026-08-27 create-time contract. The daemon side
@@ -811,9 +839,13 @@ const envSchema = z.object({
   //   dev/staging/prod: the environment's S3 bucket, credentials from the AWS
   //     SDK default chain (the ECS task role). Point the prefix somewhere
   //     distinct when the bucket is shared with project snapshots.
-  //   local/preview/self-host: Supabase Storage's S3 PROTOCOL endpoint
+  //   self-host: the project snapshot store (the bundled MinIO, or the
+  //     operator's snapshot bucket in external mode), the same way.
+  //   local: Supabase Storage's S3 PROTOCOL endpoint
   //     (`<supabase>/storage/v1/s3`) with the S3 protocol key pair, bucket
-  //     `kortix-config-releases` (created by database migration).
+  //     `kortix-config-releases` (created by database migration). A Storage
+  //     with STORAGE_PUBLIC_URL set verifies every signature against that
+  //     host, so an endpoint on another hostname answers 403.
   // Unset ⇒ validateEnv() warns and every archive request rebuilds from the
   // Git mirror.
   KORTIX_CONFIG_ARCHIVE_S3_BUCKET: optStr,
@@ -890,7 +922,9 @@ const envSchema = z.object({
   // of it). The snapshot quota GC reclaims from 80% of this value.
   PLATINUM_TEMPLATE_QUOTA: optInt(500),
   // Per-webhook HMAC-SHA-256 secret from Platinum's `POST /v1/webhooks` (shown
-  // once at registration). Optional — same backstop story as Daytona's.
+  // once at registration). When set, the /v1/webhooks/sandbox/platinum endpoint
+  // closes compute billing the instant a box stops; the reaper sweep is the
+  // backstop, so this is optional.
   PLATINUM_WEBHOOK_SECRET: optStr,
   // Local development switch. `local` points the provider at a Platinum
   // control plane on this machine (PLATINUM_API_URL_LOCAL / _KEY_LOCAL);
@@ -907,39 +941,18 @@ const envSchema = z.object({
   // players (YouTube, Vimeo) work. Unset: pages are served from KORTIX_URL, opaque.
   ARTIFACT_CONTENT_URL: optStr,
   // Comma-separated. The first entry is the default for new sessions.
-  // Platinum is the reference; `daytona` is a legacy opt-in fallback.
+  // `platinum` is the only provider; any other entry is ignored with a warning.
   ALLOWED_SANDBOX_PROVIDERS: optStrDefault('platinum'),
 
-  // ── Sandbox lifecycle (Daytona auto-stop / auto-archive / auto-delete) ────
-  // Set as SDK create() params so a box self-manages even if the API/tunnel
-  // that created it dies (orphaned local-dev & ephemeral-env sessions are the
-  // main leak source). All in MINUTES.
-  //   autostop   → idle box stops, compute billing ends. CLAMPED to >=1 at the
-  //                use site so a box is NEVER created persistent.
-  //                This is what actually stops the money burn.
-  //                Was 120 until 2026-07-07: prod never set the env var, so every
-  //                box idled a full 2h after its last real activity — 78% of all
-  //                billed sandbox-hours (Jul 1-7 audit) were idle tail charged to
-  //                users. 15 matches dev and the reaper's own default.
-  //                Trigger-fired sessions (source 'trigger:*') have no human
-  //                waiting on the box, so the reaper stops them after the much
-  //                shorter TRIGGER_AUTOSTOP window instead.
-  //   autoarchive→ stopped box moves to cold storage after half a day (cheap,
-  //                still resumable; kept warm-resumable in the meantime).
-  //                Was 3 days (4320) until 2026-07-02: the org-wide (shared
-  //                across every environment) stopped-sandbox pool rode that
-  //                window up to ~32000GiB, tipping the shared 40000GiB total
-  //                disk quota and failing every create/resume org-wide. Went
-  //                to 360 (6h) as the incident fix, then back up to 720 (12h)
-  //                once disk headroom was confirmed stable — keeps next-day
-  //                warm-resume while still capping how much disk any one
-  //                environment's idle churn can hold at once.
-  //   autodelete → NEVER (-1). A sandbox is only ever removed when a user
-  //                explicitly deletes the session — auto-stop + cold archive
-  //                make an idle box nearly free, so we never destroy disk.
+  // ── Sandbox idle stop ─────────────────────────────────────────────────────
+  // In MINUTES. An idle box stops and its compute billing ends. CLAMPED to >=1
+  // at the use site. Was 120 until 2026-07-07: prod never set the env var, so
+  // every box idled a full 2h after its last real activity — 78% of all billed
+  // sandbox-hours (Jul 1-7 audit) were idle tail charged to users. 15 matches
+  // dev and the reaper's own default. Trigger-fired sessions (source
+  // 'trigger:*') have no human waiting on the box, so the reaper stops them
+  // after the much shorter TRIGGER_AUTOSTOP window instead.
   KORTIX_SANDBOX_AUTOSTOP_MINUTES: optInt(15),
-  KORTIX_SANDBOX_AUTOARCHIVE_MINUTES: optInt(720), // 12 hours
-  KORTIX_SANDBOX_AUTODELETE_MINUTES: optInt(-1), // never auto-delete
   // Stateless sandboxes: a session whose /workspace is a Platinum volume loses
   // its stopped box after this many minutes (projects/reaping/idle-volume-retire.ts);
   // the next open boots a fresh box on the volume. -1 keeps every stopped box.
@@ -949,15 +962,13 @@ const envSchema = z.object({
   // an org 20 writes/s in all (`org_mutation`), so 8 leaves 12/s for session starts and previews.
   // 0 turns the pacing off.
   KORTIX_PLATINUM_BACKGROUND_WRITES_PER_SECOND: optInt(8),
-  // The PROVIDER-NATIVE idle timer (Daytona autoStopInterval / Platinum
-  // auto_stop_minutes) — a LAST-RESORT backstop for boxes this API can no
+  // The PROVIDER-NATIVE idle timer (Platinum auto_stop_minutes) — a
+  // LAST-RESORT backstop for boxes this API can no
   // longer reach, NOT the primary stop. It used to be derived from
   // KORTIX_SANDBOX_AUTOSTOP_MINUTES above, which welded an idle-policy knob to
   // a provider-safety knob; see providerAutoStopBackstopMinutes() in
   // platform/providers/index.ts for why the two must move independently.
-  // Unrelated to AUTOARCHIVE_MINUTES despite the shared 720: that one is
-  // measured from the moment a box STOPS, this one from its last inbound
-  // request while running.
+  // Measured from the box's last inbound request while running.
   KORTIX_SANDBOX_PROVIDER_AUTOSTOP_MINUTES: optInt(720), // 12 hours
 
   // ── Internal Service Key (auto-generated if missing — never fails) ───────
@@ -965,13 +976,6 @@ const envSchema = z.object({
 
   // ── Frontend (optional) ──────────────────────────────────────────────────
   FRONTEND_URL: optUrl('http://localhost:3000'),
-
-  // ── Pipedream Connect (optional — powers the Connector's 1-click connectors) ─
-  PIPEDREAM_CLIENT_ID: optStr,
-  PIPEDREAM_CLIENT_SECRET: optStr,
-  PIPEDREAM_PROJECT_ID: optStr,
-  PIPEDREAM_ENVIRONMENT: optStrDefault('production'),
-  PIPEDREAM_WEBHOOK_SECRET: optStr,
 
   // ── Composio Connect (optional — powers provider-neutral connector connect) ─
   COMPOSIO_API_KEY: optStr,
@@ -1045,6 +1049,8 @@ const envSchema = z.object({
   KORTIX_TRIGGER_MAX_PROVISIONING_SESSIONS_PER_PROJECT: optInt(3),
   KORTIX_TRIGGER_SCHEDULER_ENABLED: optBoolTrue,
   KORTIX_TRIGGER_SCHEDULER_INTERVAL_MS: optInt(1_000),
+  // Days the workspace event log keeps; older weekly partitions are dropped (events/log.ts).
+  KORTIX_EVENT_LOG_RETENTION_DAYS: optInt(365),
   // Kill switch of Kortix-polled app events (source `mcp`). Off: no check runs; streams and
   // triggers stay, and checks resume when it is on again.
   KORTIX_EVENT_POLLS_ENABLED: optBoolTrue,
@@ -1090,6 +1096,11 @@ const envSchema = z.object({
   AWS_SES_REGION: optStrDefault('us-east-2'),
   AWS_SES_ACCESS_KEY_ID: optStr,
   AWS_SES_SECRET_ACCESS_KEY: optStr,
+  // treg (https://treg.to): the long tail of paid tools behind Kortix Toolbox
+  // (connectors/kortix-agent/toolbox.ts). An org-scoped agent token. Unset: Toolbox
+  // offers only the tools Kortix holds keys for.
+  TREG_API_TOKEN: optStr,
+  TREG_API_URL: optStrDefault('https://treg.to'),
   // Resend (https://resend.com).
   RESEND_API_KEY: optStr,
   // Override sender for the Resend leg only — needed while the primary from-
@@ -1115,6 +1126,20 @@ const envSchema = z.object({
   // `0`, `false` or `off` writes no new held row, so a new gate asks the agent
   // to repeat the call. Rows already held or queued still run, expire and wipe.
   KORTIX_APPROVAL_RUNS_HELD_CALL: z
+    .string()
+    .optional()
+    .default('true')
+    .transform((v) => !['0', 'false', 'off'].includes(v.trim().toLowerCase())),
+  // Kill switch for agent rules on the Kortix API (middleware/agent-operation-gate.ts,
+  // the `kortix` connector). On by default. `0`, `false` or `off` decides every
+  // agent request as the handlers did before the rules: people-only operations
+  // and HUMAN_ONLY actions are refused (never asked), and a kortix_permissions
+  // list allows only its actions. No rule, rule set, untrusted session or hold
+  // applies. Rules already saved stay stored and return when it is on again.
+  // A SAFETY SWITCH for the rollout only, not a second mode: the intent is to
+  // run on the rules alone and delete this switch and decideListOnly
+  // (.agents/skills/learnings/work/kortix-surface/README.md, "Retire the old system").
+  KORTIX_AGENT_RULES: z
     .string()
     .optional()
     .default('true')
@@ -1187,11 +1212,21 @@ type EnvIssue = { var: string; message: string; level: 'error' | 'warn' };
 // Recognised provider names. Source-of-truth for what can legally appear in
 // ALLOWED_SANDBOX_PROVIDERS — adding a new provider is a one-place change
 // here plus a case in `getProvider()` in platform/providers/index.ts.
-// `e2b` is not listed: E2B support is discontinued, so the entry is ignored.
-export const KNOWN_PROVIDERS: readonly SandboxProviderName[] = ['platinum', 'daytona'] as const;
+// `daytona` and `e2b` are not listed: both were removed, so an entry is ignored.
+export const KNOWN_PROVIDERS: readonly SandboxProviderName[] = ['platinum'] as const;
 
 /**
- * Parse comma-separated provider list (e.g. "platinum,daytona"). `fallback` is
+ * Providers this API once ran. A deployment whose secrets still name one
+ * boots on the rest (or on the fallback) with one warning: the secret is
+ * edited after the deploy that removed the provider, never before.
+ */
+const REMOVED_PROVIDERS: ReadonlySet<string> = new Set(['daytona', 'e2b']);
+
+// replica-local: a boot warning is printed once per process, which is the point.
+const warnedProviders = new Set<string>();
+
+/**
+ * Parse comma-separated provider list (e.g. "platinum"). `fallback` is
  * returned both when `raw` is empty and when every entry in it is unrecognised
  * — kept as a parameter (rather than hardcoding `['platinum']`) so a caller
  * whose empty/all-invalid answer should mean "nothing enabled" does not
@@ -1212,9 +1247,12 @@ export function parseAllowedProviders(
     if ((KNOWN_PROVIDERS as readonly string[]).includes(n)) {
       const known = n as SandboxProviderName;
       if (!valid.includes(known)) valid.push(known);
-    } else {
+    } else if (!warnedProviders.has(n)) {
+      warnedProviders.add(n);
       console.warn(
-        `[config] Unknown sandbox provider "${n}" in ALLOWED_SANDBOX_PROVIDERS - ignored`,
+        REMOVED_PROVIDERS.has(n)
+          ? `[config] Sandbox provider "${n}" in ALLOWED_SANDBOX_PROVIDERS was removed - ignored. Remove it from the setting.`
+          : `[config] Unknown sandbox provider "${n}" in ALLOWED_SANDBOX_PROVIDERS - ignored`,
       );
     }
   }
@@ -1273,26 +1311,6 @@ function validateEnv(): z.infer<typeof envSchema> {
   const providerKeySuffix = billingOn
     ? ''
     : ' — agent sessions will fail until it is set (kortix self-host env set ...)';
-  if (providers.includes('daytona')) {
-    if (!raw.DAYTONA_API_KEY)
-      issues.push({
-        var: 'DAYTONA_API_KEY',
-        message: `Required when ALLOWED_SANDBOX_PROVIDERS includes "daytona" (legacy fallback, removal scheduled; use platinum)${providerKeySuffix}`,
-        level: providerKeyLevel,
-      });
-    if (!raw.DAYTONA_SERVER_URL)
-      issues.push({
-        var: 'DAYTONA_SERVER_URL',
-        message: `Required when ALLOWED_SANDBOX_PROVIDERS includes "daytona" (legacy fallback, removal scheduled; use platinum)${providerKeySuffix}`,
-        level: providerKeyLevel,
-      });
-    if (!raw.DAYTONA_TARGET)
-      issues.push({
-        var: 'DAYTONA_TARGET',
-        message: `Required when ALLOWED_SANDBOX_PROVIDERS includes "daytona" (legacy fallback, removal scheduled; use platinum)${providerKeySuffix}`,
-        level: providerKeyLevel,
-      });
-  }
   if (providers.includes('platinum')) {
     if (!raw.PLATINUM_API_KEY)
       issues.push({
@@ -1379,6 +1397,19 @@ function validateEnv(): z.infer<typeof envSchema> {
       issues.push({ var: 'KORTIX_GITHUB_APP_CLIENT_ID', message: oauthHint, level: 'warn' });
     if (!clientSecret)
       issues.push({ var: 'KORTIX_GITHUB_APP_CLIENT_SECRET', message: oauthHint, level: 'warn' });
+  }
+
+  // The master key derives every data key and signs short-lived tokens: a short
+  // one can be brute-forced from a single token. Warn rather than refuse, so a
+  // deployment can still start and rotate it
+  // (.agents/skills/compliance/references/key-management.md).
+  const masterKey = (raw as any).API_KEY_SECRET;
+  if (typeof masterKey === 'string' && masterKey.length > 0 && masterKey.length < 32) {
+    issues.push({
+      var: 'API_KEY_SECRET',
+      message: `Only ${masterKey.length} characters: use 32 or more random characters (openssl rand -base64 32) and rotate it with API_KEY_SECRET_PREVIOUS`,
+      level: 'warn',
+    });
   }
 
   // ── Conditional: Tunnel enabled → need signing secret ──────────────────
@@ -1527,8 +1558,13 @@ export const config = {
   KORTIX_APPS_DEFAULT_ALWAYS_ON: env.KORTIX_APPS_DEFAULT_ALWAYS_ON,
   CLAUDE_CODE_PATH: env.CLAUDE_CODE_PATH || 'claude',
   KORTIX_APPS_WORKER_ENABLED: env.KORTIX_APPS_WORKER_ENABLED,
+  KORTIX_APPS_DOMAINS_CLOUDFLARE_API_TOKEN: env.KORTIX_APPS_DOMAINS_CLOUDFLARE_API_TOKEN,
+  KORTIX_APPS_DOMAINS_CLOUDFLARE_ZONE_ID: env.KORTIX_APPS_DOMAINS_CLOUDFLARE_ZONE_ID,
+  KORTIX_APPS_DOMAINS_WORKER: env.KORTIX_APPS_DOMAINS_WORKER || 'kortix-apps-domains',
+  KORTIX_APPS_DOMAINS_CNAME_TARGET: env.KORTIX_APPS_DOMAINS_CNAME_TARGET,
   KORTIX_WORKERS_ENABLED: env.KORTIX_WORKERS_ENABLED,
   KORTIX_PROCESS_ROLE: env.KORTIX_PROCESS_ROLE,
+  ECS_CONTAINER_METADATA_URI_V4: env.ECS_CONTAINER_METADATA_URI_V4,
   KORTIX_MODEL_PRICING_LIVE_ENABLED: env.KORTIX_MODEL_PRICING_LIVE_ENABLED,
   KORTIX_MODEL_CATALOG_LIVE_ENABLED: env.KORTIX_MODEL_CATALOG_LIVE_ENABLED,
   HEALTH_MAX_EVENT_LOOP_LAG_MS: env.HEALTH_MAX_EVENT_LOOP_LAG_MS,
@@ -1573,6 +1609,7 @@ export const config = {
   // ─── Database ──────────────────────────────────────────────────────────────
   DATABASE_URL: env.DATABASE_URL,
   KORTIX_SQL_TRACE: env.KORTIX_SQL_TRACE,
+  KORTIX_GIT_TRACE: env.KORTIX_GIT_TRACE,
 
   // ─── Supabase ──────────────────────────────────────────────────────────────
   SUPABASE_URL: env.SUPABASE_URL,
@@ -1588,13 +1625,7 @@ export const config = {
 
   // ─── API Key Hashing ──────────────────────────────────────────────────────
   API_KEY_SECRET: env.API_KEY_SECRET,
-
-  // ─── Pipedream Connect (Connector 1-click connectors) ──────────────────────
-  PIPEDREAM_CLIENT_ID: env.PIPEDREAM_CLIENT_ID,
-  PIPEDREAM_CLIENT_SECRET: env.PIPEDREAM_CLIENT_SECRET,
-  PIPEDREAM_PROJECT_ID: env.PIPEDREAM_PROJECT_ID,
-  PIPEDREAM_ENVIRONMENT: env.PIPEDREAM_ENVIRONMENT,
-  PIPEDREAM_WEBHOOK_SECRET: env.PIPEDREAM_WEBHOOK_SECRET,
+  API_KEY_SECRET_PREVIOUS: env.API_KEY_SECRET_PREVIOUS,
 
   // ─── Composio Connect (Connector connect provider) ─────────────────────────
   COMPOSIO_API_KEY: env.COMPOSIO_API_KEY,
@@ -1636,6 +1667,15 @@ export const config = {
   RESEND_API_URL: env.RESEND_API_URL,
   RESEND_MANAGED_DOMAIN: env.RESEND_MANAGED_DOMAIN,
   RESEND_MANAGED_EMAIL_ENABLED: env.RESEND_MANAGED_EMAIL_ENABLED,
+
+  // ─── Channels (phone, Telnyx) ────────────────────────────────────────────
+  TELNYX_API_URL: env.TELNYX_API_URL,
+  TELNYX_API_KEY: env.TELNYX_API_KEY,
+  TELNYX_PUBLIC_KEY: env.TELNYX_PUBLIC_KEY,
+  TELNYX_MESSAGING_PROFILE_ID: env.TELNYX_MESSAGING_PROFILE_ID,
+  TELNYX_CALL_CONTROL_APP_ID: env.TELNYX_CALL_CONTROL_APP_ID,
+  TELNYX_OUTBOUND_VOICE_PROFILE_ID: env.TELNYX_OUTBOUND_VOICE_PROFILE_ID,
+  TELNYX_MESSAGING_CAMPAIGN_ID: env.TELNYX_MESSAGING_CAMPAIGN_ID,
   TELEGRAM_API_URL: env.TELEGRAM_API_URL,
   DISCORD_APPLICATION_ID: env.DISCORD_APPLICATION_ID,
   DISCORD_PUBLIC_KEY: env.DISCORD_PUBLIC_KEY,
@@ -1680,20 +1720,14 @@ export const config = {
   // ─── RevenueCat (Billing) ─────────────────────────────────────────────────
   REVENUECAT_WEBHOOK_SECRET: env.REVENUECAT_WEBHOOK_SECRET,
 
-  // ─── Daytona (Sandbox provisioning + preview proxy) ───────────────────────
-  // No DAYTONA_SNAPSHOT here — see comment in the env schema above. Every
-  // sandbox boots from its project-specific snapshot resolved at session
-  // start time by apps/api/src/snapshots/builder.ts.
-  DAYTONA_API_KEY: env.DAYTONA_API_KEY,
-  DAYTONA_SERVER_URL: env.DAYTONA_SERVER_URL,
-  DAYTONA_TARGET: env.DAYTONA_TARGET,
-  DAYTONA_WEBHOOK_SECRET: env.DAYTONA_WEBHOOK_SECRET,
   KORTIX_SNAPSHOT_REAP_PREDECESSOR: env.KORTIX_SNAPSHOT_REAP_PREDECESSOR,
   KORTIX_DRIVES_SESSION_MOUNT: env.KORTIX_DRIVES_SESSION_MOUNT,
   KORTIX_DRIVES_SYNC: env.KORTIX_DRIVES_SYNC,
   KORTIX_SHARED_DRIVES: env.KORTIX_SHARED_DRIVES,
   KORTIX_WORKSPACE_VOLUMES: env.KORTIX_WORKSPACE_VOLUMES,
+  KORTIX_CONFIG_VOLUMES: env.KORTIX_CONFIG_VOLUMES,
   KORTIX_PLATINUM_US_REGION_DEFAULT: env.KORTIX_PLATINUM_US_REGION_DEFAULT,
+  KORTIX_HOSTING_IN_EU: env.KORTIX_HOSTING_IN_EU,
   KORTIX_PROJECT_SNAPSHOT_MODE: env.KORTIX_PROJECT_SNAPSHOT_MODE,
   KORTIX_GIT_OBJECT_STORE: env.KORTIX_GIT_OBJECT_STORE,
   KORTIX_PROJECT_SNAPSHOT_S3_BUCKET: env.KORTIX_PROJECT_SNAPSHOT_S3_BUCKET,
@@ -1746,8 +1780,6 @@ export const config = {
   KORTIX_SANDBOX_AUTOSTOP_MINUTES: env.KORTIX_SANDBOX_AUTOSTOP_MINUTES,
   KORTIX_SANDBOX_IDLE_DELETE_MINUTES: env.KORTIX_SANDBOX_IDLE_DELETE_MINUTES,
   KORTIX_PLATINUM_BACKGROUND_WRITES_PER_SECOND: env.KORTIX_PLATINUM_BACKGROUND_WRITES_PER_SECOND,
-  KORTIX_SANDBOX_AUTOARCHIVE_MINUTES: env.KORTIX_SANDBOX_AUTOARCHIVE_MINUTES,
-  KORTIX_SANDBOX_AUTODELETE_MINUTES: env.KORTIX_SANDBOX_AUTODELETE_MINUTES,
   KORTIX_SANDBOX_PROVIDER_AUTOSTOP_MINUTES: env.KORTIX_SANDBOX_PROVIDER_AUTOSTOP_MINUTES,
 
   PLATINUM_API_KEY:
@@ -1851,6 +1883,7 @@ export const config = {
     env.KORTIX_TRIGGER_MAX_PROVISIONING_SESSIONS_PER_PROJECT,
   KORTIX_TRIGGER_SCHEDULER_ENABLED: env.KORTIX_TRIGGER_SCHEDULER_ENABLED,
   KORTIX_TRIGGER_SCHEDULER_INTERVAL_MS: env.KORTIX_TRIGGER_SCHEDULER_INTERVAL_MS,
+  KORTIX_EVENT_LOG_RETENTION_DAYS: env.KORTIX_EVENT_LOG_RETENTION_DAYS,
   KORTIX_EVENT_POLLS_ENABLED: env.KORTIX_EVENT_POLLS_ENABLED,
 
   // ─── Version / GitHub ──────────────────────────────────────────────────────
@@ -1870,12 +1903,15 @@ export const config = {
   AWS_SES_REGION: env.AWS_SES_REGION,
   AWS_SES_ACCESS_KEY_ID: env.AWS_SES_ACCESS_KEY_ID,
   AWS_SES_SECRET_ACCESS_KEY: env.AWS_SES_SECRET_ACCESS_KEY,
+  TREG_API_TOKEN: env.TREG_API_TOKEN,
+  TREG_API_URL: env.TREG_API_URL,
   RESEND_API_KEY: env.RESEND_API_KEY,
   RESEND_FROM_EMAIL: env.RESEND_FROM_EMAIL,
   EXPO_ACCESS_TOKEN: env.EXPO_ACCESS_TOKEN,
   EXPO_PUSH_ENABLED: env.EXPO_PUSH_ENABLED ?? !env.KORTIX_INSTANCE_ID,
   PUSH_NOTIFICATIONS_ENABLED: env.PUSH_NOTIFICATIONS_ENABLED,
   KORTIX_APPROVAL_RUNS_HELD_CALL: env.KORTIX_APPROVAL_RUNS_HELD_CALL,
+  KORTIX_AGENT_RULES: env.KORTIX_AGENT_RULES,
   MAILPIT_API_URL: env.MAILPIT_API_URL,
   MAILTRAP_API_TOKEN: env.MAILTRAP_API_TOKEN,
   MAILTRAP_FROM_EMAIL: env.MAILTRAP_FROM_EMAIL,
@@ -1915,8 +1951,6 @@ export const config = {
   isProviderEnabled(name: SandboxProviderName): boolean {
     if (!this.ALLOWED_SANDBOX_PROVIDERS.includes(name)) return false;
     switch (name) {
-      case 'daytona':
-        return !!this.DAYTONA_API_KEY;
       case 'platinum':
         return !!this.PLATINUM_API_KEY;
       default: {
@@ -1991,7 +2025,19 @@ const TOOL_PRICING: Record<string, ToolPricing> = {
     perResultCost: 0,
     markupMultiplier: 1.5,
   },
+  // A Kortix Toolbox catalog call (treg): the provider's real cost times this
+  // markup, kept low on purpose (card fees and failed-call risk).
+  toolbox_catalog: {
+    baseCost: 0,
+    perResultCost: 0,
+    markupMultiplier: 1.1,
+  },
 };
+
+/** The markup a tool's price applies (1 when it has none). */
+export function getToolMarkup(toolName: string): number {
+  return TOOL_PRICING[toolName]?.markupMultiplier ?? 1;
+}
 
 export function getToolCost(toolName: string, resultCount = 0): number {
   const pricing = TOOL_PRICING[toolName];

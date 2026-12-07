@@ -89,7 +89,7 @@ export function useFileContentState({
   // same picture under another cache key (R38).
   const sharedImagePath = source.useSharedImage && RASTER_IMAGE.test(fileName) ? filePath : null;
   // An image the card opened names its bytes' sha256: drawn from the store with no read.
-  const sharedImageSha = useFileCaption(filePath)?.sha256;
+  const sharedImageSha = useFileCaption(filePath, source.captionScope)?.sha256;
   const sharedImage = (source.useSharedImage ?? noSharedImage)(sharedImagePath, sharedImageSha);
   const {
     data: fileContent,
@@ -130,9 +130,8 @@ export function useFileContentState({
   const isMermaidFile = language === 'mermaid';
   const hasPreviewToggle = isMarkdownFile || isMermaidFile;
   const isJsonFile = language === 'json';
-  // A session's HTML is served by its static file server. A bytes-only source
-  // has none: its HTML renders from the file's text in an opaque-origin frame
-  // (`HtmlSourcePreview`), with the same Preview / Source toggle.
+  // A session serves the page from its static file server; a bytes-only source
+  // has none, so its page renders from the markup it already read.
   const isHtmlFile = fileCategory === 'html';
   // Markdown defaults to rendered preview (UnifiedMarkdown). Users can flip to
   // source/edit via the eye/code toggle in the header. The state is optionally

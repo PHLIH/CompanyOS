@@ -147,6 +147,9 @@ const ignoredPathParts = [
   '/packages/ui/src/i18n/',
   '/packages/ui/src/test-utils/',
   '/src/app/[locale]/(system)/debug/',
+  // The session audit lab is development-only: the session page loads it only
+  // when NODE_ENV is not production, so a production build drops it (#13719).
+  '/src/features/session/audit-lab/',
   // Tool-call fixtures (#9815): sample harness output rendered only by the tool
   // tests and /debug/session-fixture, never product copy.
   '/packages/ui/src/session/tool/foreign-tool-calls.ts',
@@ -218,6 +221,10 @@ const ignoredPathParts = [
   // the English card text the landing scrolls to, like the command palette
   // registry (see the file's header, #12077).
   '/packages/ui/src/workspace/admin/settings-search.ts',
+  // Bot role templates (#13082) are English data by design: a template's
+  // instructions are a prompt the person edits before creating the Bot (see the
+  // file's header). The picker chrome around them goes through `botPage`.
+  '/packages/ui/src/workspace/bots/bot-templates.ts',
   // English-only copy of the design-system guidance rebuild (#12031): demo
   // fixtures and section titles of the /design-system catalog. Exact files, so
   // the rest of the tree stays audited. Move the copy into design-system keys
@@ -973,6 +980,9 @@ function scanFile(file) {
       const coveredSnapshotsFallbackCopy =
         file === path.join(uiSrcDir, 'customize/settings/tabs/snapshots-tab.tsx') &&
         catalogRoot === 'DEFAULT_SNAPSHOTS_COPY';
+      const coveredExperimentalFallbackCopy =
+        file === path.join(uiSrcDir, 'customize/settings/tabs/experimental-tab.tsx') &&
+        catalogRoot === 'DEFAULT_EXPERIMENTAL_COPY';
       const coveredPublicMetadata =
         file === path.join(srcDir, 'lib/seo/public-content.ts') &&
         localizedPublicMetadataText.has(node.text);
@@ -1190,6 +1200,7 @@ function scanFile(file) {
         !coveredForeignToolFixture &&
         !coveredRoleCapabilityCopy &&
         !coveredSnapshotsFallbackCopy &&
+        !coveredExperimentalFallbackCopy &&
         !coveredPublicMetadata &&
         !coveredWallpaperDownload &&
         !coveredDesignToken &&

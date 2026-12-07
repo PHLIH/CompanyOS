@@ -335,74 +335,22 @@ test('high risk tells the reader to ask someone who knows the area', async () =>
   }
 });
 
-test('a merged change offers Undo merge, which asks the host to confirm', async () => {
-  const undone: string[] = [];
-  const { host, unmount } = await mount(
-    change('approved', 'low'),
-    actions({ undoMerge: (item) => undone.push(item.detail.crId!), mergeAgain: () => undefined }),
-  );
+test('a reverted merge reads "Reverted" in its status, with no note repeating it', async () => {
+  const { host, unmount } = await mount(change('approved', 'low', { revertedAt: '2026-12-01T10:00:00Z' }), actions({}));
   try {
-    const undo = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Undo merge'));
-    expect(undo).toBeDefined();
-    await act(async () => undo!.click());
-    expect(undone).toEqual(['cr-7']);
-    expect(buttons(host)).not.toContain('Merge again');
-  } finally {
-    unmount();
-  }
-});
-
-test('an undone merge reads "Merge undone" and offers Merge again', async () => {
-  const again: string[] = [];
-  const { host, unmount } = await mount(
-    change('approved', 'low', { revertedAt: '2026-12-01T10:00:00Z' }),
-    actions({ undoMerge: () => undefined, mergeAgain: (item) => again.push(item.detail.crId!) }),
-  );
-  try {
-    // The status says it; no note repeats it.
     const status = host.querySelector('[data-testid="change-status"]')!;
     expect(status.getAttribute('data-status')).toBe('undone');
-    expect(status.textContent).toBe('Merge undone');
+    expect(status.textContent).toBe('Reverted');
     expect(host.querySelector('[data-testid="merge-note"]')).toBeNull();
-    const button = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Merge again'));
-    await act(async () => button!.click());
-    expect(again).toEqual(['cr-7']);
-    expect(buttons(host).some((label) => label?.includes('Undo merge'))).toBe(false);
   } finally {
     unmount();
   }
 });
 
-test('a change carried by another merge names it and offers no undo', async () => {
-  const { host, unmount } = await mount(
-    change('approved', 'low', { landedViaCrId: 'cr-8' }),
-    actions({ undoMerge: () => undefined, mergeAgain: () => undefined, changeNumber: (id) => (id === 'cr-8' ? 8 : undefined) }),
-  );
+test('a change auto-merge merged reads "Merged automatically"', async () => {
+  const { host, unmount } = await mount(change('approved', 'low', { mergedAutomatically: true }), actions({}));
   try {
-    expect(host.querySelector('[data-testid="merge-note"]')?.textContent).toBe('Merged as part of #8');
-    expect(buttons(host).some((label) => label?.includes('Undo merge'))).toBe(false);
-  } finally {
-    unmount();
-  }
-});
-
-test('a carrier not loaded reads "Merged as part of another change"; an auto-merge names the rule owner', async () => {
-  const a = await mount(change('approved', 'low', { landedViaCrId: 'cr-99' }), actions({ undoMerge: () => undefined }));
-  expect(a.host.querySelector('[data-testid="merge-note"]')?.textContent).toBe('Merged as part of another change');
-  a.unmount();
-  const b = await mount(change('approved', 'low', { autoMergedByName: 'Sam' }), actions({ undoMerge: () => undefined }));
-  expect(b.host.querySelector('[data-testid="merge-note"]')?.textContent).toBe('Merged automatically · rule set by Sam');
-  expect(buttons(b.host).some((label) => label?.includes('Undo merge'))).toBe(true);
-  b.unmount();
-});
-
-test('a viewer who may not merge sees no Undo merge', async () => {
-  const { host, unmount } = await mount(
-    change('approved', 'low'),
-    actions({ undoMerge: () => undefined, allows: (_item, verdict) => verdict !== 'approve' }),
-  );
-  try {
-    expect(buttons(host).some((label) => label?.includes('Undo merge'))).toBe(false);
+    expect(host.querySelector('[data-testid="merge-note"]')?.textContent).toBe('Merged automatically');
   } finally {
     unmount();
   }
@@ -520,10 +468,10 @@ test('the property row is icon and word, with no pill: status per state, risk an
     [change('needs_you', 'low'), 'open', 'Open'],
     [change('approved', 'low'), 'merged', 'Merged'],
     [change('dismissed', 'low'), 'dismissed', 'Dismissed'],
-    [change('approved', 'low', { revertedAt: '2026-12-01T10:00:00Z' }), 'undone', 'Merge undone'],
+    [change('approved', 'low', { revertedAt: '2026-12-01T10:00:00Z' }), 'undone', 'Reverted'],
   ] as const;
   for (const [item, state, label] of cases) {
-    const { host, unmount } = await mount(item, actions({ undoMerge: () => undefined, mergeAgain: () => undefined }));
+    const { host, unmount } = await mount(item, actions({}));
     try {
       const row = host.querySelector('[data-pane-part="properties"]')!;
       const status = row.querySelector('[data-testid="change-status"]')!;

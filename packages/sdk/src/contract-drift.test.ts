@@ -21,6 +21,8 @@ import type * as SL from '../../api-contract/src/session-log';
 import type * as MA from '../../api-contract/src/multi-agent';
 import type * as TC from '../../api-contract/src/kortix-tool-card';
 import type * as RR from '../../api-contract/src/runtime-relay';
+import type * as CL from '../../api-contract/src/computer-link';
+import type { SessionComputerStatus, SessionComputerUnavailableReason } from './core/session/computer-status';
 import type { RuntimeCapability, RuntimeThreadStatus } from './index';
 import type { SessionWorkingVerdict } from './core/session/working-server';
 import type {
@@ -38,6 +40,7 @@ import type { SessionLogPage } from './core/session-log/source';
 import type { KortixAccount } from './core/rest/projects-client/accounts';
 import type { ChangeRequest } from './core/rest/projects-client/change-requests';
 import type { KortixProject } from './core/rest/projects-client/projects';
+import type { SchedulingState, WorkspaceSchedulingState } from './core/rest/projects-client/scheduling';
 import type {
   SessionStartImageState,
   SessionStartImageStep,
@@ -82,6 +85,18 @@ import type {
   ProjectTriggerRunList,
 } from './core/rest/projects-client/triggers';
 import type { CaptureSearchHit, CaptureSearchResult, CaptureWorkspace } from './core/rest/platform-client/capture';
+import type {
+  Bot,
+  BotChannel,
+  BotChat,
+  BotCreateInput,
+  BotInboxItem,
+  BotInboxResolveInput,
+  BotMember,
+  BotMemberPrincipalType,
+  BotRun,
+  BotUpdateInput,
+} from './core/rest/projects-client/bots';
 
 declare function fits<Sdk>(contract: Sdk): void;
 /** A parsed JSON body: `readonly` in a server-side type does not reach the wire. */
@@ -109,6 +124,12 @@ export function contractDrift(): void {
   fits<RuntimeThreadStatus>(wire<RR.RuntimeThreadStatus>());
   // The turn verdict `kortix.control.turn` carries.
   fits<SessionWorkingVerdict>(wire<C.SessionWorking>());
+  // `GET /kortix/computer` (the daemon's `ComputerLinkStatus`): both directions, so the copy stays equal.
+  fits<SessionComputerStatus>(wire<CL.ComputerLinkStatus>());
+  fits<CL.ComputerLinkStatus>(wire<SessionComputerStatus>());
+  noPhantom<NoPhantom<SessionComputerStatus, CL.ComputerLinkStatus>>();
+  fits<SessionComputerUnavailableReason>(wire<CL.ComputerLinkUnavailable>());
+  fits<CL.ComputerLinkUnavailable>(wire<SessionComputerUnavailableReason>());
   noPhantom<NoPhantom<SessionWorkingVerdict, C.SessionWorking>>();
 
   fits<ProjectSession>(wire<C.ProjectSession>());
@@ -148,6 +169,12 @@ export function contractDrift(): void {
   fits<C.ChannelsOnboardingMark>(wire<ChannelsOnboardingMark>());
   fits<ChannelsOnboardingMark>(wire<C.ChannelsOnboardingMark>());
 
+  // Paused scheduling (`scheduling` on a loop or runtime trigger; `GET …/triggers/scheduling-state`).
+  fits<SchedulingState>(wire<C.SchedulingState>());
+  noPhantom<NoPhantom<SchedulingState, C.SchedulingState>>();
+  fits<WorkspaceSchedulingState>(wire<C.WorkspaceSchedulingState>());
+  noPhantom<NoPhantom<WorkspaceSchedulingState, C.WorkspaceSchedulingState>>();
+
   // Memory (`/projects/:id/memory/*`, files in Drive). The inputs are checked the other way: what the SDK sends parses.
   fits<ProjectMemoryLayer>(wire<C.MemoryLayer>());
   noPhantom<NoPhantom<ProjectMemoryLayer, C.MemoryLayer>>();
@@ -168,6 +195,33 @@ export function contractDrift(): void {
   fits<SessionMemoryUsage>(wire<C.MemoryUsage>());
   noPhantom<NoPhantom<SessionMemoryUsage, C.MemoryUsage>>();
   noPhantom<NoPhantom<SessionMemoryUsage['layers'][number], C.MemoryUsage['layers'][number]>>();
+
+  // Bots (`/projects/:id/bots/*`, flag `kortix_bot`). Both directions for every record;
+  // the inputs are checked the other way: what the SDK sends parses.
+  fits<Bot>(wire<C.Bot>());
+  fits<C.Bot>(wire<Bot>());
+  noPhantom<NoPhantom<Bot, C.Bot>>();
+  noPhantom<NoPhantom<C.Bot, Bot>>();
+  fits<BotChat>(wire<C.BotChat>());
+  noPhantom<NoPhantom<BotChat, C.BotChat>>();
+  noPhantom<NoPhantom<C.BotChat, BotChat>>();
+  fits<BotRun>(wire<C.BotRun>());
+  noPhantom<NoPhantom<BotRun, C.BotRun>>();
+  noPhantom<NoPhantom<C.BotRun, BotRun>>();
+  fits<BotInboxItem>(wire<C.BotInboxItem>());
+  noPhantom<NoPhantom<BotInboxItem, C.BotInboxItem>>();
+  noPhantom<NoPhantom<C.BotInboxItem, BotInboxItem>>();
+  fits<BotChannel>(wire<C.BotChannel>());
+  noPhantom<NoPhantom<BotChannel, C.BotChannel>>();
+  noPhantom<NoPhantom<C.BotChannel, BotChannel>>();
+  fits<BotMember>(wire<C.BotMember>());
+  noPhantom<NoPhantom<BotMember, C.BotMember>>();
+  noPhantom<NoPhantom<C.BotMember, BotMember>>();
+  fits<C.BotMember['principal_type']>(wire<BotMemberPrincipalType>());
+  fits<C.BotCreateInput>(wire<BotCreateInput>());
+  noPhantom<NoPhantom<BotCreateInput, C.BotCreateInput>>();
+  fits<C.BotUpdateInput>(wire<BotUpdateInput>());
+  fits<C.BotInboxResolveInput>(wire<BotInboxResolveInput>());
   noPhantom<NoPhantom<SessionMemoryUsage['layers'][number]['pages'][number], C.MemoryUsage['layers'][number]['pages'][number]>>();
 
   fits<SessionStartResult>(wire<C.SessionStartResult>());

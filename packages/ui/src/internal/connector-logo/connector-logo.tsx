@@ -1,6 +1,6 @@
 'use client';
 
-import { EnvelopeSimpleIcon, MonitorIcon, PlugIcon } from '@phosphor-icons/react';
+import { CreditCardIcon, EnvelopeSimpleIcon, GlobeIcon, MonitorIcon, PhoneIcon, PlugIcon, VaultIcon } from '@phosphor-icons/react';
 import { useState, type ComponentType } from 'react';
 
 import { Discord } from '../icons/discord';
@@ -49,7 +49,11 @@ export const NATIVE_MARK: Record<NativeConnectorApp, { Mark: ComponentType<{ cla
   telegram: { Mark: Telegram, brand: true },
   discord: { Mark: Discord, brand: true },
   email: { Mark: EnvelopeSimpleIcon, brand: false },
+  phone: { Mark: PhoneIcon, brand: false },
   computer: { Mark: MonitorIcon, brand: false },
+  vault: { Mark: VaultIcon, brand: false },
+  payments: { Mark: CreditCardIcon, brand: false },
+  browser: { Mark: GlobeIcon, brand: false },
 };
 
 /** The tile a mark sits on: the channel banner's (background, hairline border). */

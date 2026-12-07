@@ -1,52 +1,35 @@
 /**
  * What a merged change says about how it was merged and whether the merge
- * still stands: "Merge undone", "Merged as part of #8", "Merged
- * automatically · rule set by Sam". One line, the same on the Review row, the
- * Review pane and the change dialog.
+ * still stands: "Reverted" or "Merged automatically". One line, the same on the
+ * Review row and the change's cards. The words are `sessionUi.changeRequest`'s
+ * (`reverted`, `mergedAutomatically`), the ones the change request dialog uses.
  */
 
-/** The `hardcodedUi.reviewUndo` translator, typed loosely. */
-type UndoTranslator = (key: string, values?: Record<string, string | number>) => string;
+/** The `sessionUi.changeRequest` translator, typed loosely. */
+type ChangeTranslator = (key: string, values?: Record<string, string | number>) => string;
 
 /** The facts the line reads, from a review item or a change request. */
 export interface MergeFacts {
   revertedAt?: string | null;
-  landedViaCrId?: string | null;
-  landedViaNumber?: number | null;
-  autoMergedByName?: string | null;
+  mergedAutomatically?: boolean | null;
 }
 
-/** Undo merge applies only to a change merged on its own. */
-export const canUndoMerge = (facts: MergeFacts) => !facts.landedViaCrId && facts.landedViaNumber == null;
-
-/**
- * The line for a merged change, or null for a plain merge. `numberOf` finds
- * the number of the change that carried this one among the loaded changes.
- */
-export function mergeNote(
-  facts: MergeFacts,
-  t: UndoTranslator,
-  numberOf?: (crId: string) => number | undefined,
-): string | null {
-  if (facts.revertedAt) return t('mergeUndone');
-  const via =
-    facts.landedViaNumber ?? (facts.landedViaCrId ? numberOf?.(facts.landedViaCrId) : undefined) ?? undefined;
-  if (via != null) return t('mergedAsPartOf', { number: via });
-  if (facts.landedViaCrId) return t('mergedAsPartOfAnother');
-  if (facts.autoMergedByName) return t('mergedAutomatically', { name: facts.autoMergedByName });
+/** The line for a merged change, or null for a plain merge. */
+export function mergeNote(facts: MergeFacts, t: ChangeTranslator): string | null {
+  if (facts.revertedAt) return t('reverted');
+  if (facts.mergedAutomatically) return t('mergedAutomatically');
   return null;
 }
 
-/** The same facts, read from a `ChangeRequest` (C2 serializer fields). */
+/** The same facts, read from a `ChangeRequest` (`revert`, `merge_mode`, `auto_merge`). */
 export function changeRequestMergeFacts(cr: {
-  reverted_at?: string | null;
-  landed_via?: string | null;
-  auto_merged?: { enabled_by_name: string | null } | null;
+  revert?: { reverted_at: string } | null;
+  merge_mode?: 'manual' | 'auto';
+  auto_merge?: { status: string } | null;
 }): MergeFacts {
   return {
-    revertedAt: cr.reverted_at ?? null,
-    landedViaCrId: cr.landed_via ?? null,
-    autoMergedByName: cr.auto_merged?.enabled_by_name ?? null,
+    revertedAt: cr.revert?.reverted_at ?? null,
+    mergedAutomatically: cr.merge_mode === 'auto' || cr.auto_merge?.status === 'merged',
   };
 }
 

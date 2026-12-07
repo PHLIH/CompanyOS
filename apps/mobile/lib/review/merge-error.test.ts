@@ -22,6 +22,7 @@ describe('mergeErrorLine', () => {
     expect(mergeErrorLine(refused('CR_NOT_OPEN', { status: 'merged' })).key).toBe('review.mergeError.alreadyMerged');
     expect(mergeErrorLine(refused('CR_NOT_OPEN', { status: 'closed' })).key).toBe('review.mergeError.alreadyDismissed');
     expect(mergeErrorLine(refused('CR_NOT_OPEN')).key).toBe('review.mergeError.notOpen');
+    expect(mergeErrorLine(refused('CR_ALREADY_MERGED')).key).toBe('review.mergeError.alreadyMerged');
   });
 
   test('every refusal code has its own sentence', () => {

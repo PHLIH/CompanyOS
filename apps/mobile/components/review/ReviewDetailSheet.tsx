@@ -209,7 +209,7 @@ function VerdictFooter({
 }
 
 /** The verdict's confirm dialog: it opens from `onDismiss`, after the sheet
- * has closed, and Cancel sends nothing. */
+ * has closed. Cancel sends nothing and presents the sheet again. */
 function ConfirmVerdictDialog({
   confirming,
   onSend,
@@ -323,8 +323,14 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     const cans = useCans({ projectId }, REVIEW_CONTROL_ACTIONS);
     const queryClient = useQueryClient();
     const reopenMutation = useReopenChangeRequest(projectId);
+    // A typed "What should change?" note, per item, in memory: a swipe down
+    // keeps it, and only a sent request clears it.
+    const [drafts, setDrafts] = React.useState<Readonly<Record<string, string>>>({});
     const verdictMutation = useReviewVerdict(projectId, {
       onSuccess: (input) => {
+        if (input.verdict === 'changes') {
+          setDrafts(({ [input.itemId]: _sent, ...rest }) => rest);
+        }
         haptics.success();
         if (input.plan.call !== 'close') {
           toast.success(reviewVerdictToast(input.kind, input.verdict, input.number));
@@ -359,7 +365,14 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
       },
     });
 
-    const [feedback, setFeedback] = React.useState('');
+    const feedback = item ? (drafts[item.id] ?? '') : '';
+    const itemId = item?.id;
+    const setFeedback = React.useCallback(
+      (text: string) => {
+        if (itemId) setDrafts((prev) => ({ ...prev, [itemId]: text }));
+      },
+      [itemId],
+    );
     // The file whose diff is pushed over the details (a change's Files row).
     const [openFile, setOpenFile] = React.useState<string | null>(null);
     const [askingFeedback, setAskingFeedback] = React.useState(false);
@@ -443,7 +456,6 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
 
     const handleDismiss = React.useCallback(() => {
       presentedRef.current = false;
-      setFeedback('');
       setAskingFeedback(false);
       setOpenFile(null);
       setOutputPreview(null);
@@ -565,6 +577,7 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
               path={openFile}
               isLoading={diffQuery.isLoading}
               isError={diffQuery.isError}
+              onRetry={() => void diffQuery.refetch()}
               isDark={isDark}
               bottomInset={footerPadding}
             />
@@ -700,7 +713,11 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
           confirming={confirming}
           onSend={send}
           onOpenChange={(open) => {
-            if (!open) setConfirming(null);
+            if (open) return;
+            // Cancel: the item is still undecided, so its sheet comes back.
+            setConfirming(null);
+            presentedRef.current = true;
+            modalRef.current?.present();
           }}
         />
       </>

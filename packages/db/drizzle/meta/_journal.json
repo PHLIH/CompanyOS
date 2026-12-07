@@ -1916,8 +1916,211 @@
     {
       "idx": 273,
       "version": "7",
-      "when": 1796158184840,
-      "tag": "20261201204944_review_waiting_notification_kind",
+      "when": 1796214427000,
+      "tag": "20261202122707_trigger_pause_exempt",
+      "breakpoints": true
+    },
+    {
+      "idx": 274,
+      "version": "7",
+      "when": 1796228937696,
+      "tag": "20261202162857_config_volumes",
+      "breakpoints": true
+    },
+    {
+      "idx": 275,
+      "version": "7",
+      "when": 1796242050501,
+      "tag": "20261202200730_dpa_agreements",
+      "breakpoints": true
+    },
+    {
+      "idx": 276,
+      "version": "7",
+      "when": 1796243511101,
+      "tag": "20261202205151_account_data_boundary",
+      "breakpoints": true
+    },
+    {
+      "idx": 277,
+      "version": "7",
+      "when": 1796261612552,
+      "tag": "20261203013332_account_secret_pause_and_usage_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 278,
+      "version": "7",
+      "when": 1796265434949,
+      "tag": "20261203023714_config_compiled_and_version_paths",
+      "breakpoints": true
+    },
+    {
+      "idx": 279,
+      "version": "7",
+      "when": 1796265711348,
+      "tag": "20261203024151_events_core_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 280,
+      "version": "7",
+      "when": 1796266573020,
+      "tag": "20261203025613_dpa_agreements_drop",
+      "breakpoints": true
+    },
+    {
+      "idx": 281,
+      "version": "7",
+      "when": 1796267748665,
+      "tag": "20261203031548_gateway_budget_agent_group_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 282,
+      "version": "7",
+      "when": 1796306394974,
+      "tag": "20261203135953_phone_channel",
+      "breakpoints": true
+    },
+    {
+      "idx": 283,
+      "version": "7",
+      "when": 1796306395974,
+      "tag": "20261203135954_phone_usage_charges",
+      "breakpoints": true
+    },
+    {
+      "idx": 284,
+      "version": "7",
+      "when": 1796307413814,
+      "tag": "20261203141653_bots",
+      "breakpoints": true
+    },
+    {
+      "idx": 285,
+      "version": "7",
+      "when": 1796322247604,
+      "tag": "20261203182407_phone_call_media_host",
+      "breakpoints": true
+    },
+    {
+      "idx": 286,
+      "version": "7",
+      "when": 1796324678352,
+      "tag": "20261203190438_app_gallery_folder",
+      "breakpoints": true
+    },
+    {
+      "idx": 287,
+      "version": "7",
+      "when": 1796347468916,
+      "tag": "20261204012428_change_request_revert",
+      "breakpoints": true
+    },
+    {
+      "idx": 288,
+      "version": "7",
+      "when": 1796353488690,
+      "tag": "20261204030448_change_request_revert_pending",
+      "breakpoints": true
+    },
+    {
+      "idx": 289,
+      "version": "7",
+      "when": 1796370937756,
+      "tag": "20261204075537_change_request_revert_pending_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 290,
+      "version": "7",
+      "when": 1796437657902,
+      "tag": "20261205022737_app_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 291,
+      "version": "7",
+      "when": 1796439116900,
+      "tag": "20261205025156_app_domain_edge_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 292,
+      "version": "7",
+      "when": 1796441377616,
+      "tag": "20261205032937_app_domain_edge_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 293,
+      "version": "7",
+      "when": 1796445482754,
+      "tag": "20261205043802_edge_certificate_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 294,
+      "version": "7",
+      "when": 1796469933758,
+      "tag": "20261205112533_browser_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 295,
+      "version": "7",
+      "when": 1796472936430,
+      "tag": "20261205121536_browser_account_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 296,
+      "version": "7",
+      "when": 1796480275059,
+      "tag": "20261205141755_browser_account_proxy_credentials",
+      "breakpoints": true
+    },
+    {
+      "idx": 297,
+      "version": "7",
+      "when": 1796482374740,
+      "tag": "20261205145254_app_icons",
+      "breakpoints": true
+    },
+    {
+      "idx": 298,
+      "version": "7",
+      "when": 1796487646403,
+      "tag": "20261205162037_connector_app_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 299,
+      "version": "7",
+      "when": 1796489252266,
+      "tag": "20261205164720_session_browser_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1796581780468,
+      "tag": "20261206182940_sandbox_provider_default_platinum",
+      "breakpoints": true
+    },
+    {
+      "idx": 301,
+      "version": "7",
+      "when": 1796631311151,
+      "tag": "20261207081511_artifact_file_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 302,
+      "version": "7",
+      "when": 1796637922000,
+      "tag": "20261207100522_review_waiting_notification_kind",
       "breakpoints": true
     }
   ]

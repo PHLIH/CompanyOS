@@ -1,4 +1,5 @@
-import { loadManifestForEdit } from '../projects/surface';
+import { assertGitHostingConnectionsUnreferenced } from '../shared/git-hosting-dependency';
+import { kortixAgentServiceForUrl, reservedKortixAgentSlugRefusal } from './kortix-agent/host';
 import type { UpdateConnectionCredentialInput } from '@kortix/api-contract';
 import { connectorConnections, connectors, projectSessionConnectorBindings } from '@kortix/db';
 /**
@@ -9,7 +10,7 @@ import { connectorConnections, connectors, projectSessionConnectorBindings } fro
  * gate is the agent-side `agents.<name>.connectors` grant (declared in git, on
  * the agent, not the connector). Credentials live in the split store.
  */
-import { and, eq } from 'drizzle-orm';
+import { sql, and, eq } from 'drizzle-orm';
 import {
   type ConnectorAuthorizationStrategy,
   type ConnectorSpec,
@@ -18,7 +19,7 @@ import {
   extractConnectors,
 } from '../projects/connectors';
 import { withProjectGitAuth } from '../projects/lib/git';
-import { db } from '../shared/db';
+import { db, withDbTransaction } from '../shared/db';
 import { featureDisabledBody } from '../feature-flags/gate';
 import { resolveFeatureFlag } from '../feature-flags/registry';
 import { defaultConnectionIdForConnector, upsertCredential, upsertOAuth2Credential } from './credentials';
@@ -30,7 +31,7 @@ import {
   mutateProjectConnectorManifest,
   mutateManifestWithRetry,
 } from './manifest-mutation';
-import { agentBlocks, connectorEntries, rewriteAgentPolicySet } from './manifest-policies';
+import { agentBlocks, connectorEntries, readRulesManifest, rewriteAgentPolicySet } from './manifest-policies';
 export type { CrudResult, EditableManifest } from './manifest-mutation';
 
 export interface ConnectorDraft {
@@ -38,16 +39,16 @@ export interface ConnectorDraft {
   name?: string;
   provider:
     | 'composio'
-    | 'pipedream'
     | 'mcp'
     | 'openapi'
     | 'postman'
     | 'graphql'
     | 'http'
-    | 'channel';
+    | 'channel'
+    | 'app';
   /** Refuse to update an existing slug. */
   create_only?: boolean;
-  platform?: 'slack' | 'email';
+  platform?: 'slack' | 'email' | 'phone';
   app?: string;
   account?: string;
   url?: string;
@@ -91,7 +92,7 @@ function draftToEntry(d: ConnectorDraft): Record<string, unknown> {
     entry.authorization_strategy = d.authorization_strategy;
   }
   // `shared` is the only mode and the implicit default — never emit `credential`.
-  if (d.provider === 'pipedream' || d.provider === 'composio') {
+  if (d.provider === 'composio') {
     if (d.app) entry.app = d.app;
     if (d.account) entry.account = d.account;
   } else if (d.provider === 'mcp') {
@@ -107,6 +108,9 @@ function draftToEntry(d: ConnectorDraft): Record<string, unknown> {
     if (d.spec) entry.spec = d.spec;
   } else if (d.provider === 'channel') {
     if (d.platform) entry.platform = d.platform;
+  } else if (d.provider === 'app') {
+    // The workspace App that serves the connector.
+    if (d.app) entry.app = d.app;
   }
   // Omitted means auto-detect; explicit none must remain a durable opt-out.
   if (d.auth && d.auth.type) {
@@ -143,7 +147,7 @@ export function mergeConnectorDraftEntry(
     entry.authorization_strategy = previous.authorization_strategy;
   }
   if (previous.enabled !== undefined) entry.enabled = previous.enabled;
-  // Owned by the sensitive toggle: an edit (or a Pipedream move) keeps the read approval gate.
+  // Owned by the sensitive toggle: an edit (or a connector move) keeps the read approval gate.
   if (previous.sensitive !== undefined) entry.sensitive = previous.sensitive;
   if (entry.name === undefined && previous.name !== undefined) entry.name = previous.name;
   return entry;
@@ -174,9 +178,12 @@ export async function upsertConnectorInManifest(
   options: ConnectorWriteOptions = {},
 ): Promise<CrudResult> {
   // Slack is a first-class channel connector — reserve its namespace so a new
-  // Pipedream/OpenAPI app can't take the `slack` name (and shadow the built-in
+  // Composio/OpenAPI app can't take the `slack` name (and shadow the built-in
   // Slack CLI). Connect Slack in the Channels tab; it appears as a connector
   // automatically. Only block NEW slugs — editing an existing entry is fine.
+  if (draft.slug.startsWith('git-hosting-')) return { ok: false, error: 'Reserved platform Git hosting connector', status: 400 };
+  const vaultRefusal = reservedKortixAgentSlugRefusal(draft.slug, draft.provider, draft.url);
+  if (vaultRefusal) return { ok: false, error: vaultRefusal, status: 400 };
   const reservedProvider = RESERVED_SLUG_PROVIDERS[draft.slug];
   if (
     RESERVED_CONNECTOR_SLUGS.has(draft.slug) &&
@@ -201,6 +208,10 @@ export async function upsertConnectorInManifest(
     !resolveFeatureFlag(row.metadata, 'email_channel')
   ) {
     const disabled = featureDisabledBody('email_channel');
+    return { ok: false, error: disabled.error, status: 403, body: disabled };
+  }
+  if (draft.provider === 'channel' && draft.platform === 'phone' && !resolveFeatureFlag(row.metadata, 'phone_channel')) {
+    const disabled = featureDisabledBody('phone_channel');
     return { ok: false, error: disabled.error, status: 403, body: disabled };
   }
 
@@ -262,6 +273,16 @@ export async function deleteConnectorFromManifest(
   projectId: string,
   slug: string,
 ): Promise<CrudResult> {
+  // Only platform Git hosting connections back a repository; the check and the delete share one transaction.
+  if (!slug.startsWith('git-hosting-')) return deleteConnectorFromManifestUnchecked(projectId, slug);
+  return withDbTransaction(async () => {
+    const ids = db.select({ id: connectors.connectorId }).from(connectors).where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)));
+    await assertGitHostingConnectionsUnreferenced(sql`${connectorConnections.connectorId} IN (${ids})`);
+    return deleteConnectorFromManifestUnchecked(projectId, slug);
+  });
+}
+
+async function deleteConnectorFromManifestUnchecked(projectId: string, slug: string): Promise<CrudResult> {
   const row = await loadRow(projectId);
   if (!row) return { ok: false, error: 'project not found', status: 404 };
 
@@ -315,11 +336,17 @@ export async function setConnectorCredentialShared(
       accountId: connectors.accountId,
       providerType: connectors.providerType,
       authSecret: connectors.authSecret,
+      config: connectors.config,
     })
     .from(connectors)
     .where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)))
     .limit(1);
   if (!connector) return { ok: false, error: 'connector not found', status: 404 };
+  // Kortix mints each account of its agent-identity servers; its credential IS
+  // the account's encrypted key ring, so a stored value would replace it.
+  if (connector.providerType === 'mcp' && kortixAgentServiceForUrl(String((connector.config as { url?: unknown } | null)?.url ?? ''))) {
+    return { ok: false, error: 'Kortix creates this connector\'s credentials: it takes none', status: 409 };
+  }
   // No more "this connector's strategy must be project" gate — see
   // connection-access.ts. A shared (project-owned) and a private (member-owned)
   // account can coexist on the same connector now, so storing a shared
@@ -520,7 +547,7 @@ export async function getConnectorConfigFromManifest(
 ): Promise<ConnectorConfigView | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row).catch(() => null);
+  const manifest = await readRulesManifest(row);
   if (!manifest) return null;
   const spec = extractConnectors(manifest).specs.find((s) => s.slug === slug);
   if (!spec) return null;

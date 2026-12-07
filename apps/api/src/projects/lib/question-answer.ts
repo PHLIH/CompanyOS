@@ -71,6 +71,9 @@ export async function answerPendingQuestion(input: {
   question: { sessionId: string; requestId: string; questions: RuntimeQuestion[] };
   answers: string[][];
   userId: string;
+  /** `userId` answered in the app: the drain re-checks they may run the agent
+   *  the follow-up runs (`checkSenderAgent`). */
+  checkSenderAgent?: boolean;
 }): Promise<QuestionAnswerOutcome> {
   const { question, answers } = input;
   const claimed = await resolvePendingQuestion({ sessionId: question.sessionId, requestId: question.requestId, answers });
@@ -87,6 +90,7 @@ export async function answerPendingQuestion(input: {
       // Harness context, not the person's words: the transcript draws it as the answered question.
       parts: [{ type: 'text', text, synthetic: true }],
       userId: input.userId,
+      ...(input.checkSenderAgent ? { checkSenderAgent: true } : {}),
     },
     { wait: false },
   );

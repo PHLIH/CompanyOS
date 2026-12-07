@@ -12,7 +12,7 @@ import {
   type ProvisionStreamEvent,
 } from '@kortix/sdk';
 import { attemptKeyFor, clearAttemptKey } from './create-workspace-key';
-import { INITIAL_FORM_STATE } from './new-workspace-form';
+import { INITIAL_FORM_STATE, type NewWorkspaceFormState } from './new-workspace-form';
 import {
   buildCreatePayload,
   fingerprintOf,
@@ -52,6 +52,19 @@ function inFlightError(): ApiError {
 }
 
 describe('fingerprintOf', () => {
+  test('own-Git idempotency distinguishes namespace, connection, source and destination mode', () => {
+    const state: NewWorkspaceFormState = { ...INITIAL_FORM_STATE, name: 'synthetic', gitSourceWorkspaceId: 'source-a', git: { provider: 'bitbucket', connectionId: 'connection-a', mode: 'new', repository: null, newName: 'repo', namespace: 'team-a' } };
+    if (!state.git) throw new Error('Git destination required');
+    const before = fingerprintOf(state);
+    for (const git of [
+      { ...state.git, namespace: 'team-b' },
+      { ...state.git, connectionId: 'connection-b' },
+      { ...state.git, mode: 'existing' as const, repository: { full_name: 'team-a/repo', clone_url: 'https://bitbucket.org/team-a/repo.git' } },
+    ]) expect(fingerprintOf({ ...state, git })).not.toBe(before);
+    expect(fingerprintOf({ ...state, gitSourceWorkspaceId: 'source-b' })).not.toBe(before);
+    expect(fingerprintOf({ ...state, git: { ...state.git, namespace: ' team-a ', newName: ' repo ' } })).toBe(before);
+  });
+
   test('is stable for the exact same identity fields', () => {
     const state = { ...INITIAL_FORM_STATE, name: 'suna-web', accountId: 'a1' };
     expect(fingerprintOf(state)).toBe(fingerprintOf({ ...state }));
@@ -81,6 +94,17 @@ describe('buildCreatePayload: a managed create is a whole new workspace', () => 
     const payload = buildCreatePayload({ ...INITIAL_FORM_STATE, name: 'suna-web', accountId: 'acct-owner' }, 'key-1');
     expect(payload.new_workspace).toBe(true);
     expect('account_id' in payload).toBe(false);
+  });
+
+  test("unchecked by default: no data_boundary; checked: data_boundary 'eu' and a different idempotency fingerprint", () => {
+    expect('data_boundary' in buildCreatePayload({ ...INITIAL_FORM_STATE, name: 'x' }, 'k')).toBe(false);
+    expect(buildCreatePayload({ ...INITIAL_FORM_STATE, name: 'x', euDataBoundary: true }, 'k').data_boundary).toBe('eu');
+    expect(fingerprintOf({ ...INITIAL_FORM_STATE, name: 'x', euDataBoundary: true })).not.toBe(fingerprintOf({ ...INITIAL_FORM_STATE, name: 'x' }));
+  });
+
+  test('a GitHub source never sends data_boundary: its workspace config lives on GitHub', () => {
+    const state = { ...INITIAL_FORM_STATE, name: 'x', euDataBoundary: true, source: 'github-create' as const };
+    expect('data_boundary' in buildCreatePayload(state, 'k')).toBe(false);
   });
 
   test('always carries the passed idempotency_key', () => {

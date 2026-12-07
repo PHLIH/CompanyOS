@@ -1,6 +1,6 @@
 /**
  * Setup-link tokens — the opaque, short-lived handle behind every agent-minted
- * "fill this in" link (a project secret, or a Pipedream Quick Connect).
+ * "fill this in" link (a project secret, or a connector sign-in).
  *
  * Design (see references/kortix/credentials-and-setup-links.md):
  *   • STATELESS. There is no `setup_requests` table. The token IS the request:

@@ -6,7 +6,7 @@
  * who taps the link from a Slack message on their phone must be able to fill it
  * in. Resolve returns NO secret values — only the requested field names. Submit
  * can only write the names sealed into the token, into the one project the token
- * is for. Same trust model as a magic link / a Pipedream connect URL.
+ * is for. Same trust model as a magic link / a Composio connect URL.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { requestClientKey } from '../middleware/client-ip';
@@ -16,9 +16,6 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { type Context, type Next } from 'hono';
 import { errors, json, lenientBody, makeOpenApiApp } from '../openapi';
 import { connectorAccountLandedSince, credentialExists } from '../connectors/credentials';
-import {
-  pipedreamConfigured,
-} from '../connectors/pipedream';
 import type { ConnectorConnectOwner } from '../projects/lib/connection-access';
 import { propagateProjectSecretsToActiveSandboxes } from '../projects/lib/sandbox-env-sync';
 import {
@@ -27,7 +24,7 @@ import {
   type SessionWithheldSecrets,
 } from '../projects/lib/session-secret-reach';
 import { isValidSecretName, projectSecretsDeletedSince, writeSharedProjectSecret } from '../projects/secrets';
-import { browserLoginSavedPrompt, saveBrowserLoginsFromLink } from '../projects/surface';
+import { browserLoginSavedPrompt, saveBrowserLoginsFromLink, secretValueWriteRefusalFor } from '../projects/surface';
 import { writeWorkspaceProviderKey } from '../secrets/llm-credential-move';
 import { clearSecretAudience, setSecretAudience } from '../projects/lib/secret-audience';
 import { resolveUserIdentities } from '../projects/lib/user-identity';
@@ -213,6 +210,9 @@ function deadSecretLinkMessage(names: string[]): string {
 setupLinksPublicApp.openapi(createRoute({
   method: 'get',
   path: '/secret/{token}',
+  operationId: 'setup_links.secret.get',
+  'x-kortix-action': 'none',
+  'x-kortix-exposure': 'human',
   tags: ['setup-links'],
   summary: 'Read what a secret setup link asks for',
   request: { params: TokenParams },
@@ -265,6 +265,9 @@ setupLinksPublicApp.openapi(createRoute({
 setupLinksPublicApp.openapi(createRoute({
   method: 'post',
   path: '/secret/{token}',
+  operationId: 'setup_links.secret.submit',
+  'x-kortix-action': 'none',
+  'x-kortix-exposure': 'human',
   tags: ['setup-links'],
   summary: 'Submit the values a secret setup link asks for',
   request: {
@@ -353,6 +356,21 @@ setupLinksPublicApp.openapi(createRoute({
         return c.json({ error: 'Enter a username and a password' }, 400);
       }
       return { saved: outcome.saved, providerKeys: [] as Array<{ name: string; value: string }>, logins: true };
+    }
+    // Every value first, before any write: a link that names two keys must
+    // not save one and refuse the other. A value the sandbox environment
+    // cannot carry would make every spawn in the workspace's sandboxes fail.
+    for (const [rawName, rawValue] of Object.entries(values)) {
+      const name = rawName.toUpperCase();
+      if (!allowed.has(name) || typeof rawValue !== 'string' || !rawValue) continue;
+      const refusal = await secretValueWriteRefusalFor({
+        projectId: resolved.projectId,
+        label: name,
+        name,
+        value: rawValue,
+        envDelivered: payload.scope === 'runtime',
+      });
+      if (refusal) return c.json(refusal, 400);
     }
     let spent = 0;
     const saved: string[] = [];
@@ -494,6 +512,9 @@ setupLinksPublicApp.openapi(createRoute({
 setupLinksPublicApp.openapi(createRoute({
   method: 'get',
   path: '/connectors/{token}',
+  operationId: 'setup_links.connector.get',
+  'x-kortix-action': 'none',
+  'x-kortix-exposure': 'human',
   tags: ['setup-links'],
   summary: 'Read which app a connector setup link connects',
   request: { params: TokenParams },
@@ -611,11 +632,11 @@ async function resolveConnectorLink(c: Context): Promise<
   // handlers. This check was missed when those were opened up, so a Composio
   // connector produced a link whose own intake page then answered
   // "Connector not found" — the button worked and the modal behind it 404'd.
-  if (!connector || !['pipedream', 'composio', 'mcp'].includes(connector.providerType)) {
+  if (!connector || !['composio', 'mcp'].includes(connector.providerType)) {
     return { error: c.json({ error: 'Connector not found' }, 404) };
   }
   // An MCP connector signs in through Kortix itself; the others need a hosted provider.
-  if (connector.providerType !== 'mcp' && !composioConfigured() && !pipedreamConfigured()) {
+  if (connector.providerType !== 'mcp' && !composioConfigured()) {
     return {
       error: c.json(
         { error: 'No hosted connector authorization provider is configured on this deployment' },
@@ -656,13 +677,14 @@ async function resolveConnectorLink(c: Context): Promise<
 }
 
 // POST /v1/setup-links/connectors/:token/start — mint a FRESH hosted
-// authorization URL from whichever provider backs this connector. Completing on Pipedream's hosted page also fires the connect
-// webhook (connectors/pipedream.ts createConnectToken webhook_uri + db-deps
-// pipedreamWebhook), but that path is AUXILIARY redundancy only: the client
+// authorization URL from whichever provider backs this connector. The client
 // polls .../finalize below, which is the authoritative persist + notify path.
 setupLinksPublicApp.openapi(createRoute({
   method: 'post',
   path: '/connectors/{token}/start',
+  operationId: 'setup_links.connector.start',
+  'x-kortix-action': 'none',
+  'x-kortix-exposure': 'human',
   tags: ['setup-links'],
   summary: 'Mint a hosted authorization URL for a connector setup link',
   request: { params: TokenParams },
@@ -673,7 +695,7 @@ setupLinksPublicApp.openapi(createRoute({
 
   try {
     // The same provider-neutral dep the connector router uses, so Composio and
-    // Pipedream reach their hosted page through one path. It also records which
+    // MCP sign-ins reach their hosted page through one path. It also records which
     // session asked, which is what lets finalize below resume that agent.
     // `requestingSessionId` is deliberately NOT passed. The token already carries
     // the session that asked (`link.sid`), and /finalize below notifies from it.
@@ -724,7 +746,7 @@ setupLinksPublicApp.openapi(createRoute({
 
 // POST /v1/setup-links/connectors/:token/finalize — the AUTHORITATIVE persist.
 //
-// The hosted Pipedream page has no callback into us, so the client that opened
+// The hosted sign-in page has no callback into us, so the client that opened
 // it polls this route. It is the one place that both persists the credential
 // and tells the requesting session, because only the token knows which session
 // asked for the connector. Idempotent: already-connected returns connected
@@ -733,6 +755,9 @@ setupLinksPublicApp.openapi(createRoute({
 setupLinksPublicApp.openapi(createRoute({
   method: 'post',
   path: '/connectors/{token}/finalize',
+  operationId: 'setup_links.connector.finalize',
+  'x-kortix-action': 'none',
+  'x-kortix-exposure': 'human',
   tags: ['setup-links'],
   summary: 'Record the account a connector setup link connected',
   request: {
@@ -787,7 +812,7 @@ setupLinksPublicApp.openapi(createRoute({
     return c.json({ error: err instanceof Error ? err.message : 'Failed to finalize connect' }, 502);
   }
   // Not connected yet is the NORMAL state while the user is still on
-  // Pipedream's page — the client keeps polling, so this is 200, not an error.
+  // the provider's page — the client keeps polling, so this is 200, not an error.
   if (!connected) return c.json({ connected: false });
 
   // This route owns the notification for the token flow: the token is the only

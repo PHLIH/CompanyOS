@@ -22,6 +22,9 @@ egressPinRouter.openapi(
   createRoute({
     method: 'post',
     path: '/',
+    operationId: 'platform.egress_pin.set',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['platform'],
     summary: "Pin the calling sandbox's egress address for its IP family",
     ...auth,

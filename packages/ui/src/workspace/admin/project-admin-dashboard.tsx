@@ -6,9 +6,9 @@
  *
  * One page, one rail in four groups (`WORKSPACE_SETTINGS_GROUPS`):
  *
- *  - **Workspace**: General, Branding, Git repo, Sandbox templates, Feature
- *    flags, API keys. General and Git repo are project panes that also carry
- *    the account's security policy and GitHub connections.
+ *  - **Workspace**: General, Branding, API keys, Capture. General is a
+ *    project pane that also carries the account's sign-in rules, key rules,
+ *    compliance and legal documents (Security folded into it on 2026-12-04).
  *  - **Library**: the GLOBAL variant of every library page (Connectors,
  *    Secrets, Skills, Drives, Apps, Triggers, Models, Repo). A page below a
  *    section (a connector, `/admin/connectors/<app>`) renders in that
@@ -65,7 +65,9 @@ import { capabilityTabHref } from '../../internal/lib/capability-tab-routes';
 import { cn } from '../../internal/lib/utils';
 import { useSettingsPanelStore } from '../../internal/stores/settings-panel-store';
 import { useWorkspaceSettingsRailStore } from '../../internal/stores/workspace-settings-rail-store';
-import { useSettingsSearchLanding } from './settings-search-landing';
+import { workspaceSettingsAnchor } from '@kortix/shared/workspace-settings';
+
+import { useSettingsAnchorLanding, useSettingsSearchLanding } from './settings-search-landing';
 import { railFromGroups, useWorkspaceSettingsRailGroups, type RailRow } from './workspace-settings-rail';
 
 import { buildProjectAdminNav } from './project-admin-nav';
@@ -128,6 +130,7 @@ const RESOURCE_PAGES: Partial<Record<ProjectAdminResourceKey, SectionPage>> = {
   skills: lazyPage(() => import('../../customize/skills/skills-page'), (m) => m.SkillsPage),
   drives: lazyPage(() => import('../../customize/agents/agent-drives-section'), (m) => m.AgentDrivesSection),
   triggers: lazyPage(() => import('../../customize/triggers/triggers-page'), (m) => m.TriggersPage),
+  events: lazyPage(() => import('../../customize/triggers/events/events-page'), (m) => m.EventsPage),
   evals: lazyPage(() => import('../../customize/evals/evals-page'), (m) => m.EvalsPage),
   'eval-datasets': lazyPage(() => import('../../customize/evals/eval-datasets-page'), (m) => m.EvalDatasetsPage),
   'eval-tasks': lazyPage(() => import('../../customize/evals/eval-tasks-page'), (m) => m.EvalTasksPage),
@@ -261,7 +264,10 @@ export function ProjectAdminDashboard({
     if (!legacyQuery && named === active) return;
     const query = new URLSearchParams(searchParams.toString());
     query.delete('section');
-    router.replace(projectAdminHref(projectId, active, Object.fromEntries(query.entries())));
+    // An old id that names a part of the section it lands on (`security` →
+    // General's Sign-in) keeps that part as the link's anchor.
+    const anchor = named === active ? null : workspaceSettingsAnchor(named);
+    router.replace(`${projectAdminHref(projectId, active, Object.fromEntries(query.entries()))}${anchor ? `#${anchor}` : ''}`);
   }, [retired, linkOut, settled, active, named, legacyQuery, content, projectId, router, searchParams]);
 
   // A narrow window shows the rail as one horizontal strip. Scroll the
@@ -297,6 +303,8 @@ export function ProjectAdminDashboard({
   // A settings search result scrolls to the card it names once its pane renders.
   const mainRef = useRef<HTMLElement>(null);
   useSettingsSearchLanding(projectId, settled ? active : undefined, mainRef);
+  // A `#<id>` link (an old Security link included) scrolls to that part of the pane.
+  useSettingsAnchorLanding(settled ? active : undefined, mainRef);
 
   const membersTab = useSettingsPanelStore((s) => s.membersTab);
   const navigateTo = useCallback((href: string) => router.push(href), [router]);

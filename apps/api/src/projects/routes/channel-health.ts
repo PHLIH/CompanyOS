@@ -6,8 +6,8 @@ import { loadProjectForUser } from '../lib/access';
 import { projectsApp } from '../lib/app';
 
 const ChannelDeliveryHealthSchema = z.object({
-  platform: z.string().openapi({ description: 'slack, teams, email, telegram or discord.' }),
-  workspace_id: z.string().openapi({ description: "The install's platform id: a Slack team, an email inbox id, a bot id." }),
+  platform: z.string().openapi({ description: 'slack, teams, email, telegram, discord or phone.' }),
+  workspace_id: z.string().openapi({ description: "The install's platform id: a Slack team, an email inbox id, a bot id, a phone number." }),
   failing_since: z.string().nullable().openapi({ description: 'Start of the open failure streak; null while delivery works.' }),
   failure_count: z.number().int().openapi({ description: 'Messages that failed in the open streak.' }),
   last_failure_at: z.string().nullable(),
@@ -21,6 +21,9 @@ export function registerChannelHealthRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/channels/health',
+      operationId: 'channels.health.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: "Delivery health of the workspace's channels",
       description:

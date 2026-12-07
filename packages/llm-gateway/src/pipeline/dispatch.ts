@@ -12,7 +12,7 @@ import { resolveTransportKind } from '../transports/route-kind';
 import { MAX_RELAYED_RETRY_AFTER_SECONDS, clampRetryAfterSeconds, providerClientErrorBody } from './error-response';
 import { applyGenerationDefaults } from './generation-defaults';
 import { type SubscriptionUsage, subscriptionUsageFromHeaders } from '../usage/subscription-usage';
-import { type CircuitBreakers, breakerKey, tripsBreaker, upstreamBreakers } from './circuit-breaker';
+import { type CircuitBreakers, upstreamBreakers } from './circuit-breaker';
 import { publicUpstreamError, shownModel, shownProvider } from './public-identity';
 
 /**
@@ -192,9 +192,20 @@ const MAX_FALLBACK_MODELS = 8;
 // 5xx, and every failure without an HTTP status (network, timeout).
 const LIMIT_STATUSES = new Set([402, 403, 404, 429]);
 
-// Cross-region inference profile prefixes to try, best first. `global.` serves
-// every commercial region; `us.` is the widest regional profile.
-const BEDROCK_PROFILE_PREFIXES = ['global.', 'us.'] as const;
+// Cross-region inference profile prefixes to try, best first, for the
+// endpoint's region. `global.` serves every commercial region and may route a
+// request to any of them; `eu.` stays inside EU regions. An `eu-*` endpoint
+// tries `eu.` first, so a bare id never leaves the EU on its own; under an EU
+// data boundary (`descriptor.dataBoundary`) it tries nothing else: the
+// customer chose an EU region, and the gateway never moves it out. Every other
+// endpoint keeps `global.` then `us.`, the widest regional profile: the
+// customer chose a region outside the EU, boundary or not.
+export function bedrockProfilePrefixes(descriptor: Pick<UpstreamDescriptor, 'region' | 'dataBoundary'>): readonly string[] {
+  if ((descriptor.region ?? '').trim().toLowerCase().startsWith('eu-')) {
+    return descriptor.dataBoundary === 'eu' ? ['eu.'] : ['eu.', 'global.'];
+  }
+  return ['global.', 'us.'];
+}
 
 interface Attempt {
   descriptor: UpstreamDescriptor;
@@ -217,11 +228,13 @@ function isBedrock(descriptor: UpstreamDescriptor): boolean {
 }
 
 // A Bedrock descriptor whose resolved id carries no profile prefix — the only
-// shape the inference-profile variant applies to.
+// shape the inference-profile variant applies to. An ARN or a path is never a
+// bare id: a profile prefix in front of it makes no valid id.
 function bedrockBareModelId(descriptor: UpstreamDescriptor): string | null {
   if (descriptor.kind !== 'bedrock') return null;
   const id = descriptor.resolvedModel;
-  if (!id || /^(global|us|eu|jp|apac|au|ca|sa|us-gov)\./.test(id)) return null;
+  if (!id || id.startsWith('arn:') || id.includes('/')) return null;
+  if (/^(global|us|eu|jp|apac|au|ca|sa|us-gov)\./.test(id)) return null;
   return id;
 }
 
@@ -497,7 +510,7 @@ export async function dispatch(
     if (!needsInferenceProfile(failure.error)) return null;
     const bareId = attempt.profile?.bareId ?? bedrockBareModelId(descriptor);
     const prefixIndex = attempt.profile ? attempt.profile.index + 1 : 0;
-    const prefix = BEDROCK_PROFILE_PREFIXES[prefixIndex];
+    const prefix = bedrockProfilePrefixes(descriptor)[prefixIndex];
     if (!bareId || !prefix) return null;
     return {
       ...attempt,
@@ -573,9 +586,8 @@ export async function dispatch(
   const breakers = ctx.breakers ?? upstreamBreakers;
   let attempt = first;
   for (;;) {
-    const key = breakerKey(attempt.descriptor, attempt.model);
-    const admitted = breakers.allow(key);
-    if (!admitted) {
+    const circuit = breakers.attempt(attempt.descriptor, attempt.model);
+    if (!circuit.admitted) {
       // The circuit is open: skip this upstream without an attempt, as a
       // rate limit would (pool peers and fallback models take over). With
       // nothing else to try, it is tried anyway.
@@ -597,34 +609,19 @@ export async function dispatch(
         continue;
       }
     }
-    // Every attempt reports exactly one outcome to its circuit: success,
-    // failure, or release (no verdict). A half-open probe that ends with no
-    // verdict would otherwise refuse every later caller. Only an admitted
-    // attempt can hold the probe, so only it releases one.
-    const admittedAt = breakers.now();
-    let reported = false;
     let result: Response | Failure;
     try {
       result = await run(attempt);
       if (result instanceof Response) {
-        breakers.success(key, admittedAt);
-        reported = true;
+        circuit.success();
         const { descriptor, model: servedModel } = attempt;
         return { descriptor, model: servedModel, attempts, candidatesTried, attemptFailures, response: result };
       }
       if (result.error instanceof ClientAbortError || ctx.signal?.aborted) return finish(result);
-      if (tripsBreaker(result.status)) {
-        const state = breakers.failure(key, {
-          provider: attempt.descriptor.provider,
-          model: attempt.descriptor.resolvedModel ?? attempt.model,
-          reason: result.status === undefined ? 'network_error' : String(result.status),
-          publicListing: attempt.descriptor.billingMode !== 'none',
-        });
-        reported = true;
-        if (state === 'open') logger.warn(`[gateway] ${requestId}: ${attempt.descriptor.provider} circuit OPEN for ${attempt.descriptor.resolvedModel ?? attempt.model} (${result.status ?? 'network error'})`);
-      }
+      const state = circuit.failure(result.status);
+      if (state === 'open') logger.warn(`[gateway] ${requestId}: ${attempt.descriptor.provider} circuit OPEN for ${attempt.descriptor.resolvedModel ?? attempt.model} (${result.status ?? 'network error'})`);
     } finally {
-      if (!reported && admitted) breakers.release(key);
+      circuit.release();
     }
     await notePoolRateLimit(result);
     const next = await nextAttempt(result);

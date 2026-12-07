@@ -27,6 +27,7 @@ import {
   persistGatewayTrace,
   recordGatewayUsage,
 } from '../../llm-gateway/hooks';
+import { releaseBudgetReservation } from '../../llm-gateway/budgets';
 import { workspaceIdParam } from '../../shared/route-params';
 
 /**
@@ -60,6 +61,9 @@ export function registerGatewayPlaygroundRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/gateway/playground',
+      operationId: 'gateway.playground.run',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_MODEL_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['gateway'],
       summary: 'Run a prompt in the project LLM gateway playground',
       ...auth,
@@ -116,8 +120,11 @@ export function registerGatewayPlaygroundRoutes(): void {
         accountId: loaded.row.accountId,
         projectId,
       };
+      // One admission for the whole run: every model's settlement carries its
+      // id, so the first releases its entry and the rest release nothing.
+      let budgetReservationId: string | undefined;
       try {
-        await assertGatewayBudget(principal);
+        budgetReservationId = await assertGatewayBudget(principal);
       } catch (err) {
         if (!(err instanceof GatewayBudgetExceededError)) throw err;
         return c.json({ error: err.message, code: 'budget_exceeded' }, 402);
@@ -239,6 +246,7 @@ export function registerGatewayPlaygroundRoutes(): void {
                 billingMode: descriptor.billingMode,
                 streaming: false,
                 requestId,
+                budgetReservationId,
               });
             }
             if (!res.ok) {
@@ -281,6 +289,9 @@ export function registerGatewayPlaygroundRoutes(): void {
           }
         }),
       );
+
+      // A run where no model settled still frees its entry now, not at the TTL.
+      if (budgetReservationId) releaseBudgetReservation(projectId, principal.userId, null, budgetReservationId);
 
       return c.json({ results, gateway_url: publicGatewayBaseUrl(config.LLM_GATEWAY_BASE_URL) });
     },

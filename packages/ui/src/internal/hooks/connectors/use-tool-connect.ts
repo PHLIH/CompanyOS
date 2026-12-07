@@ -16,7 +16,7 @@ import {
 export interface ToolConnectInput {
   appSlug: string;
   appName: string;
-  provider?: 'composio' | 'pipedream';
+  provider: 'composio';
   connectorName: string;
   connectorSlug: string;
 }
@@ -40,7 +40,7 @@ export interface ToolConnectDeps {
  *
  * Adding a tool here is a project act — everyone who may use the connector gets
  * the account. Personal accounts are added afterwards, per person, from the
- * connector's Accounts tab ("Add my own", `usePipedreamConnectMember`); they are
+ * connector's Accounts tab ("Add my own", `useConnectMemberAccount`); they are
  * no longer an exclusive alternative that has to be chosen up front.
  *
  * `owner: 'project'` is NOT optional decoration. Both connector-scoped routes
@@ -59,7 +59,7 @@ export interface ToolConnectDeps {
  * finalize selects the row by owner scope, so finalizing a `project`
  * authorization without the owner polls the caller's own member connection and
  * never reports the shared account active. Same shape and same reasoning as
- * `projectConnectSteps` in `use-pipedream-connect-project.ts`.
+ * `projectConnectSteps` in `use-connect-project-account.ts`.
  */
 export function toolConnectSteps(
   projectId: string,

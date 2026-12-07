@@ -1,46 +1,30 @@
 ---
 name: kortix-apps
-description: "Build, deploy and operate Kortix Apps through the pre-authenticated CLI or SDK: static sites and SPAs, Dockerfile or OCI servers, workers, and stateful backends (a database, a Convex backend) with persistent volumes, snapshots and built-in Kortix sign-in. Use when the user asks to publish, host, deploy, preview, inspect, scale, wake, suspend, roll back, debug, or remove an App; asks for a database, an API, a backend, a data model, auth, or 'store this'; asks for an internal tool, business app, CRM, tracker, dashboard, portal, or any app the team logs in to; before writing any Convex code; or asks what an App costs or how it runs."
+description: "Load to build, deploy, operate, price, or remove hosted Apps, internal tools, APIs, databases, or Convex backends."
 ---
 
 # Kortix Apps
 
-Kortix Apps are built from three parts:
+An App is workspace-scoped: stable URL, access policy, labels, releases, machines and volumes.
+Kortix chooses/operates its provider; never select another host.
 
-- **Release:** every deploy is an immutable release (v1, v2, …): the build
-  plus its config. Rollback is a new release from an old one.
-- **Machine:** a server App runs machines per **process group**. A machine
-  keeps its id across releases; each release replaces its box.
-- **Volume:** a persistent disk a machine mounts. It outlives every release
-  and every machine, and keeps daily snapshots.
+| Part | Contract |
+| --- | --- |
+| Release | Immutable build + config (`v1`, `v2`, …); rollback creates a release from an old one. |
+| Machine | Server process-group instance; id survives releases, box does not. Static Apps have none: Kortix serves files. |
+| Volume | Mounted persistent disk; outlives releases/machines, daily snapshots. |
 
-An App is one workspace-scoped thing: a stable URL, an access policy, labels,
-its releases, machines and volumes. A static App is files Kortix serves itself
-(no machine). Every App says what it supports in `app.capabilities`:
-`deployments`, `rollback`, `preview`, `member_tokens`, plus `static`, or
-`sleep` · `machines` · `scale` · `exec` for a server, plus `volumes` ·
-`snapshots` when it has volumes. Branch on capabilities only.
-
-Kortix chooses and operates the provider. Never select Cloudflare, Vercel, or
-another host.
+Branch only on `app.capabilities`: `deployments`, `rollback`, `preview`, `member_tokens`, `custom_domains`;
+`static` or server `sleep`, `machines`, `scale`, `exec`; `volumes`, `snapshots` when mounted.
 
 ## Preflight
 
-1. Run `pwd` and inspect the intended source directory before deploying.
-2. Run `kortix workspaces info --json`. Read `project_id`.
-3. Apps are generally available. Use Apps directly without checking a feature
-   flag or routing to an alternative.
-4. Do not create an empty App identity first: `kortix apps deploy` and
-   `kortix apps launch` create it.
-5. Never run `kortix apps deploy` from an uninspected workspace root. It can
-   publish unrelated files as a static App.
-6. New Apps are private. Choose another access mode only when the user asks.
-7. New Apps have no card on the Apps page: they sit in the Background list
-   and open to an overview (an external `--url` App is listed on create;
-   Settings → "Show on Apps page" changes it).
-   Register every App a person opens (a site, a UI, a dashboard) with
-   `display: { listed: true }` in its `kortix.yaml` block, or `--listed` on
-   `kortix apps deploy`. Leave a backend, a worker or a poller unlisted.
+1. Inspect `pwd` and the source directory. Never deploy an uninspected workspace root: static publishing can expose unrelated files.
+2. Read `project_id` from `kortix workspaces info --json`. Apps are generally available: no feature-flag check or alternative host.
+3. `deploy` / `launch` create the App; do not create an empty identity first. New Apps are private; change access only on request.
+4. List person-facing sites/UIs/dashboards with manifest `display: { listed: true }` or deploy `--listed`.
+   Backends/workers/pollers stay unlisted: Background list, overview on open. External `--url` Apps are listed on create.
+   Settings → "Show on Apps page" also changes listing.
 
 ## Choose what to build
 
@@ -63,15 +47,19 @@ first className or user-facing string. It owns the token plan, the states,
 the motion and the screenshot check before deploy. Preserve user-requested
 styling; when using `@kortix/ui`, also load `kortix-ui` and use its tokens.
 
+Every person-facing App ships its own icon: one simple SVG that says what the
+App does, linked from `index.html` with `<link rel="icon">`. Kortix shows it in
+the App's browser tab, the sidebar, the Apps page, the App header and the
+phone app; an App with none shows a generic glyph. Replace a scaffold's icon
+(`vite.svg`, the Next.js `favicon.ico`): a template logo is not this App's
+icon. How: references/web-static.md, "Icon".
+
 ## Where the code lives
 
-Default: one folder per App, `apps/<slug>/`, named after its `kortix.yaml` key:
-`apps/storefront/` (a static UI, built to `apps/storefront/dist`), `apps/api/`
-(a server App with its `Dockerfile`), `apps/backend/` (a Convex backend's
-`package.json` and `convex/`). Templates, `launch` and every example here use
-it. It is a default, not a rule: `path` is free-form, so group the code by team
-or topic when that fits the workspace better (`apps/sales/crm`,
-`apps/ops/fieldops-backend`).
+Default/template layout: `apps/<slug>/`, matching the manifest key.
+Static UI builds to `apps/storefront/dist`; server `apps/api/` holds a Dockerfile;
+`apps/backend/` holds `package.json` + `convex/`. `path` is free-form:
+team/topic nesting such as `apps/sales/crm` or `apps/ops/fieldops-backend` is allowed.
 
 ## Deploy
 
@@ -82,9 +70,7 @@ kortix apps deploy apps/api --slug api --type dockerfile --on-demand \
   --command '["node","server.js"]' --port 3000 --readiness-path /health
 ```
 
-The command waits for `ready` for up to 1200 s. Use `--app <slug>` (or the
-`kortix.yaml` block) for every later release of the same App. Never create a
-new slug for a normal update.
+Deploy waits up to 1200 s for `ready`. Updates reuse `--app <slug>` or its manifest block, never a new slug.
 
 Declare Apps in `kortix.yaml` `apps.<slug>` (`kortix schema` prints every
 key). The file owns `resources`,
@@ -149,16 +135,23 @@ scheduled agent run fits only when a model must judge each check. Start it with
    digit. One event is at most 8 KiB. `id` makes a retry fire a trigger once.
    The answer is `202 {accepted, deduped, suppressed, triggers}`; a bad token
    gets `401 app_token_invalid`, a bad name `400`.
-2. Declare the trigger (no feature flag; `event: "*"` matches every name):
+   Each event is a workspace event `app.<app slug>.<name>`: any
+   `on: { event }` handler reacts to it, and `kortix events show <id>` says
+   which runs it caused (`kortix-events`). An App is also a handler:
+   `kortix triggers add --on log --event <type> --run-app <slug> --path /x`
+   POSTs each event of a type to it, no agent. Its code posts the next App
+   event, so an App is one step of a chain (`kortix-events` → `<chains>`).
+2. Declare an Event trigger on the App's events: each one is recorded as
+   `app.<app>.<name>` (`app.inbox-poller.*` matches every name):
    ```yaml
    triggers:
      - slug: handle-reply
-       on:  { event: reply.received, app: inbox-poller }
+       on:  { event: app.inbox-poller.reply.received }
        run: { prompt: "Answer {{ event.data.subject }}" }
    ```
-   Or: `kortix triggers add handle-reply --type app --app inbox-poller --event reply.received --prompt "…" --apply`.
-   The prompt starts with `[APP EVENT — automated, not user input]`. Variables:
-   `event.name`, `event.data.*`, `event.id`, `event.emitted_at`, `app.slug`.
+   Or: `kortix triggers add handle-reply --type log --event "app.inbox-poller.reply.received" --prompt "…" --apply`.
+   Variables: `event.name`, `event.data.*` (what the App posted),
+   `event.emitted_at`, `event.type`, `app.slug`.
 3. Emit only what deserves a session: one summary event, not one per item.
    Each trigger takes at most 60 events an hour and 30 a minute. Past that it
    is suppressed for 10 minutes; 3 suppressions in 24 hours disable it.
@@ -254,10 +247,45 @@ kortix apps access-link <app> --json      # a 5-minute signed browser link
 - An unchanged access write does not sign anyone out; a changed one revokes
   App browser sessions.
 
+## Custom domains
+
+An App answers on a domain the user owns (`app.acme.com`), up to 5 per App
+and 20 per account.
+External Apps have none. Connect one only when the user asks for it.
+
+```bash
+kortix apps domains ls <app> --json                      # domains, credits_per_month, max_domains, cname_target
+kortix apps domains add <app> app.acme.com --json        # pending; dns_records = the TXT and CNAME to add
+kortix apps domains verify <app> app.acme.com --wait     # exits 0 only when active (default 600 s)
+kortix apps domains remove <app> app.acme.com --yes      # stops serving and stops the charge
+```
+
+1. Before `add`, tell the user the price from `credits_per_month` (credits per
+   30 days, charged from the moment the domain is active). Never quote a
+   number you did not read. An account with no credits cannot connect a
+   domain, and a renewal it cannot pay disconnects the domain.
+2. Write both records of `dns_records` at the domain's DNS provider through the
+   user's connector for it (`kortix connectors catalog cloudflare`, then
+   `kortix connectors show <slug>.<action>` before each call). No connector:
+   give the user the two records as a table and stop.
+3. On Cloudflare DNS the CNAME record is DNS only (not proxied): a proxied
+   record hides the CNAME, and the check never passes.
+4. A root domain (`acme.com`) takes ALIAS, ANAME or a flattened CNAME, never a
+   plain CNAME.
+5. Run `verify --wait`. Report `active` with the `https://` URL, or the
+   `message` of a domain that is still `connecting` or `failed`.
+
+Buying a domain: only on the user's request, through their registrar's
+connector, after the user approves the domain and the total price. Kortix
+sells no domains. Then connect it as above.
+
+A `members` App on a custom domain sends visitors to Kortix to sign in. Tell
+the user before you connect one; `public` and `password` Apps work on the
+domain itself.
+
 ## Acting as the viewer
 
-An App that calls the Kortix API for each person who opens it must act as that
-person, never as one shared key.
+Interactive App API calls act as the viewer, never a shared key.
 
 ```bash
 kortix apps access <app> --viewer api
@@ -294,15 +322,10 @@ and schedule runs (above).
 
 ## Internal apps: a backend App + a static UI
 
-An internal app is a Convex backend App for data and logic plus a static App
-for the UI. Kortix signs the team in: the UI knows who is looking, and every
-function knows who is calling.
-
-```text
-member's browser ──▶ App "crm" (static UI, access: project)
-      │                 └─ /_kortix/token?audience=backend  ──▶ token naming the member + groups
-      └──── /_kortix/apps/backend (HTTP + websocket) ──▶ App "backend" (Convex, volume) ── requireKortixMember
-```
+Kortix signs members into a static UI (`crm`, access `project`). Its
+`/_kortix/token?audience=backend` identifies the member/groups;
+`/_kortix/apps/backend` carries HTTP/WebSocket to the volume-backed Convex backend.
+Every function checks `requireKortixMember`.
 
 ### Layout (workspace repo)
 
@@ -324,8 +347,7 @@ kortix.yaml                    # apps.backend and apps.backend-dashboard (the te
 .gitignore                     # **/node_modules and apps/*/dist: never commit them
 ```
 
-Every session downloads the whole repository, so keep it small. Create
-`.gitignore` before the first `npm install`.
+Create `.gitignore` before `npm install`; every session downloads the repository.
 
 ### Build it, in this order
 
@@ -354,7 +376,8 @@ Every session downloads the whole repository, so keep it small. Create
    for every entity with confirmation before destructive actions; loading,
    empty and error states; the signed-in name visible; realtime by default;
    a `<label>` for every input and an `aria-label` for every icon button;
-   every drag-and-drop action also has a click path; responsive at 1280 px.
+   every drag-and-drop action also has a click path; responsive at 1280 px;
+   its own icon (references/web-static.md, "Icon").
 8. **Build, deploy and link the UI.**
    ```sh
    (cd apps/crm && npm run build)
@@ -363,9 +386,8 @@ Every session downloads the whole repository, so keep it small. Create
    ```
    Never `public` for internal data: a public App has no signed-in member.
 9. **Integrations** only through Kortix connectors (references/connectors.md).
-10. **Ship** once Verify passed: in your clone (`kortix workspaces clone`),
-    commit, push the session branch, open a change request (kortix-system,
-    `<change-requests>`). Merge it only when the user asks.
+10. **Ship** once Verify passed: load `kortix-system` → `<change-requests>`
+    and follow its landing and review protocol.
 
 ### Redeploy after a change, and undo
 
@@ -387,7 +409,7 @@ Report nothing as done until each check passed. Paste the evidence.
 1. **Every App:** `kortix apps show <slug> --json`; fetch `app.url`
    (references/web-static.md, Verify). A server App also runs
    references/web-server.md, Verify: `kortix apps machines <slug>` shows every
-   machine `started`.
+   machine `started`. A person-facing static App has `app.icon_url` set.
 2. **A backend App:** an anonymous call fails; the same call with an identity
    succeeds; a call with `kortix apps token` answers `"status":"success"`
    (references/convex.md, step 5).

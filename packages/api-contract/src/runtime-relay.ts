@@ -44,6 +44,12 @@ export const TurnStreamRelayBodySchema = z
     runtime_session_id: z.string().optional(),
     turn_message_id: z.string().optional(),
     turn_token: z.string().optional(),
+    /**
+     * `initial_turn_claim` only: the daemon admits `initial_turn.body`, a
+     * Kortix turn route body (`POST /kortix/runtime/sessions/:id/prompt`).
+     * apps/api hands a composer's first prompt to the boot claim only then.
+     */
+    prompt_body: z.boolean().optional(),
     status: z.string().optional(),
     error_name: z.string().optional(),
     error_message: z.string().optional(),
@@ -539,7 +545,9 @@ export interface RuntimeStateIdentity {
  */
 export interface CompiledAgent {
   description?: string;
-  /** Role: `primary` runs a session, `subagent` runs under `task`, `all` both. */
+  /** Visibility only: `primary` is shown up front (kortix.yaml `primary: true`); apps/api sends `all` for every
+   *  other agent. Every enabled agent runs a session and runs under `agent`/`task`, whatever its mode.
+   *  `subagent` is what an API before 2026-12-02 sent; a daemon reads it like `all`. */
   mode?: 'primary' | 'subagent' | 'all';
   model?: string;
   /** Reasoning effort. */
@@ -552,7 +560,7 @@ export interface CompiledAgent {
   prompt?: string;
   /** Visibility: the agent cannot run. */
   disable?: boolean;
-  /** Visibility: the agent runs but pickers do not list it. */
+  /** @deprecated Changes nothing; apps/api no longer sends it. */
   hidden?: boolean;
   /** Provider options, passed through as they are. */
   options?: Record<string, unknown>;

@@ -1,7 +1,7 @@
 // `kortix artifacts` publish, add, versions and restore: upload files and save
 // or restore versions.
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import {
   createArtifact,
   listArtifactVersions,
@@ -16,10 +16,25 @@ import { fail, missing } from '../command-helpers.ts';
 import { C, pad, status } from '../style.ts';
 import type { ArtifactsRun } from './artifacts-run.ts';
 
-/** The files to publish: a folder's tree, or one file as `index.md` / `index.html`. */
+/** Documents a file artifact opens, in the order the API picks a folder's entry: a deck before its PDF copy. */
+const DOCUMENTS = ['pptx', 'ppt', 'xlsx', 'xls', 'csv', 'tsv', 'docx', 'pdf'];
+const documentRank = (path: string) => {
+  const ext = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
+  const rank = path.includes('/') ? -1 : DOCUMENTS.indexOf(ext);
+  return rank === -1 ? DOCUMENTS.length : rank;
+};
+
+/** The name one file publishes under: `index.md` for Markdown, `index.html` for HTML, its own name for a document. */
+function singleFileName(path: string): string {
+  if (/\.(md|markdown)$/i.test(path)) return 'index.md';
+  if (/\.html?$/i.test(path)) return 'index.html';
+  return basename(path);
+}
+
+/** The files to publish: a folder's tree, or one file (see `singleFileName`). */
 async function collectFiles(path: string): Promise<Record<string, ArtifactFileInput>> {
   const info = await stat(path);
-  if (!info.isDirectory()) return { [/\.(md|markdown)$/i.test(path) ? 'index.md' : 'index.html']: await fileInput(path) };
+  if (!info.isDirectory()) return { [singleFileName(path)]: await fileInput(path) };
   const out: Record<string, ArtifactFileInput> = {};
   const walk = async (dir: string) => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -37,9 +52,10 @@ async function collectFiles(path: string): Promise<Record<string, ArtifactFileIn
 const BATCH_BYTES = 12 * 1024 * 1024;
 const sizeOf = (file: ArtifactFileInput) => (file.content !== undefined ? Buffer.byteLength(file.content) : Math.floor((file.content_base64?.length ?? 0) * 0.75));
 
-/** Split the files into requests of at most BATCH_BYTES, the entry (index.*) in the first. */
-function batches(files: Record<string, ArtifactFileInput>): Array<Record<string, ArtifactFileInput>> {
-  const paths = Object.keys(files).sort((x, y) => Number(/^index\.(md|html?)$/.test(y)) - Number(/^index\.(md|html?)$/.test(x)));
+/** Split the files into requests of at most BATCH_BYTES, the entry (`entry`, index.*, else the top document) in the first. */
+function batches(files: Record<string, ArtifactFileInput>, entry?: string): Array<Record<string, ArtifactFileInput>> {
+  const rank = (path: string) => (path === entry ? -2 : /^index\.(md|html?)$/.test(path) ? -1 : documentRank(path));
+  const paths = Object.keys(files).sort((x, y) => rank(x) - rank(y));
   const out: Array<Record<string, ArtifactFileInput>> = [];
   let current: Record<string, ArtifactFileInput> = {};
   let size = 0;
@@ -57,7 +73,8 @@ function batches(files: Record<string, ArtifactFileInput>): Array<Record<string,
   return out;
 }
 
-const TEXT = /\.(html?|css|m?js|json|txt|md|markdown|csv|svg|xml)$/i;
+// A CSV goes as bytes: it may not be UTF-8.
+const TEXT = /\.(html?|css|m?js|json|txt|md|markdown|svg|xml)$/i;
 async function fileInput(path: string): Promise<ArtifactFileInput> {
   const bytes = await readFile(path);
   return TEXT.test(path) ? { content: bytes.toString('utf8') } : { content_base64: bytes.toString('base64') };
@@ -78,7 +95,9 @@ export async function artifactsPublish(sub: string, { pid, f, a0, a1, meta, reso
       if (f.title && /:|\s[-–—]\s|→/.test(f.title)) {
         process.stderr.write(`${C.dim}hint: a title is a short name ("${f.title.split(/:|\s[-–—]\s|→/)[0]!.trim()}"); put the rest in --description${C.reset}\n`);
       }
-      const [first, ...rest] = batches(files);
+      const entry = f.entry?.replace(/^\.?\/+/, '');
+      if (entry !== undefined && !files[entry]) return fail(`--entry ${entry} is not in ${a0}.`);
+      const [first, ...rest] = batches(files, entry);
       let a: Artifact;
       if (f.id) {
         const id = await resolve(f.id);
@@ -91,7 +110,7 @@ export async function artifactsPublish(sub: string, { pid, f, a0, a1, meta, reso
           ...(f.baseVersion ? { base_version: f.baseVersion } : {}),
         });
       } else {
-        a = await createArtifact(pid, { files: first, ...meta });
+        a = await createArtifact(pid, { files: first, ...meta, ...(entry ? { entry } : {}) });
       }
       // The entry went first; the rest of a large folder follows as plain saves.
       for (const [i, batch] of rest.entries()) {

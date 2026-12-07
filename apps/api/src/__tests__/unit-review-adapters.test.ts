@@ -32,6 +32,11 @@ const baseCr: ChangeRequestRow = {
   mergedAt: null,
   mergedBy: null,
   mergeCommitSha: null,
+  revertedAt: null,
+  revertedBy: null,
+  revertCommitSha: null,
+  revertPendingCommitSha: null,
+  revertPendingCommitShas: null,
   closedAt: null,
   closedBy: null,
   metadata: {},
@@ -262,7 +267,7 @@ describe('changeRequestToReviewItem', () => {
 
   test('a CR with no outcome, undo or auto-merge adds none of those keys', () => {
     const detail = changeRequestToReviewItem(baseCr).detail as Record<string, unknown>;
-    for (const key of ['outcome_summary', 'what_changed', 'checked', 'preview_url', 'reverted_at', 'landed_via', 'auto_merged_by_name']) {
+    for (const key of ['outcome_summary', 'what_changed', 'checked', 'preview_url', 'reverted_at', 'merged_automatically', 'auto_merge_agent']) {
       expect(key in detail).toBe(false);
     }
   });
@@ -284,34 +289,26 @@ describe('changeRequestToReviewItem', () => {
     }
   });
 
-  test('an undone merge shows reverted_at; a later merge again clears it', () => {
+  test('a reverted merge shows reverted_at from the revert columns', () => {
     const merged = { ...baseCr, status: 'merged' as const, mergedAt: new Date('2026-06-30T12:00:00.000Z') };
     const reverted = changeRequestToReviewItem({
       ...merged,
-      metadata: { revert: { at: '2026-06-30T13:00:00.000Z', by: 'user-2', commit_sha: 'aaa' } },
+      revertedAt: new Date('2026-06-30T13:00:00.000Z'),
+      revertedBy: 'user-2',
+      revertCommitSha: 'a'.repeat(40),
     });
     expect(reverted.detail).toMatchObject({ reverted_at: '2026-06-30T13:00:00.000Z' });
-    const reapplied = changeRequestToReviewItem({
-      ...merged,
-      metadata: {
-        revert: {
-          at: '2026-06-30T13:00:00.000Z',
-          by: 'user-2',
-          commit_sha: 'aaa',
-          reapplied_at: '2026-06-30T14:00:00.000Z',
-          reapply_commit_sha: 'bbb',
-        },
-      },
-    });
-    expect('reverted_at' in (reapplied.detail as Record<string, unknown>)).toBe(false);
+    expect('reverted_at' in (changeRequestToReviewItem(merged).detail as Record<string, unknown>)).toBe(false);
   });
 
-  test('landed_via and the auto-merge rule owner map into the detail', () => {
+  test('a merge auto-merge made shows merged_automatically and the agent', () => {
     const item = changeRequestToReviewItem({
       ...baseCr,
       status: 'merged',
-      metadata: { landed_via: 'cr-0', auto: { enabled_by: 'user-5', enabled_by_name: 'Sam Example' } },
+      metadata: { auto_merge: { status: 'merged', code: null, reason: null, agent: 'writer', head_commit_sha: null, checked_at: '2026-06-30T12:00:00.000Z' } },
     });
-    expect(item.detail).toMatchObject({ landed_via: 'cr-0', auto_merged_by_name: 'Sam Example' });
+    expect(item.detail).toMatchObject({ merged_automatically: true, auto_merge_agent: 'writer' });
+    const held = changeRequestToReviewItem({ ...baseCr, metadata: { auto_merge: { status: 'held', agent: 'writer' } } });
+    expect('merged_automatically' in (held.detail as Record<string, unknown>)).toBe(false);
   });
 });

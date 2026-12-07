@@ -9,15 +9,18 @@ import {
   isTable,
   manifestCandidatePaths,
   parseManifestText,
+  parseYamlDocument,
+  parseYamlText,
   renderManifest,
   rewriteManifestText,
   serializeManifestObject,
   splitManifestByOrigin,
   usableManifest,
   validateManifest,
+  type ResolvedManifest,
 } from '@kortix/manifest-schema';
 import { isDeepStrictEqual } from 'node:util';
-import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
+import { stringify as stringifyYaml } from 'yaml';
 import { type GitBackedProject, type MirrorRefresh, findLastGoodManifestCommit, readManifestFromRepo, resolveRemoteBranchTip } from './git';
 import type { ManifestFallback, ParsedManifest } from './trigger-types';
 
@@ -50,19 +53,38 @@ async function readManifestAtRemoteTip(project: GitBackedProject, candidates: st
   return found;
 }
 
-// replica-local: the last-good commit per broken default-branch commit
-// (`<projectId>:<commit>`). A commit never changes, so an entry never goes
-// stale; a fix is a new commit and a new key. Failed walks are not kept.
+// replica-local: the last-good commit per broken commit (`<projectId>:<commit>`).
+// A commit never changes, so an entry never goes stale; a fix is a new commit
+// and a new key. Failed walks are not kept.
 const lastGoodCommits = new Map<string, Promise<string | null>>();
 const LAST_GOOD_CACHE_SIZE = 500;
 
-function parsesAsYaml(text: string): boolean {
+/** True when `text` parses as a manifest (`parseManifestText`): the test of a last-good manifest commit. */
+export function parsesAsYaml(text: string): boolean {
   try {
     parseManifestText(text);
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * The newest commit on `brokenCommit`'s first-parent line whose manifest file
+ * at `path` parses (`findLastGoodManifestCommit`), or null when there is none.
+ * Cached per broken commit: a running or finished walk is shared, a failed one
+ * is dropped.
+ */
+export function lastGoodManifestCommit(project: GitBackedProject, path: string, brokenCommit: string): Promise<string | null> {
+  const key = `${project.projectId}:${brokenCommit}`;
+  let pending = lastGoodCommits.get(key);
+  if (!pending) {
+    pending = findLastGoodManifestCommit(project, path, brokenCommit, parsesAsYaml);
+    lastGoodCommits.set(key, pending);
+    pending.catch(() => lastGoodCommits.delete(key));
+    if (lastGoodCommits.size > LAST_GOOD_CACHE_SIZE) lastGoodCommits.delete(lastGoodCommits.keys().next().value!);
+  }
+  return pending;
 }
 
 /**
@@ -75,28 +97,15 @@ async function readLastGoodManifest(
   brokenCommit: string,
   error: ManifestSyntaxError,
 ): Promise<ParsedManifest | null> {
-  const key = `${project.projectId}:${brokenCommit}`;
-  let pending = lastGoodCommits.get(key);
-  if (!pending) {
-    pending = findLastGoodManifestCommit(project, found.path, brokenCommit, parsesAsYaml);
-    lastGoodCommits.set(key, pending);
-    pending.catch(() => lastGoodCommits.delete(key));
-    if (lastGoodCommits.size > LAST_GOOD_CACHE_SIZE) lastGoodCommits.delete(lastGoodCommits.keys().next().value!);
-  }
-  const commit = await pending.catch(() => null);
+  const commit = await lastGoodManifestCommit(project, found.path, brokenCommit).catch(() => null);
   if (!commit) return null;
   const read = await readManifestFromRepo(project, [found.path], commit).catch(() => null);
   if (!read) return null;
   let manifest: ParsedManifest;
   try {
-    manifest = parseManifestString(read.content, read.path, read.sha, found.candidatePaths, read.commit);
+    manifest = parsedManifestFromFile(read, found.candidatePaths);
   } catch {
     return null;
-  }
-  if (read.imports) manifest.imports = read.imports;
-  if (read.legacy) {
-    manifest.legacy = read.legacy;
-    manifest.source = null;
   }
   const fallback: ManifestFallback = { error: error.message, brokenCommit, commit };
   if (error.line !== undefined) fallback.line = error.line;
@@ -151,9 +160,8 @@ export async function readManifest(
     return null;
   }
   if (!found) return null;
-  let manifest: ParsedManifest;
   try {
-    manifest = parseManifestString(found.content, found.path, found.sha, found.candidatePaths, found.commit);
+    return parsedManifestFromFile(found);
   } catch (err) {
     // Not YAML: the project runs the last commit's file that is, so nothing
     // stops. With no such commit the error propagates: repair mode
@@ -163,10 +171,32 @@ export async function readManifest(
     if (!lastGood) throw err;
     return lastGood;
   }
+}
+
+/** A manifest file as both config stores read it: `readManifestFromRepo` on git, the compiled config on a config volume. */
+export interface ManifestFileRead {
+  path: string;
+  content: string;
+  sha: string;
+  candidatePaths: string[];
+  commit: string | null;
+  imports?: ResolvedManifest;
+  legacy?: NonNullable<ParsedManifest['legacy']>;
+}
+
+/**
+ * The parsed manifest of one manifest file read: the one step both config
+ * stores share (`readManifest` here, the volume `ConfigSource`). Parses
+ * `content`, keeps the merged `imports:` document, and marks a legacy file
+ * (`source` null: never splice an edit into the legacy text).
+ * `candidatePaths` defaults to the read's own. Throws `ManifestSyntaxError`
+ * for a `content` that does not parse.
+ */
+export function parsedManifestFromFile(found: ManifestFileRead, candidatePaths: string[] = found.candidatePaths): ParsedManifest {
+  const manifest = parseManifestString(found.content, found.path, found.sha, candidatePaths, found.commit);
   if (found.imports) manifest.imports = found.imports;
   if (found.legacy) {
     manifest.legacy = found.legacy;
-    // `source` is the legacy text: never splice an edit into it.
     manifest.source = null;
   }
   return manifest;
@@ -209,7 +239,7 @@ export function synthesizeBlankManifest(project: {
       env: { required: [], optional: [] },
       agents: {
         [SYNTHESIZED_DEFAULT_AGENT_NAME]: {
-          mode: 'primary',
+          primary: true,
           // `"*"`: every name, kortix.yaml's canonical spelling (a first write commits this block).
           skills: EVERY_GRANT,
           subagents: EVERY_GRANT,
@@ -402,7 +432,8 @@ function triggersKeyLineStart(text: string, from: number): number | null {
  *  CLI's renderYamlSequenceItem emits. Continuation lines carry two extra
  *  spaces for the `- ` marker. Ends with a newline. */
 function renderTriggerEntry(entry: Record<string, unknown>, indent: string): string {
-  const lines = stringifyYaml(entry).trimEnd().split('\n');
+  // Never an alias: kortix.yaml's readers refuse one.
+  const lines = stringifyYaml(entry, { aliasDuplicateObjects: false }).trimEnd().split('\n');
   return lines.map((line, i) => `${indent}${i === 0 ? '- ' : '  '}${line}\n`).join('');
 }
 
@@ -449,7 +480,7 @@ function spliceTriggerEntriesIntoYaml(
       wanted.set(slug, entry);
     }
 
-    const doc = parseDocument(source);
+    const doc = parseYamlDocument(source);
     const seq = doc.get('triggers', true) as YamlSeqView | undefined;
     if (!seq || !Array.isArray(seq.items) || !seq.range) {
       // No `triggers:` sequence to splice into: a trigger-less manifest
@@ -540,8 +571,8 @@ function spliceTriggerEntriesIntoYaml(
  *  only change comment preservation, never data. */
 function dataVerified(desired: Record<string, unknown>, text: string): string | null {
   try {
-    const written = canonicalize(parseYaml(text));
-    const expected = canonicalize(parseYaml(stringifyYaml(desired)));
+    const written = canonicalize(parseYamlText(text));
+    const expected = canonicalize(parseYamlText(stringifyYaml(desired)));
     return isDeepStrictEqual(written, expected) ? text : null;
   } catch {
     return null;
@@ -578,15 +609,42 @@ function manifestAsRead(manifest: ParsedManifest): Record<string, unknown> {
 }
 
 /**
- * A write Kortix refuses (409 `manifest_invalid`): the default branch's
- * manifest is not YAML, or the write adds the validation errors in `issues`.
- * Nothing is committed.
+ * A config write Kortix refuses (409 with `code`; nothing is committed). This
+ * class: `manifest_invalid`, the default branch's manifest is not YAML, or the
+ * write adds the validation errors in `issues`. Every caller rethrows it, and
+ * the HTTP error handler answers it.
  */
 export class ManifestWriteRefusedError extends Error {
-  readonly code = 'manifest_invalid';
+  readonly code: string = 'manifest_invalid';
   constructor(message: string, readonly issues: ManifestIssue[] = []) {
     super(message);
     this.name = 'ManifestWriteRefusedError';
+  }
+}
+
+/**
+ * The code of a config write refused because the workspace is served from its
+ * config volume. The file routes answer the same code (`PUT files/content`).
+ */
+export const CONFIG_VOLUME_SERVED_CODE = 'served_from_config_volume';
+
+/**
+ * A config write to the default branch of a workspace served from its config
+ * volume (flag `config_volume` on and a volume head): 409
+ * `served_from_config_volume`. The write would land in git while every reader
+ * serves the volume, so it would change nothing the workspace runs (a deleted
+ * trigger would keep firing). Writes on the volume arrive with plan task P4.
+ */
+export class ConfigServedFromVolumeError extends ManifestWriteRefusedError {
+  override readonly code: string = CONFIG_VOLUME_SERVED_CODE;
+  constructor(
+    readonly projectId: string,
+    readonly paths: readonly string[],
+  ) {
+    super(
+      `This workspace is served from its config volume, so a config change to the default branch is not available yet (${paths.slice(0, 5).join(', ')}${paths.length > 5 ? ', …' : ''}).`,
+    );
+    this.name = 'ConfigServedFromVolumeError';
   }
 }
 

@@ -14,8 +14,6 @@ describe('landedTitle', () => {
     expect(landedTitle('merge', null, tChange, tUndo)).toBe('undo.mergedToastUnnumbered');
     expect(landedTitle('undo', 7, tChange, tUndo)).toBe('undo.undoneToast:7');
     expect(landedTitle('undo', undefined, tChange, tUndo)).toBe('undo.undoneToastUnnumbered');
-    expect(landedTitle('reapply', 7, tChange, tUndo)).toBe('undo.mergedAgainToast:7');
-    expect(landedTitle('reapply', null, tChange, tUndo)).toBe('undo.mergedAgainToastUnnumbered');
   });
 });
 
@@ -24,11 +22,11 @@ describe('waitForChangeRequest', () => {
   const noSleep = async () => undefined;
 
   test('reads until the write lands', async () => {
-    const answers = [cr({}), cr({}), cr({ reverted_at: '2026-12-01T10:00:00Z' })];
+    const answers = [cr({}), cr({}), cr({ revert: { commit_sha: 'c'.repeat(40), reverted_by: 'u', reverted_at: '2026-12-01T10:00:00Z' } })];
     let reads = 0;
     const done = await waitForChangeRequest(
       async () => answers[reads++]!,
-      (c) => Boolean(c.reverted_at),
+      (c) => Boolean(c.revert),
       { sleep: noSleep },
     );
     expect(done).toBe(true);

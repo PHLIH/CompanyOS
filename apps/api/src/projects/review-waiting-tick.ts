@@ -56,6 +56,8 @@ interface FlaggedProject {
   projectId: string;
   accountId: string;
   policy: ReviewPolicy;
+  /** `change_request_lifecycle` is on: change-request-expiry closes session-opened changes, not the dismiss job. */
+  lifecycleOn: boolean;
 }
 
 interface OpenChange extends WaitingChange {
@@ -76,7 +78,14 @@ async function flaggedProjects(): Promise<FlaggedProject[]> {
   return rows.flatMap((row) => {
     const metadata = (row.metadata ?? {}) as Record<string, unknown>;
     if (!resolveFeatureFlag({ experimental: metadata.experimental }, 'review_automation')) return [];
-    return [{ projectId: row.projectId, accountId: row.accountId, policy: reviewPolicyOfMetadata(metadata) }];
+    return [
+      {
+        projectId: row.projectId,
+        accountId: row.accountId,
+        policy: reviewPolicyOfMetadata(metadata),
+        lifecycleOn: resolveFeatureFlag({ experimental: metadata.experimental }, 'change_request_lifecycle'),
+      },
+    ];
   });
 }
 
@@ -340,7 +349,8 @@ async function dismissProject(project: FlaggedProject, now: Date): Promise<numbe
   const [busy, sessions] = await Promise.all([busySessions(sessionIds), loadSessionAccessRows(sessionIds)]);
   let dismissed = 0;
   for (const change of changes) {
-    const decision = staleDismissDecision(change, project.policy, now, change.originSessionId ? busy.has(change.originSessionId) : false);
+    const busyNow = change.originSessionId ? busy.has(change.originSessionId) : false;
+    const decision = staleDismissDecision(change, project.policy, now, busyNow, project.lifecycleOn);
     if (!decision.dismiss) continue;
     // `closed_by` names the person who started the change's session (the
     // change's author when it has none): the change is theirs. The rule that
@@ -349,7 +359,7 @@ async function dismissProject(project: FlaggedProject, now: Date): Promise<numbe
     if (!closedAs) continue;
     const marker: AutoDismissed = { at: now.toISOString(), after_days: decision.afterDays, by_rule: 'review_policy.stale_dismiss_days', closed_as: closedAs };
     // The close and the marker land in one statement: branch retention and the UI read the marker.
-    const closed = await closeChangeRequest(change.crId, closedAs, { auto_dismissed: marker });
+    const closed = await closeChangeRequest(change.crId, closedAs, { metadataPatch: { auto_dismissed: marker } });
     if (!closed.applied) continue;
     dismissed += 1;
     logger.info('[review dismiss] dismissed a waiting change', { projectId: project.projectId, crId: change.crId, afterDays: decision.afterDays });

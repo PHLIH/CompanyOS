@@ -29,6 +29,8 @@ export { resetIdentityState } from './reset-identity-state';
 export * from './runtime-hooks';
 export { useRuntimeSupports } from './use-runtime-supports';
 export { useHasSessionDesktop } from './use-has-session-desktop';
+// Whether the session has the person's own computer (`GET /kortix/computer`).
+export { useSessionComputer } from './use-session-computer';
 // The session's one live connection (R5.3). `useSession` mounts it; a host that
 // runs its own copy of a poll (self-heal, sync) gates it on this.
 export { useSessionStreamConnected, useSessionStreamEnded } from './use-session-stream';
@@ -168,8 +170,16 @@ export {
   workspaceTriggerRunsKey, projectTriggerRunsKey,
   type TriggerRunsQueryOptions,
 } from './use-project-triggers';
+// The workspace event log: the live list, one event with its runs, the types seen, emit.
+export {
+  useWorkspaceEvents, useWorkspaceEvent, useWorkspaceEventDetails, useWorkspaceEventTypes, useWorkspaceEventCatalog, useEmitWorkspaceEvents,
+  workspaceEventsKey, workspaceEventListKey, workspaceEventKey, workspaceEventTypesKey,
+  prependWorkspaceEvents, buildWorkspaceEventDetailQueries,
+  type WorkspaceEventsFilter, type WorkspaceEventsOptions,
+} from './use-workspace-events';
 export { useWorkspaceReminders, useProjectReminders, useSessionReminders } from './use-reminders';
 export { useUnifiedTriggers } from './use-unified-triggers';
+export { useSchedulingState, useResumeScheduling, useTriggerPauseExempt, useSchedulingPauseNotice } from './use-scheduling-state';
 export {
   runWorkspaceGoalControl, runProjectGoalControl,
   useWorkspaceGoal, useProjectGoal,
@@ -196,6 +206,25 @@ export {
   useWorkspaceEvalTrial,
   useWorkspaceEvalTrialFile,
 } from './use-evals';
+export {
+  useAddBotChannel,
+  useAddBotMember,
+  useAddBotMemoryNote,
+  useArchiveBot,
+  useBot,
+  useBotChannels,
+  useBotChat,
+  useBotInbox,
+  useBotMembers,
+  useBotRuns,
+  useBots,
+  useCreateBot,
+  useRemoveBotChannel,
+  useRemoveBotMember,
+  useResolveBotInboxItem,
+  useUnarchiveBot,
+  useUpdateBot,
+} from './use-bots';
 export {
   useWorkspaceCalendarActions,
   useWorkspaceCalendarItem,
@@ -243,6 +272,8 @@ export {
   useAppMachines,
   useAppVolumes,
   useAppVolumeSnapshots,
+  useAppDomains,
+  appDomainsKey,
   appMachinesKey,
   appVolumesKey,
   useAppAccess,
@@ -266,6 +297,8 @@ export * from './use-impersonation';
 export * from './use-teams-installations';
 export * from './use-tunnel';
 export * from './use-chrome-connections';
+export * from './use-browser-accounts';
+export * from './use-session-browser';
 export * from './use-admin-sandboxes';
 export * from './use-authenticated-preview-url';
 export * from './use-static-file-preview';

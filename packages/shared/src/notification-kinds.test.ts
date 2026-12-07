@@ -22,7 +22,9 @@ describe('notification kinds', () => {
 
   test('isNotificationKind accepts only the known kinds', () => {
     expect(isNotificationKind('shared')).toBe(true);
-    expect(isNotificationKind('mention')).toBe(true);
+    expect(isNotificationKind('channel_failed')).toBe(true);
+    // Retired kinds: `artifact_comment` (2026-11-06), `mention` with the calendar (2026-12-04).
+    expect(isNotificationKind('mention')).toBe(false);
     expect(isNotificationKind('artifact_comment')).toBe(false);
     expect(isNotificationKind(1)).toBe(false);
   });
@@ -53,8 +55,8 @@ describe('effectiveNotificationPreferences', () => {
     }
     // A channel whose messages start no session: its managers hear it by email at once.
     expect(DEFAULT_NOTIFICATION_PREFERENCES.channel_failed).toEqual({ push: true, email: true });
-    // A mention names one person: mailed in the digest when still unread.
-    expect(DEFAULT_NOTIFICATION_PREFERENCES.mention).toEqual({ push: true, email: true });
+    // `mention` left with the calendar (2026-12-04): no default for it.
+    expect('mention' in DEFAULT_NOTIFICATION_PREFERENCES).toBe(false);
   });
 
   test('a delivery may set the email default of its kind; a saved choice still wins', () => {

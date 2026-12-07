@@ -33,10 +33,19 @@ const writeResult = (fn: 'postBlocks' | 'updateBlocks') => async (...args: unkno
     : { ok: false, ts: null, error: rejectError };
 };
 
+// conversations.replies: the thread as Slack returns it before the answer lands.
+// A read, kept apart from `calls`, which lists the writes in order.
+let thread: unknown = [];
+const threadReads: unknown[][] = [];
+
 mock.module('../channels/slack-api', () => ({
   addReaction: rec('addReaction'),
   removeReaction: rec('removeReaction'),
   setAssistantStatus: async () => {},
+  threadMessages: async (...args: unknown[]) => {
+    threadReads.push(args);
+    return thread;
+  },
   joinChannel: rec('joinChannel'),
   postMessage: rec('postMessage'),
   postBlocks: rec('postBlocks'),
@@ -77,6 +86,8 @@ const fns = () => calls.map((c) => c.fn);
 const blockTypes = (call: { args: unknown[] } | undefined, index: number) =>
   ((call?.args[index] ?? []) as Array<{ type: string }>).map((b) => b.type);
 afterEach(() => {
+  thread = [];
+  threadReads.length = 0;
   calls.length = 0;
   failFn = null;
   rejectError = 'invalid_blocks';
@@ -452,4 +463,53 @@ describe('plain posts do not acquire a block fallback', () => {
       expect(fns()).toContain('removeReaction');
     });
   }
+});
+
+describe('finalizeTurn — one set of buttons per thread', () => {
+  const controls = { type: 'actions', block_id: 'answer_controls', elements: [{ type: 'button', action_id: 'session_open' }] };
+  const body = { type: 'rich_text', elements: [] };
+  const olderAnswer = { ts: '100.5', text: 'the earlier answer', blocks: [body, controls] };
+
+  test('a new answer takes the buttons: the older answer keeps its body and text, without them', async () => {
+    thread = [{ ts: '100.0', text: 'the question', blocks: [] }, olderAnswer];
+    await finalizeTurn(makeHandle(), { answer: 'here you go' });
+
+    const post = calls.find((c) => c.fn === 'postBlocks')!;
+    expect((post.args[3] as Array<{ block_id?: string }>).at(-1)!.block_id).toBe('answer_controls');
+    const retire = calls.filter((c) => c.fn === 'updateBlocks');
+    expect(retire.map((c) => [c.args[2], c.args[3], c.args[4]])).toEqual([['100.5', 'the earlier answer', [body]]]);
+    expect(threadReads.map((args) => args.slice(1))).toEqual([['C1', '100.0']]);
+  });
+
+  test('a report-turn status post loses its buttons the same way', async () => {
+    const status = { ts: '100.6', text: 'status', blocks: [body, { ...controls, block_id: 'follow_up_controls' }] };
+    thread = [{ ts: '100.0', text: 'q', blocks: [] }, status];
+    await finalizeTurn(makeHandle(), { answer: 'done' });
+    expect(calls.filter((c) => c.fn === 'updateBlocks').map((c) => [c.args[2], c.args[4]])).toEqual([['100.6', [body]]]);
+  });
+
+  test('the plan message that takes the answer keeps the buttons; only the older answer loses them', async () => {
+    thread = [{ ts: '100.0', text: 'q', blocks: [] }, olderAnswer, { ts: 'plan.ts', text: 'Working on it…', blocks: [] }];
+    const handle = makeHandle({ ts: 'plan.ts', steps: [{ type: 'task_update', id: 'step-0', title: 'Reading', status: 'in_progress' }] });
+    await finalizeTurn(handle, { answer: 'here you go' });
+
+    const updates = calls.filter((c) => c.fn === 'updateBlocks');
+    expect(updates.map((c) => c.args[2])).toEqual(['plan.ts', '100.5']);
+    expect((updates[0]!.args[4] as Array<{ block_id?: string }>).at(-1)!.block_id).toBe('answer_controls');
+    expect(updates[1]!.args[4]).toEqual([body]);
+  });
+
+  test('an answer Slack refused leaves the older buttons where they are', async () => {
+    thread = [{ ts: '100.0', text: 'q', blocks: [] }, olderAnswer];
+    overrides.postBlocks = undefined;
+    await finalizeTurn(makeHandle(), { answer: 'here you go' });
+    expect(calls.filter((c) => c.fn === 'updateBlocks')).toEqual([]);
+  });
+
+  test('a thread Slack does not let us read still gets its answer', async () => {
+    thread = { error: 'missing_scope' };
+    await finalizeTurn(makeHandle(), { answer: 'here you go' });
+    expect(fns()).toContain('postBlocks');
+    expect(calls.filter((c) => c.fn === 'updateBlocks')).toEqual([]);
+  });
 });

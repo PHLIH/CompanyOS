@@ -7,13 +7,15 @@
  *      (Vercel): Kortix's document URL as a public client, no registration.
  *
  * A vendor that registers only clients it approved (Figma) is refused before
- * any request. The catalogue-client case (no registration endpoint) stays in
- * `oauth2-store.ts`: it reads the connection from the database.
+ * any request. A server with no registration endpoint is `oauth2-store.ts`'s
+ * case: a catalogue app's Kortix client (it reads the connection from the
+ * database), else `clientMetadataDocumentApplication` with no endpoint (tldraw).
  */
 import type { OAuth2ApplicationInput, OAuth2ClientRegistrationInput } from '@kortix/api-contract';
 import { HTTPException } from 'hono/http-exception';
 import type { NativeOAuth2ClientUrls } from './oauth2-callback-url';
-import { clientMetadataDocumentIsFetchable } from './oauth2-client-metadata';
+import { clientMetadataDocumentEndpoints, clientMetadataDocumentIsFetchable } from './oauth2-client-metadata';
+import { issuerSharesResourceSite } from './oauth2-issuer-site';
 import { closedRegistrationMessage, closedRegistrationVendor } from './oauth2-closed-registration';
 import { type OAuth2LifecycleRuntime, fetchAuthorizationServerMetadata } from './oauth2-lifecycle';
 import { OAuth2RegistrationRefusedError, registerOAuth2Client } from './oauth2-registration';
@@ -23,6 +25,8 @@ export async function dynamicClientApplication(
   registrationEndpoint: string,
   urls: NativeOAuth2ClientUrls,
   runtime: OAuth2LifecycleRuntime = {},
+  /** The MCP server the connection stores; the CIMD fallback requires its site. */
+  resourceUrl?: string,
 ): Promise<OAuth2ApplicationInput> {
   const closedVendor = closedRegistrationVendor(registrationEndpoint);
   if (closedVendor) throw new HTTPException(400, { message: closedRegistrationMessage(closedVendor) });
@@ -30,7 +34,13 @@ export async function dynamicClientApplication(
     return await registeredApplication(registration, registrationEndpoint, urls, runtime);
   } catch (error) {
     if (!(error instanceof OAuth2RegistrationRefusedError)) throw error;
-    const document = await clientMetadataDocumentApplication(registration, registrationEndpoint, urls.clientMetadataUrl, runtime);
+    const document = await clientMetadataDocumentApplication(
+      registration,
+      registrationEndpoint,
+      urls.clientMetadataUrl,
+      runtime,
+      resourceUrl,
+    );
     if (document) return document;
     const message = `The authorization server ${new URL(registrationEndpoint).hostname} refused to register Kortix as an OAuth client (${error.reason}). Connect with an API token instead.`;
     throw new HTTPException(400, {
@@ -85,35 +95,31 @@ async function registeredApplication(
 
 /**
  * Kortix's Client ID Metadata Document as a public client (CIMD), or null.
- * The authorization server's own metadata, fetched here, must read CIMD and
- * name the registration endpoint that refused and the issuer discovery
- * resolved; the request's word is not enough. Null too when no server can
- * fetch the document (an http or private-host API).
+ * The authorization server's own metadata, fetched here, must read CIMD, own
+ * the endpoints that receive the code and the token
+ * (`clientMetadataDocumentEndpoints`), and name the issuer discovery resolved;
+ * the request's word is not enough. With a `registrationEndpoint` (the one
+ * that refused Kortix) the metadata must name that endpoint. Without one the
+ * metadata must name none (tldraw): a server that registers Kortix keeps
+ * registration as its path. On both paths the issuer must sit on the site
+ * of `resourceUrl`, the MCP server the connection stores. Null too when no
+ * server can fetch the document (an http or private-host API).
  */
 export async function clientMetadataDocumentApplication(
   registration: OAuth2ClientRegistrationInput,
-  registrationEndpoint: string,
+  registrationEndpoint: string | undefined,
   clientMetadataUrl: string,
   runtime: OAuth2LifecycleRuntime = {},
+  resourceUrl?: string,
 ): Promise<OAuth2ApplicationInput | null> {
   if (!clientMetadataDocumentIsFetchable(clientMetadataUrl) || !registration.discovery_url) return null;
   const metadata = await fetchAuthorizationServerMetadata(registration.discovery_url, runtime).catch(() => null);
-  const { authorization_url: authorizationUrl, token_url: tokenUrl } = metadata?.application ?? {};
-  if (!metadata?.client_id_metadata_document_supported || !authorizationUrl || !tokenUrl) return null;
-  // Every CIMD server accepts this one client_id, so the servers that receive
-  // the code (token) and the token (revocation) must be the consent page's
-  // owner: the consent page on the issuer's host, the others on it or a
-  // subdomain of it (Vercel: vercel.com authorizes, api.vercel.com issues tokens).
-  const revocationUrl = metadata.application.revocation_url;
-  const issuerHost = URL.parse(metadata.issuer ?? '')?.hostname;
-  const ownedByIssuer = (url: string) => {
-    const host = new URL(url).hostname;
-    return host === issuerHost || host.endsWith(`.${issuerHost}`);
-  };
-  if (!issuerHost || new URL(authorizationUrl).hostname !== issuerHost) return null;
-  if (![tokenUrl, ...(revocationUrl ? [revocationUrl] : [])].every(ownedByIssuer)) return null;
+  const endpoints = metadata ? clientMetadataDocumentEndpoints(metadata) : null;
+  if (!metadata || !endpoints) return null;
   if (metadata.registration_endpoint !== registrationEndpoint) return null;
+  if (!issuerSharesResourceSite(metadata.issuer, resourceUrl)) return null;
   if (registration.issuer && metadata.issuer !== registration.issuer) return null;
+  const { authorizationUrl, tokenUrl, revocationUrl } = endpoints;
   return {
     ...(metadata.issuer ? { issuer: metadata.issuer } : {}),
     discovery_url: registration.discovery_url,

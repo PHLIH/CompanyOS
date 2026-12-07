@@ -6,6 +6,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./built-in-connectors": "./src/built-in-connectors.ts",
     "./audit-labels": "./src/audit-labels.ts",
     "./my-kortix-agent": "./src/my-kortix-agent.ts",
     "./channel-descriptors": "./src/channel-descriptors.ts",
@@ -52,7 +53,8 @@
     "./session/attachment-tile": "./src/session/attachment-tile.ts",
     "./session/tool-row-text": "./src/session/tool-row-text.ts",
     "./session/session-starter": "./src/session/session-starter.ts",
-    "./session/stop-refusal": "./src/session/stop-refusal.ts"
+    "./session/stop-refusal": "./src/session/stop-refusal.ts",
+    "./session-access": "./src/session-access.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsgo.tsbuildinfo",

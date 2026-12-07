@@ -33,6 +33,7 @@
     "./access/access/principal-picker": "./src/access/access/principal-picker.tsx",
     "./access/access/workspace-role-dialog": "./src/access/access/workspace-role-dialog.tsx",
     "./access/iam/add-github-account-dialog": "./src/access/iam/add-github-account-dialog.tsx",
+    "./access/iam/data-boundary-card": "./src/access/iam/data-boundary-card.tsx",
     "./access/iam/managed-git-notice": "./src/access/iam/managed-git-notice.tsx",
     "./access/iam/session-oversight-card": "./src/access/iam/session-oversight-card.tsx",
     "./access/sharing-picker": "./src/access/sharing-picker.tsx",
@@ -51,6 +52,7 @@
     "./button": "./src/primitives/button.tsx",
     "./button-group": "./src/primitives/button-group.tsx",
     "./calendar": "./src/primitives/calendar.tsx",
+    "./callout": "./src/primitives/callout.tsx",
     "./card": "./src/primitives/card.tsx",
     "./chain-of-thought": "./src/primitives/chain-of-thought.tsx",
     "./changes": "./src/changes/index.ts",
@@ -257,6 +259,7 @@
     "./internal/components/mobile-store-qr": "./src/internal/components/mobile-store-qr.tsx",
     "./internal/components/nav-rail": "./src/internal/components/nav-rail.tsx",
     "./internal/desktop/desktop-back-button": "./src/internal/desktop/desktop-back-button.tsx",
+    "./internal/desktop/desktop-history-controls": "./src/internal/desktop/desktop-history-controls.tsx",
     "./internal/desktop/titlebar-control": "./src/internal/desktop/titlebar-control.ts",
     "./internal/files/session-drive-files": "./src/internal/files/session-drive-files.ts",
     "./internal/files/types": "./src/internal/files/types.ts",
@@ -266,8 +269,8 @@
     "./internal/hooks/channels/use-channels-installations": "./src/internal/hooks/channels/use-channels-installations.ts",
     "./internal/hooks/channels/use-email-inboxes": "./src/internal/hooks/channels/use-email-inboxes.ts",
     "./internal/hooks/connectors/use-add-managed-account": "./src/internal/hooks/connectors/use-add-managed-account.ts",
-    "./internal/hooks/connectors/use-pipedream-connect-member": "./src/internal/hooks/connectors/use-pipedream-connect-member.ts",
-    "./internal/hooks/connectors/use-pipedream-connect-project": "./src/internal/hooks/connectors/use-pipedream-connect-project.ts",
+    "./internal/hooks/connectors/use-connect-member-account": "./src/internal/hooks/connectors/use-connect-member-account.ts",
+    "./internal/hooks/connectors/use-connect-project-account": "./src/internal/hooks/connectors/use-connect-project-account.ts",
     "./internal/hooks/index": "./src/internal/hooks/index.ts",
     "./internal/hooks/projects/new-session-guard": "./src/internal/hooks/projects/new-session-guard.ts",
     "./internal/hooks/projects/use-new-project-session": "./src/internal/hooks/projects/use-new-project-session.ts",
@@ -338,6 +341,7 @@
     "./internal/lib/use-permission": "./src/internal/lib/use-permission.ts",
     "./internal/lib/use-project-can": "./src/internal/lib/use-project-can.ts",
     "./internal/lib/utils/clipboard": "./src/internal/lib/utils/clipboard.ts",
+    "./internal/lib/utils/download": "./src/internal/lib/utils/download.ts",
     "./internal/lib/utils/file-utils": "./src/internal/lib/utils/file-utils.ts",
     "./internal/lib/utils/focus-without-scroll": "./src/internal/lib/utils/focus-without-scroll.ts",
     "./internal/lib/utils/sandbox-proxy": "./src/internal/lib/utils/sandbox-proxy.ts",
@@ -392,6 +396,7 @@
     "./lib/icon-config": "./src/lib/icon-config.ts",
     "./lib/telemetry": "./src/lib/telemetry.ts",
     "./lib/utils": "./src/lib/utils.ts",
+    "./lib/z-stack": "./src/lib/z-stack.tsx",
     "./list": "./src/primitives/list.tsx",
     "./loading": "./src/primitives/loading.tsx",
     "./local-time": "./src/primitives/local-time.tsx",
@@ -453,7 +458,6 @@
     "./session/models/model-grouping": "./src/session/models/model-grouping.ts",
     "./session/models/model-search-empty": "./src/session/models/model-search-empty.tsx",
     "./session/models/model-selector": "./src/session/models/model-selector.tsx",
-    "./session/panel/audit/audit-credential-label": "./src/session/panel/audit/audit-credential-label.ts",
     "./session/panel/easy/detail-view": "./src/session/panel/easy/detail-view.tsx",
     "./session/participants/session-participants": "./src/session/participants/session-participants.tsx",
     "./session/prompts/session-approval-review": "./src/session/prompts/session-approval-review.ts",
@@ -532,13 +536,14 @@
     "./workspace": "./src/workspace/index.ts",
     "./workspace/admin/project-admin-dashboard": "./src/workspace/admin/project-admin-dashboard.tsx",
     "./workspace/admin/workspace-settings-rail": "./src/workspace/admin/workspace-settings-rail.tsx",
-    "./workspace/calendar/calendar-page": "./src/workspace/calendar/calendar-page.tsx",
+    "./workspace/bots/bots-page": "./src/workspace/bots/bots-page.tsx",
     "./workspace/home/access-requests-bell": "./src/workspace/home/access-requests-bell.tsx",
     "./workspace/home/first-chat": "./src/workspace/home/first-chat.tsx",
     "./workspace/home/mobile-app-promo": "./src/workspace/home/mobile-app-promo.tsx",
     "./workspace/home/onboarding-art": "./src/workspace/home/onboarding-art.tsx",
     "./workspace/home/sandbox-picker": "./src/workspace/home/sandbox-picker.tsx",
     "./workspace/home/welcome-body": "./src/workspace/home/welcome-body.tsx",
+    "./workspace/home/workspace-onboarding-steps": "./src/workspace/home/workspace-onboarding-steps.ts",
     "./workspace/inbox/workspace-inbox": "./src/workspace/inbox/workspace-inbox.tsx",
     "./workspace/layout/project-files-skeleton": "./src/workspace/layout/project-files-skeleton.tsx",
     "./workspace/layout/project-home": "./src/workspace/layout/project-home.tsx",
@@ -628,6 +633,10 @@
         "types": "./dist/access/iam/add-github-account-dialog.d.ts",
         "import": "./dist/access/iam/add-github-account-dialog.js"
       },
+      "./access/iam/data-boundary-card": {
+        "types": "./dist/access/iam/data-boundary-card.d.ts",
+        "import": "./dist/access/iam/data-boundary-card.js"
+      },
       "./access/iam/managed-git-notice": {
         "types": "./dist/access/iam/managed-git-notice.d.ts",
         "import": "./dist/access/iam/managed-git-notice.js"
@@ -699,6 +708,10 @@
       "./calendar": {
         "types": "./dist/primitives/calendar.d.ts",
         "import": "./dist/primitives/calendar.js"
+      },
+      "./callout": {
+        "types": "./dist/primitives/callout.d.ts",
+        "import": "./dist/primitives/callout.js"
       },
       "./card": {
         "types": "./dist/primitives/card.d.ts",
@@ -1515,6 +1528,10 @@
         "types": "./dist/internal/desktop/desktop-back-button.d.ts",
         "import": "./dist/internal/desktop/desktop-back-button.js"
       },
+      "./internal/desktop/desktop-history-controls": {
+        "types": "./dist/internal/desktop/desktop-history-controls.d.ts",
+        "import": "./dist/internal/desktop/desktop-history-controls.js"
+      },
       "./internal/desktop/titlebar-control": {
         "types": "./dist/internal/desktop/titlebar-control.d.ts",
         "import": "./dist/internal/desktop/titlebar-control.js"
@@ -1551,13 +1568,13 @@
         "types": "./dist/internal/hooks/connectors/use-add-managed-account.d.ts",
         "import": "./dist/internal/hooks/connectors/use-add-managed-account.js"
       },
-      "./internal/hooks/connectors/use-pipedream-connect-member": {
-        "types": "./dist/internal/hooks/connectors/use-pipedream-connect-member.d.ts",
-        "import": "./dist/internal/hooks/connectors/use-pipedream-connect-member.js"
+      "./internal/hooks/connectors/use-connect-member-account": {
+        "types": "./dist/internal/hooks/connectors/use-connect-member-account.d.ts",
+        "import": "./dist/internal/hooks/connectors/use-connect-member-account.js"
       },
-      "./internal/hooks/connectors/use-pipedream-connect-project": {
-        "types": "./dist/internal/hooks/connectors/use-pipedream-connect-project.d.ts",
-        "import": "./dist/internal/hooks/connectors/use-pipedream-connect-project.js"
+      "./internal/hooks/connectors/use-connect-project-account": {
+        "types": "./dist/internal/hooks/connectors/use-connect-project-account.d.ts",
+        "import": "./dist/internal/hooks/connectors/use-connect-project-account.js"
       },
       "./internal/hooks/index": {
         "types": "./dist/internal/hooks/index.d.ts",
@@ -1839,6 +1856,10 @@
         "types": "./dist/internal/lib/utils/clipboard.d.ts",
         "import": "./dist/internal/lib/utils/clipboard.js"
       },
+      "./internal/lib/utils/download": {
+        "types": "./dist/internal/lib/utils/download.d.ts",
+        "import": "./dist/internal/lib/utils/download.js"
+      },
       "./internal/lib/utils/file-utils": {
         "types": "./dist/internal/lib/utils/file-utils.d.ts",
         "import": "./dist/internal/lib/utils/file-utils.js"
@@ -2054,6 +2075,10 @@
       "./lib/utils": {
         "types": "./dist/lib/utils.d.ts",
         "import": "./dist/lib/utils.js"
+      },
+      "./lib/z-stack": {
+        "types": "./dist/lib/z-stack.d.ts",
+        "import": "./dist/lib/z-stack.js"
       },
       "./list": {
         "types": "./dist/primitives/list.d.ts",
@@ -2292,10 +2317,6 @@
       "./session/models/model-selector": {
         "types": "./dist/session/models/model-selector.d.ts",
         "import": "./dist/session/models/model-selector.js"
-      },
-      "./session/panel/audit/audit-credential-label": {
-        "types": "./dist/session/panel/audit/audit-credential-label.d.ts",
-        "import": "./dist/session/panel/audit/audit-credential-label.js"
       },
       "./session/panel/easy/detail-view": {
         "types": "./dist/session/panel/easy/detail-view.d.ts",
@@ -2597,9 +2618,9 @@
         "types": "./dist/workspace/admin/workspace-settings-rail.d.ts",
         "import": "./dist/workspace/admin/workspace-settings-rail.js"
       },
-      "./workspace/calendar/calendar-page": {
-        "types": "./dist/workspace/calendar/calendar-page.d.ts",
-        "import": "./dist/workspace/calendar/calendar-page.js"
+      "./workspace/bots/bots-page": {
+        "types": "./dist/workspace/bots/bots-page.d.ts",
+        "import": "./dist/workspace/bots/bots-page.js"
       },
       "./workspace/home/access-requests-bell": {
         "types": "./dist/workspace/home/access-requests-bell.d.ts",
@@ -2624,6 +2645,10 @@
       "./workspace/home/welcome-body": {
         "types": "./dist/workspace/home/welcome-body.d.ts",
         "import": "./dist/workspace/home/welcome-body.js"
+      },
+      "./workspace/home/workspace-onboarding-steps": {
+        "types": "./dist/workspace/home/workspace-onboarding-steps.d.ts",
+        "import": "./dist/workspace/home/workspace-onboarding-steps.js"
       },
       "./workspace/inbox/workspace-inbox": {
         "types": "./dist/workspace/inbox/workspace-inbox.d.ts",

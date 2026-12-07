@@ -959,7 +959,23 @@
     "every15Min": "Cada 15 minutos",
     "everyHour": "cada hora",
     "dailyAt9Am": "Todos los días a las 9 a.m.",
-    "weekdays9Am": "Días laborables 9 a.m."
+    "weekdays9Am": "Días laborables 9 a.m.",
+    "pausedNotice": {
+      "title": "Los activadores están en pausa",
+      "bodyReminder": "Este recordatorio está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+      "bodyTrigger": "Este activador está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+      "bodyMany": "Estas programaciones están guardadas, pero no se ejecutarán hasta que se reanuden los activadores de este espacio de trabajo.",
+      "resume": "Reanudar todos los activadores",
+      "runThisOne": "Ejecutar solo este",
+      "runThese": "Ejecutar solo estos",
+      "askOwner": "Un propietario o administrador puede reanudarlos.",
+      "askManager": "Cualquier persona que gestione este espacio de trabajo puede reanudarlos.",
+      "runningWhilePaused": "Se ejecuta mientras los activadores están en pausa",
+      "confirmTitle": "¿Reanudar todos los activadores?",
+      "confirmDescription": "Los activadores en pausa para este espacio de trabajo vuelven a ejecutarse. Los que pausaste uno a uno siguen en pausa. Una programación perdida durante la pausa se ejecuta una vez.",
+      "resumeFailed": "No se pudieron reanudar los activadores. Inténtalo de nuevo.",
+      "exemptFailed": "No se pudo permitir que este se ejecute. Inténtalo de nuevo."
+    }
   },
   "files": {
     "title": "Archivos",
@@ -1146,6 +1162,7 @@
   "account": {
     "title": "Cuenta",
     "preferences": "Preferencias",
+    "personalPreferences": "Preferencias personales",
     "sounds": "Sonidos",
     "richAnswers": "Respuestas enriquecidas",
     "workspace": "Espacio de trabajo",
@@ -1338,6 +1355,8 @@
     "name": "Nombre del espacio de trabajo",
     "billing": "Facturación",
     "billingAndMembers": "Facturación y miembros",
+    "access": "Acceso al workspace",
+    "management": "Administración",
     "onWeb": "En kortix.com",
     "members": "Miembros",
     "git": "Git",
@@ -1357,7 +1376,9 @@
       "serverTitle": "No se pudo abrir tu espacio de trabajo",
       "serverBody": "Vuelve a intentarlo o abre otro espacio de trabajo.",
       "signInAgain": "Volver a iniciar sesión"
-    }
+    },
+    "restoreFailed": "No se pudo restaurar este espacio de trabajo",
+    "setUpFailed": "No se pudo configurar este espacio de trabajo"
   },
   "artifacts": {
     "title": "Artefactos",
@@ -1370,7 +1391,8 @@
     },
     "type": {
       "doc": "Documento",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Archivo"
     },
     "loadError": "No se pudieron cargar los artefactos.",
     "retry": "Reintentar",
@@ -1409,7 +1431,28 @@
     "askAgent": "Preguntar a la IA",
     "askAgentRemove": "Quitar {{title}}",
     "askAgentLoadError": "No se pudo adjuntar «{{title}}». Tócalo para reintentar o quítalo.",
-    "askAgentLoading": "«{{title}}» aún se está adjuntando. Vuelve a enviar en un momento."
+    "askAgentLoading": "«{{title}}» aún se está adjuntando. Vuelve a enviar en un momento.",
+    "download": "Descargar",
+    "fileNoPreview": "Descarga el archivo para abrirlo en este dispositivo."
+  },
+  "library": {
+    "title": "Biblioteca",
+    "search": "Buscar en la biblioteca",
+    "kindSection": "Tipo",
+    "showSection": "Mostrar",
+    "kind": {
+      "all": "Todo",
+      "doc": "Documentos",
+      "slides": "Diapositivas",
+      "sheet": "Hojas",
+      "page": "Páginas",
+      "app": "Apps"
+    },
+    "empty": "Tu biblioteca aún está vacía",
+    "emptyFiltered": "No hay coincidencias",
+    "loadError": "No se pudo cargar la biblioteca.",
+    "openAppError": "No se pudo abrir esta app",
+    "clearFilter": "Vuelve a mostrar todo"
   },
   "review": {
     "risk": {

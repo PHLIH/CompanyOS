@@ -667,9 +667,6 @@ export function ReviewCenter({
   onOpenSession,
   onRecoverChange,
   recoveringCrId,
-  onUndoMerge,
-  onMergeAgain,
-  undoPendingCrId,
   onRefresh,
   isLoading,
   isFetching,
@@ -751,12 +748,6 @@ export function ReviewCenter({
   /** Connected mode: start a recovery session for a conflicted change. */
   onRecoverChange?: (item: Extract<ReviewItem, { kind: 'change' }>, conflicts: string[]) => void;
   recoveringCrId?: string | null;
-  /** Connected mode: undo a merged change (the host confirms first). */
-  onUndoMerge?: (item: Extract<ReviewItem, { kind: 'change' }>) => void;
-  /** Connected mode: merge an undone change again. */
-  onMergeAgain?: (item: Extract<ReviewItem, { kind: 'change' }>) => void;
-  /** The change whose undo or merge again is in flight. */
-  undoPendingCrId?: string | null;
   /** Connected mode: force an immediate poll instead of waiting for the
    *  interval — the "Live" indicator doubles as this refresh affordance. */
   onRefresh?: () => void;
@@ -803,7 +794,7 @@ export function ReviewCenter({
   const [riskFilter, setRiskFilter] = useState<ReviewRisk | 'all'>('all');
   const tRisk = useTranslations('hardcodedUi.reviewRisk');
   const tFail = useTranslations('hardcodedUi.mergeFailure');
-  const tUndo = useTranslations('hardcodedUi.reviewUndo');
+  const tChange = useTranslations('sessionUi.changeRequest');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const tPane = useTranslations('hardcodedUi.reviewPane');
@@ -1233,12 +1224,6 @@ export function ReviewCenter({
     return !!item && verdictAllowed(item, verdict);
   };
 
-  /** The number of a loaded change, by its `cr_id`: names the change that carried a merge. */
-  const changeNumber = (crId: string) => {
-    const found = items.find((i) => i.kind === 'change' && i.detail.crId === crId);
-    return found?.kind === 'change' ? found.detail.number : undefined;
-  };
-
   const actions: ReviewActions = {
     resolve: (id, status, message, feedback) => {
       const verdict = statusToVerdict(status);
@@ -1262,10 +1247,6 @@ export function ReviewCenter({
     openSession: onOpenSession,
     recoverChange: onRecoverChange,
     recoveringCrId,
-    undoMerge: onUndoMerge,
-    mergeAgain: onMergeAgain,
-    undoPendingCrId,
-    changeNumber,
     allows: verdictAllowed,
     connected,
     pendingId,
@@ -1589,7 +1570,7 @@ export function ReviewCenter({
       note={notMerged.get(item.id)}
       mergeNote={
         item.kind === 'change' && item.status === 'approved'
-          ? mergeNote(item.detail, (key, values) => tUndo(key as never, values as never), changeNumber)
+          ? mergeNote(item.detail, (key, values) => tChange(key as never, values as never))
           : null
       }
       selection={
@@ -2211,6 +2192,7 @@ export function ReviewCenter({
                     if (!query) setSearchOpen(false);
                   }}
                   placeholder={tI18nComplete.raw('text49c266baaaa7')}
+                  aria-label={tI18nComplete.raw('text49c266baaaa7')}
                   variant="popover"
                   size="sm"
                 />

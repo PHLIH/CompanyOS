@@ -74,6 +74,19 @@ export const AGENT_BROWSER_PLUGIN_CONFIG = {
 export const AGENT_BROWSER_PLUGIN_CONFIG_B64 = btoa(JSON.stringify(AGENT_BROWSER_PLUGIN_CONFIG));
 
 /**
+ * `AGENT_BROWSER_PLUGINS` for a box whose agent browses in its session's cloud
+ * browser (the `platinum_browser` flag; apps/api/src/projects/lib/feature-flag-env.ts):
+ * the same `kortix` plugin, also a browser provider (`browser.launch`,
+ * `browser.close`: apps/cli/src/commands/browser-provider.ts). The variable
+ * REPLACES the baked config's plugin list, so the credential plugin stays in it.
+ * Set with `AGENT_BROWSER_PROVIDER=kortix`; the baked config is unchanged, so a
+ * box without the flag (and the image itself) is exactly as before.
+ */
+export const AGENT_BROWSER_SESSION_BROWSER_PLUGINS = JSON.stringify(
+  AGENT_BROWSER_PLUGIN_CONFIG.plugins.map((plugin) => ({ ...plugin, capabilities: [...plugin.capabilities, 'browser.provider'] })),
+);
+
+/**
  * Hardcoded "platform default" Dockerfile. Used when a session boots from
  * Kortix's default template — no user customization, just Ubuntu plus the
  * Kortix runtime layer on top. The workspace gets cloned at boot.
@@ -215,15 +228,14 @@ export function kortixWorkstationTooling(opts: KortixToolchainLayerOpts): string
     // This ~150MB Chromium download sits DIRECTLY on top of the deterministic
     // apt + pip floors and DELIBERATELY ABOVE everything below it: a
     // NON-DETERMINISTIC layer (an install that churns mtimes, a RUN text with a
-    // fresh credential) must never sit above it. The providers'
-    // build caches are CONTENT-ADDRESSED (Daytona especially — it has no
-    // Docker-style instruction-text cache and no `swapAgent` fast path), so ANY
-    // non-deterministic layer BUSTS the cache for everything chained BELOW it.
+    // fresh credential) must never sit above it. The provider's
+    // build cache is CONTENT-ADDRESSED, so ANY non-deterministic layer BUSTS
+    // the cache for everything chained BELOW it.
     //
     // The kortix-agent SOURCE feeds the snapshot fingerprint (see
     // AGENT_RUNTIME_ARTIFACTS in apps/api/src/snapshots/templates.ts), so any
-    // agent-server code change mints a BRAND-NEW snapshot name → a full rebuild on
-    // Daytona (no agent-swap). If Chromium sat below a non-deterministic layer (as it did
+    // agent-server code change mints a BRAND-NEW snapshot name, and a build
+    // without the agent-swap fast path rebuilds in full. If Chromium sat below a non-deterministic layer (as it did
     // through v0.10.11), every such rebuild MISSED cache and re-downloaded ~150MB
     // from cdn.playwright.dev — overrunning the session-ready window and breaking
     // fresh-sandbox boots (the v0.10.11 "session never starts" incident). Keeping
@@ -246,7 +258,7 @@ export function kortixWorkstationTooling(opts: KortixToolchainLayerOpts): string
     // fetch can miss under any network hiccup / contended CDN — observed live as
     // "Downloading Chrome for Testing ... timed out after 30000ms" failing the
     // whole bake. 30 minutes gives real headroom for the one cold-cache fetch
-    // under contention (staging observed this stalling on slower Daytona egress);
+    // under contention (staging observed this stalling on slow sandbox egress);
     // the retry loop below is the second line of defense for a transient failure
     // within that window.
     '    PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=1800000',
@@ -454,7 +466,7 @@ export function buildDefaultSandboxTemplate(spec: SandboxSpec = {}): SandboxTemp
 
 /**
  * Hardware spec for the sandbox, read from `environments` entries in
- * kortix.yaml. Fields map onto Daytona's snapshot `Resources` (vCPU cores,
+ * kortix.yaml. Fields map onto the provider's template resources (vCPU cores,
  * memory & disk in GiB). GPU is intentionally omitted. Every field is
  * optional; an unset field uses the platform default.
  */

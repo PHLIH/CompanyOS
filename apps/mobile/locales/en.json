@@ -1002,7 +1002,23 @@
     "dailyAt9Am": "Daily at 9 AM",
     "weekdays9Am": "Weekdays 9 AM",
     "noTriggersConfigured": "No triggers configured",
-    "setupTriggersToAutomate": "Set up triggers to automate this worker"
+    "setupTriggersToAutomate": "Set up triggers to automate this worker",
+    "pausedNotice": {
+      "title": "Triggers are paused",
+      "bodyReminder": "This reminder is saved, but it won't run until triggers in this workspace resume.",
+      "bodyTrigger": "This trigger is saved, but it won't run until triggers in this workspace resume.",
+      "bodyMany": "These schedules are saved, but they won't run until triggers in this workspace resume.",
+      "resume": "Resume all triggers",
+      "runThisOne": "Run just this one",
+      "runThese": "Run just these",
+      "askOwner": "An owner or admin can resume them.",
+      "askManager": "Anyone who manages this workspace can resume them.",
+      "runningWhilePaused": "Runs while triggers are paused",
+      "confirmTitle": "Resume all triggers?",
+      "confirmDescription": "Triggers paused for this workspace start running again. Triggers you paused one by one stay paused. A schedule missed while paused runs once.",
+      "resumeFailed": "Could not resume triggers. Try again.",
+      "exemptFailed": "Could not let this one run. Try again."
+    }
   },
   "files": {
     "title": "Files",
@@ -1146,6 +1162,7 @@
   "account": {
     "title": "Settings",
     "preferences": "Preferences",
+    "personalPreferences": "Personal preferences",
     "sounds": "Sounds",
     "richAnswers": "Rich answers",
     "workspace": "Workspace",
@@ -1339,6 +1356,8 @@
     "name": "Workspace name",
     "billing": "Billing",
     "billingAndMembers": "Billing and members",
+    "access": "Workspace access",
+    "management": "Management",
     "onWeb": "On kortix.com",
     "members": "Members",
     "git": "Git",
@@ -1358,7 +1377,9 @@
       "serverTitle": "Could not open your workspace",
       "serverBody": "Try again, or open another workspace.",
       "signInAgain": "Sign in again"
-    }
+    },
+    "restoreFailed": "Couldn't restore this workspace",
+    "setUpFailed": "Couldn't set up this workspace"
   },
   "artifacts": {
     "title": "Artifacts",
@@ -1371,7 +1392,8 @@
     },
     "type": {
       "doc": "Doc",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "File"
     },
     "loadError": "Could not load artifacts.",
     "retry": "Try again",
@@ -1410,7 +1432,28 @@
     "askAgent": "Ask AI",
     "askAgentRemove": "Remove {{title}}",
     "askAgentLoadError": "Couldn't attach “{{title}}”. Tap it to try again, or remove it.",
-    "askAgentLoading": "“{{title}}” is still attaching. Send again in a moment."
+    "askAgentLoading": "“{{title}}” is still attaching. Send again in a moment.",
+    "download": "Download",
+    "fileNoPreview": "Download the file to open it on this device."
+  },
+  "library": {
+    "title": "Library",
+    "search": "Search library",
+    "kindSection": "Kind",
+    "showSection": "Show",
+    "kind": {
+      "all": "All",
+      "doc": "Docs",
+      "slides": "Slides",
+      "sheet": "Sheets",
+      "page": "Pages",
+      "app": "Apps"
+    },
+    "empty": "Nothing in your library yet",
+    "emptyFiltered": "Nothing matches",
+    "loadError": "Could not load your library.",
+    "openAppError": "Could not open this app",
+    "clearFilter": "Shows everything again"
   },
   "review": {
     "risk": {

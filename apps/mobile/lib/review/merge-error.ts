@@ -5,7 +5,7 @@
  *
  * The merge route answers every refusal with `{ error, code, ... }` (the C1
  * contract of the review system build): `MERGE_CONFLICT` adds `conflicts`,
- * `CR_NOT_OPEN` adds `status`. A refusal means nothing was merged. A failure
+ * `CR_NOT_OPEN` adds `status`, and `CR_ALREADY_MERGED` says another merge won. A refusal means nothing was merged. A failure
  * with no code (network, timeout) leaves the outcome unknown, and the
  * sentence says so.
  *
@@ -33,6 +33,8 @@ const BY_CODE: Record<string, string> = {
   git_mirror_unavailable: 'review.mergeError.gitUnavailable',
   CR_MERGE_FAILED: 'review.mergeError.failed',
   CR_RISK_NOT_LOW: 'review.mergeError.riskNotLow',
+  CR_ALREADY_MERGED: 'review.mergeError.alreadyMerged',
+  CR_HEAD_NOT_PUSHED: 'review.mergeError.headMoved',
 };
 
 /** The sentence a failed merge toasts, as an i18n key and its values. */

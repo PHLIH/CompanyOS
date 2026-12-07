@@ -1,5 +1,6 @@
 'use client';
 
+import { isBuiltInConnector } from '@kortix/shared/built-in-connectors';
 import { NewEntityMenu } from '../shared/new-entity-menu';
 import {
   newConfigPrompt,
@@ -88,12 +89,11 @@ import { CatalogNoMatch } from '../shared/catalog/catalog-empty-state';
 import { useTunnelConnections } from '@kortix/sdk/react';
 import { useSlashFocus } from '../../internal/hooks';
 import {
-  connectorDisplayName,
   connectorSummary,
+  useConnectorDisplayName,
   filterConnectors,
   type ConnectorScope,
 } from './connector-filter';
-import { ConnectorMovesBanner } from './connector-moves-banner';
 import {
   appHref,
   appRefFromEntry,
@@ -125,8 +125,7 @@ type CatalogKindFilter = keyof typeof CATALOG_KIND_FILTERS;
  * The click-gated Add form, split out of this route's initial chunk.
  *
  * It lives in `customize/sections/connectors-view.tsx` — 5,075 lines whose own
- * import list pulls `@pipedream/sdk/browser`, `HighlightedCode` (shiki) and
- * `PoliciesPanel`. An ES module is all-or-nothing to the bundler, so one `import` line puts that
+ * import list pulls `HighlightedCode` (shiki) and `PoliciesPanel`. An ES module is all-or-nothing to the bundler, so one `import` line puts that
  * entire graph in front of a page that paints a grid of cards.
  * `connector-identity.tsx` was lifted out of that file for exactly this
  * reason; a static import here is the edge that puts it straight back.
@@ -164,9 +163,8 @@ function ModalFormFallback() {
  * `dynamic` for the same reason the form above is, and more urgently: its
  * `EmailConnectForm` import reaches `customize/sections/connectors-view.tsx`,
  * the same 5,075-line module the Add modal's form lives in. A static import
- * would put that whole graph — `@pipedream/sdk/browser`, shiki, `PoliciesPanel`
- * — in front of the catalogue grid for every visitor, including the ones who
- * never open this tab. All is the landing scope, so this is click-gated
+ * would put that whole graph — shiki, `PoliciesPanel` — in front of the
+ * catalogue grid for every visitor, including the ones who never open this tab. All is the landing scope, so this is click-gated
  * in the common case; a deep link (`?scope=channels`) pays one chunk fetch and
  * gets `ChannelsFallback` while it lands.
  */
@@ -301,6 +299,7 @@ export function ConnectorsPage({
   rowControl?: (slug: string) => ReactNode | undefined;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
+  const connectorDisplayName = useConnectorDisplayName();
   const tAgentScope = useI18nTranslations('agentScope');
   const tTabs = useI18nTranslations('agentEditor.tabs');
   const agentScoped = surface.kind === 'agent' && grant !== undefined;
@@ -440,12 +439,17 @@ export function ConnectorsPage({
   // The machine list answers 503 on a deployment with computers disabled, so
   // the Computer card shows only where a computer can be connected.
   const computersEnabled = useTunnelConnections({ refetchInterval: false }).isSuccess;
-  const catalog = useCatalog(projectId, query, {
+  const fullCatalog = useCatalog(projectId, query, {
     enabled: catalogActive,
     computers: computersEnabled,
     oneClick,
     kinds,
   });
+  // Built-in connectors (Kortix, Kortix Toolbox) are in every workspace: never a catalogue card.
+  const catalog = useMemo(
+    () => ({ ...fullCatalog, entries: fullCatalog.entries.filter((entry) => !isBuiltInConnector(entry.slug.replace(/-/g, '_'))) }),
+    [fullCatalog],
+  );
 
   const filtered = useMemo(
     () => filterConnectors(connectors, { query, describe: describeConnector }),
@@ -602,9 +606,10 @@ export function ConnectorsPage({
   const scopeTabs =
     visibleScopes.length > 1 ? (
       <Tabs value={scope} onValueChange={(value) => setScope(value as ConnectorScope)}>
-        <TabsList>
+        {/* The Triggers page's filter tabs: secondary, sm, text-xs triggers. */}
+        <TabsList type="secondary" size="sm" className="justify-start">
           {visibleScopes.map((value) => (
-            <TabsTrigger key={value} value={value}>
+            <TabsTrigger key={value} value={value} className="text-xs">
               {tPages(SCOPE_LABEL[value])}
             </TabsTrigger>
           ))}
@@ -791,10 +796,7 @@ export function ConnectorsPage({
           ) : catalogActive ? (
             catalogSection
           ) : (
-            <>
-              <ConnectorMovesBanner projectId={projectId} />
-              {listBody(filtered)}
-            </>
+            listBody(filtered)
           )}
 
           <AddMcpServerDialog

@@ -41,7 +41,9 @@ import {
   splitSessionLogTurnWork,
   isNoGroupActivityTool,
   toolCallMetadata,
+  toolCallBrowserRequest,
   toolCallConnectorSignIns,
+  toolCallScheduledTriggers,
   toolKind,
   normalizeActivityToolName,
 } from '@kortix/sdk';
@@ -54,7 +56,7 @@ import {
   StopCircleIcon,
 } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
-import { Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AfterFirstPromptContext } from './after-first-prompt';
 import { type TranscriptAuthor, TranscriptRowsContext } from './transcript-rows';
 import { messageWorkerIds, WorkerStatusRows } from './show-work';
@@ -120,7 +122,17 @@ import { parseNoticeBatch, parseSubagentNotice, type NoticeBatchItem, type Subag
 import { SubagentNoticeRow } from '../turn/subagent-notice-row';
 import { NoticeBatchGroup } from '../turn/notice-batch-group';
 import { PeerMessageRow } from '../turn/peer-message-row';
-import { ParkedAnswerRow, parseParkedQuestionAnswer, type ParkedQuestionAnswer } from '../turn/answered-question-step';
+import {
+  AnsweredQuestionStep,
+  isAnsweredQuestionCall,
+  isParkedAnswerShownInCall,
+  ParkedAnswerRow,
+  ParkedAnswersContext,
+  parseParkedQuestionAnswer,
+  questionKey,
+  type ParkedAnswers,
+  type ParkedQuestionAnswer,
+} from '../turn/answered-question-step';
 import { parsePeerMessagePrompt, SPACE_POST_SUMMARY, type PeerMessagePromptInfo } from '@kortix/shared';
 import { ToolPartRenderer, TurnLiveContext } from '../tool/tool-renderers';
 import {
@@ -134,6 +146,7 @@ import { imageDigestsShownByImageGen, imagePathsShownByImageGen, sessionLogImage
 import { recoveredShellFailures } from '../turn/recovered-failures';
 import { type SentAttachment } from '../composer/sent-attachment-previews';
 import { cn } from '../../lib/utils';
+import { ChainOfThought, ChainOfThoughtStep } from '../../primitives/chain-of-thought';
 import {
   type KortixSystemMessage,
   type SessionReport,
@@ -165,6 +178,7 @@ import { isOptimisticSessionPrompt, useRuntimeReady, useSessionPrompts, useSessi
 import { CodeBlockEndpoints, SandboxUrlDetector } from '../media/sandbox-url-detector';
 import { resolveLastTurnWorking } from '../composer/session-composer-readiness';
 import { HarnessSwitchMarker, RestoreNoteMarker, TurnFullText, type FullTextState } from './session-history';
+import { callArmedWhilePaused, keepPauseCardsOpen, useLiveSchedulingPaused } from '../tool/scheduling-pause-notice';
 
 /** The agent whose mark stands in when a row does not name its agent. */
 const DEFAULT_AGENT_SLUG = 'kortix';
@@ -250,65 +264,15 @@ function SystemMessageIndicator({ messages }: { messages: KortixSystemMessage[] 
 // Answered question card — collapsible summary of completed Q&A
 // ============================================================================
 
+/** An answered question outside the work steps: the same chain row its tool call draws, never a card. */
 function AnsweredQuestionCard({ call }: { call: ToolCallBlock }) {
-  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
-  const [expanded, setExpanded] = useState(false);
-  const input = (call.input ?? {}) as { questions?: unknown };
-  const metadata = toolCallMetadata(call) as { answers?: unknown };
-  const questions: Array<{ question: string; options?: { label: string }[] }> = Array.isArray(
-    input.questions,
-  )
-    ? input.questions
-    : [];
-  const answers: string[][] = Array.isArray(metadata.answers) ? metadata.answers : [];
-  if (questions.length === 0 || answers.length === 0) return null;
-
-  const answeredCount = answers.filter((a) => a.length > 0).length;
-
+  if (!isAnsweredQuestionCall(call)) return null;
   return (
-    <Disclosure
-      variant="outline"
-      className="bg-card overflow-hidden"
-      open={expanded}
-      onOpenChange={setExpanded}
-    >
-      <DisclosureTrigger variant="outline">
-        <Button
-          type="button"
-          variant="popover"
-          className="bg-card flex h-auto w-full items-center justify-start gap-1.5 rounded-none px-4 py-2 text-left"
-        >
-          <span className="text-foreground text-xs font-medium">
-            {tI18nComplete.raw('text9a72221a2747')}
-          </span>
-          <span className="text-muted-foreground text-xs tabular-nums">
-            {answeredCount} {tI18nComplete.raw('text68c780cd132a')}
-          </span>
-          <ChevronDown
-            className={cn(
-              'text-muted-foreground ml-auto shrink-0 transition-transform',
-              expanded && 'rotate-180',
-            )}
-          />
-        </Button>
-      </DisclosureTrigger>
-      <DisclosureContent variant="outline" contentClassName="border-border border-t">
-        <div className="space-y-2 px-3.5 py-2">
-          {questions.map((q, i) => {
-            const answer = answers[i] || [];
-            const answerText = answer.join(', ') || tI18nComplete.raw('text7e49c68db30e');
-            return (
-              <div key={q.question} className="space-y-0.5">
-                <div className="[&_*]:!text-muted-foreground [&_strong]:!text-muted-foreground [&_code]:!text-xs [&_li]:!my-0 [&_ol]:!my-0 [&_p]:!my-0 [&_p]:!text-xs [&_p]:!leading-relaxed [&_p]:!text-pretty [&_ul]:!my-0">
-                  <UnifiedMarkdown content={q.question} trust="agent" />
-                </div>
-                <p className="text-foreground text-sm font-medium text-pretty">{answerText}</p>
-              </div>
-            );
-          })}
-        </div>
-      </DisclosureContent>
-    </Disclosure>
+    <ChainOfThought>
+      <ChainOfThoughtStep>
+        <AnsweredQuestionStep call={call} />
+      </ChainOfThoughtStep>
+    </ChainOfThought>
   );
 }
 
@@ -558,6 +522,13 @@ interface SessionTurnProps {
   /** A run's other turn, drawn whole under the turn that started the agents. */
   runMember?: boolean;
 }
+
+/**
+ * Over an agent run's turns, when the reader folds finished work (KRTX-4975): whether the run's one
+ * "Worked for" line is open. The turn that started the run draws that line; it and every report turn
+ * fold their work under it instead of drawing a line each. `null`: a turn folds its own work.
+ */
+const RunWorkFoldContext = createContext<boolean | null>(null);
 
 /** A `send_message` call: the agent relaying between colleagues. Inside a run it is noise. */
 function isRelayCall(block: SessionLogBlock): boolean {
@@ -1153,6 +1124,31 @@ export function promptTexts(message: SessionLogMessage): PromptText[] {
   });
 }
 
+/**
+ * Every parked question's answer in the loaded transcript, and the question
+ * calls it can attach to. The question call draws its answer in place; the
+ * answer's own row stays only when its call is not loaded (an older page).
+ */
+export function buildParkedAnswers(turns: ReadonlyArray<Pick<SessionLogTurn, 'user' | 'blocks'>>): ParkedAnswers {
+  const byQuestion = new Map<string, ParkedQuestionAnswer>();
+  const askedQuestions = new Set<string>();
+  for (const turn of turns) {
+    for (const t of promptTexts(turn.user)) {
+      if (!t.synthetic) continue;
+      const answer = parseParkedQuestionAnswer(t.text);
+      const first = answer?.questions[0];
+      if (answer && first) byQuestion.set(questionKey(first.question), answer);
+    }
+    for (const block of turn.blocks) {
+      if (block.type !== 'tool_call' || !isQuestionTool(block.name)) continue;
+      const input = block.input as { questions?: Array<{ question?: unknown }> } | null;
+      const first = Array.isArray(input?.questions) ? input.questions[0]?.question : undefined;
+      if (typeof first === 'string') askedQuestions.add(questionKey(first));
+    }
+  }
+  return { byQuestion, askedQuestions };
+}
+
 /** The user side of the turn: the worker-run report, the system pills, the
  *  bubble's visibility, and the command pill. */
 function useTurnUserContent({
@@ -1463,12 +1459,15 @@ function useTurnSegments({
   shouldUseInlineContent,
   permissions,
   sessionId,
+  schedulingPaused,
 }: {
   blocks: TurnModelState['blocks'];
   answeredQuestionCallsById: TurnAnsweredState['answeredQuestionCallsById'];
   shouldUseInlineContent: boolean;
   permissions: PermissionRequest[];
   sessionId: string;
+  /** The project pauses its triggers now (`useLiveSchedulingPaused`). */
+  schedulingPaused: boolean;
 }) {
 // Parts with a pending permission need a visible, actionable surface — they
 // must never fold into a collapsed burst. Answered questions are NOT
@@ -1491,8 +1490,13 @@ const standaloneCallIds = useMemo(() => {
       ids.add(permission.tool.callID);
     }
   }
+  // A call that armed a schedule while triggers were paused: its paused card
+  // waits on the person, so the call stands alone, out of its burst.
+  for (const block of blocks) {
+    if (block.type === 'tool_call' && callArmedWhilePaused(toolCallScheduledTriggers(block), schedulingPaused)) ids.add(block.call_id);
+  }
   return ids;
-}, [permissions, sessionId]);
+}, [permissions, sessionId, blocks, schedulingPaused]);
 /**
  * The turn's blocks, cut into bursts / standalone tools / text.
  *
@@ -1689,6 +1693,7 @@ function TurnUserBlock(
   },
 ) {
   const { userContent, noticeInWork } = props;
+  const parkedAnswers = useContext(ParkedAnswersContext);
   const { sessionReport, noticeBatch, subagentNotice, peerMessage, parkedAnswer, systemMessages, hasVisibleUserContent } = userContent;
   // P5.6: the note a partial restore left for the agent is a notice, not a person's prompt.
   if (isSessionLogRestoreNote(props.turn.user)) return <RestoreNoteMarker />;
@@ -1705,7 +1710,8 @@ function TurnUserBlock(
       ) : peerMessage ? (
         <PeerMessageRow info={peerMessage} />
       ) : parkedAnswer ? (
-        <ParkedAnswerRow answer={parkedAnswer} />
+        // The question's own call draws this answer when it is loaded.
+        !isParkedAnswerShownInCall(parkedAnswers, parkedAnswer) && <ParkedAnswerRow answer={parkedAnswer} />
       ) : (
         sessionReport && <TurnSessionReport report={sessionReport} />
       ))}
@@ -1837,11 +1843,14 @@ function TurnToolBlocks(
   // "Worked for" line; its deliverables and its final words stay open. Off by default.
   const foldFinishedWork = useUserPreferencesStore((s) => s.preferences.foldFinishedWork === true);
   const workSplit = useMemo(
-    () => (foldFinishedWork ? splitSessionLogTurnWork(segments, { working }) : null),
+    () => (foldFinishedWork ? keepPauseCardsOpen(splitSessionLogTurnWork(segments, { working })) : null),
     [foldFinishedWork, segments, working],
   );
   const folded = useMemo(() => new Set(workSplit?.work ?? []), [workSplit]);
-  const [workOpen, setWorkOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  // A turn of an agent run folds under the run's one line (KRTX-4975).
+  const runOpen = useContext(RunWorkFoldContext);
+  const workOpen = runOpen ?? ownOpen;
   // Settled turns only: while the turn runs, the next step has not happened yet.
   const recovered = useMemo(
     () => (working ? NO_RECOVERED_CALLS : recoveredShellFailures(turnBlocks(turn))),
@@ -1932,11 +1941,11 @@ function TurnToolBlocks(
             return (
               <Fragment key={node.key}>
                 {failedHere}
-                {segment === workSplit?.work[0] && (
+                {segment === workSplit?.work[0] && runOpen === null && (
                   <TurnWorkFold
                     durationMs={sessionTurnDurationMs(turn)}
                     open={workOpen}
-                    onToggle={() => setWorkOpen((open) => !open)}
+                    onToggle={() => setOwnOpen((open) => !open)}
                   />
                 )}
                 {/* Folded work stays mounted, hidden: a toggle remounts nothing. */}
@@ -1994,7 +2003,7 @@ function segmentRendersSomething(segment: SessionLogSegment): boolean {
  */
 export function messageOnlySegments(
   segments: TurnSegments,
-  options: { working: boolean; permissions: readonly PermissionRequest[] },
+  options: { working: boolean; permissions: readonly PermissionRequest[]; schedulingPaused?: boolean },
 ): TurnSegments {
   const visible = segments.filter(segmentRendersSomething);
   const kept = (segment: SessionLogSegment) => {
@@ -2007,7 +2016,11 @@ export function messageOnlySegments(
       isNoGroupActivityTool(segment.block.name) ||
       !!getPermissionForTool(options.permissions, segment.block.call_id) ||
       // The call that started a connector sign-in: its Connect card waits on the person.
-      toolCallConnectorSignIns(segment.block).length > 0
+      toolCallConnectorSignIns(segment.block).length > 0 ||
+      // The agent's request_human: its take-over card waits on the person too.
+      toolCallBrowserRequest(segment.block) !== null ||
+      // The call that armed a schedule while triggers were paused: its paused card does too.
+      callArmedWhilePaused(toolCallScheduledTriggers(segment.block), options.schedulingPaused === true)
     );
   };
   // Settled: the agent's own words stay where it said them (the sentences between its steps), then
@@ -2768,12 +2781,14 @@ function SessionTurnImpl(props: SessionTurnProps) {
         : deriveTurnSources([model.blocks, ...(props.runTurns ?? []).map(turnBlocks)].flat().filter(isToolCallBlock)),
     [model.working, model.blocks, props.runTurns],
   );
+  const schedulingPaused = useLiveSchedulingPaused(model.blocks);
   const segments = useTurnSegments({
     blocks: model.blocks,
     answeredQuestionCallsById: answered.answeredQuestionCallsById,
     shouldUseInlineContent: answered.shouldUseInlineContent,
     permissions,
     sessionId,
+    schedulingPaused,
   });
   // Inside an agent run, the agent's relays between colleagues (`send_message`) are noise:
   // the reports say what happened (KRTX-4732).
@@ -2795,6 +2810,15 @@ function SessionTurnImpl(props: SessionTurnProps) {
     [liveInSteps, sessionId, liveLabel, liveStartedAt],
   );
   const { runTurns, agentRun } = props;
+  // "Fold finished work" over an agent run (KRTX-4975): the run reads as one piece of work, so the
+  // turn that started it draws one "Worked for" line, the run's whole time, and its own work and
+  // every report's fold under it. A report turn draws no line of its own. While the turn or the
+  // run works, nothing folds and no line draws.
+  const foldFinishedWork = useUserPreferencesStore((s) => s.preferences.foldFinishedWork === true);
+  const [runOpen, setRunOpen] = useState(false);
+  const runWorking = model.working || !!agentRun?.live;
+  const runFold = foldFinishedWork && agentRun && runTurns?.length ? runWorking || runOpen : null;
+  const inRunFold = useContext(RunWorkFoldContext);
   // The run's report turns, after this turn's own, each whole and in call order: its notice, its
   // steps and its words (KRTX-4732, KRTX-5238). Memoized members only need a shallow prop
   // comparison when their host streams. The turn working on a report draws its own live line.
@@ -2842,7 +2866,8 @@ function SessionTurnImpl(props: SessionTurnProps) {
   if (props.runMember) {
     return (
       <div data-testid="agent-run-member" className="flex min-w-0 flex-col gap-3">
-        {noticeRow}
+        {/* A report is work: under a closed run line it folds with the steps it led to. */}
+        {noticeRow && <div className={cn('min-w-0', inRunFold === false && !model.working && 'hidden')}>{noticeRow}</div>}
         <GenuiTelemetryContext.Provider value={genuiTelemetry}>
           <LiveStepsContext.Provider value={liveSteps}>
             <TurnToolBlocks {...props} model={model} segments={turnSegments} conversationDensity={conversationDensity} errorRow={errorRow} />
@@ -2901,7 +2926,7 @@ function SessionTurnImpl(props: SessionTurnProps) {
     const messagesOnly = rows.messagesOnly === true;
     // Messages only: the agent's words and deliverables, never its work.
     const shownSegments = messagesOnly
-      ? messageOnlySegments(segments, { working: model.working, permissions })
+      ? messageOnlySegments(segments, { working: model.working, permissions, schedulingPaused })
       : segments;
     const showAnswer = messagesOnly
       ? model.working ||
@@ -3060,6 +3085,10 @@ function SessionTurnImpl(props: SessionTurnProps) {
       {/* Model switches happened while the turn worked, so they sit above
           its work and its answer, not under the answer. */}
       <TurnFallbackRows working={model.working} events={props.servedModel?.fallbacks} />
+      {runFold !== null && agentRun && !runWorking && (
+        <TurnWorkFold durationMs={agentRun.durationMs} open={runOpen} onToggle={() => setRunOpen((open) => !open)} />
+      )}
+      <RunWorkFoldContext.Provider value={runFold}>
       <GenuiTelemetryContext.Provider value={genuiTelemetry}>
         <LiveStepsContext.Provider value={liveSteps}>
           <TurnToolBlocks {...props} model={model} segments={turnSegments} conversationDensity={conversationDensity} workNotice={workNotice} errorRow={errorRow} />
@@ -3072,6 +3101,7 @@ function SessionTurnImpl(props: SessionTurnProps) {
           <Fragment key={member.key}>{member.node}</Fragment>
         ))}
       </GenuiTelemetryContext.Provider>
+      </RunWorkFoldContext.Provider>
       {/* The busy row says the agent itself works. While only its agents work, their rows say so:
           a busy row under a finished answer read as the agent still working. */}
       <TurnFooter {...props} sources={sources} errorPlaced liveInSteps={liveInSteps} model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
@@ -3146,7 +3176,11 @@ export const TranscriptTurnRow = memo(function TranscriptTurnRow({
   return (
     <TurnViewport
       turnId={turnId}
-      className={viewportClassName}
+      // The viewport's `content-visibility:auto` clips paint at its box. An 8px
+      // bleed (margin out, padding back in) keeps content in place and gives
+      // room to the action bar's hover fill, which is pulled left to align its
+      // glyph with the text. The rows layout has no side padding to bleed into.
+      className={cn(!rows && '-mx-2 px-2', viewportClassName)}
       continues={turnProps.turn.compaction !== null || turnProps.turn.continues !== null}
     >
       {continuedWith && !rows?.messagesOnly && (

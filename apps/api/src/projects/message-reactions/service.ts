@@ -91,6 +91,8 @@ export async function chooseQuestionOption(input: ReactionTarget & {
   option: string;
   emoji: string;
   caller: ApprovalCaller;
+  /** Throws when the person may not run the agent of the session that hears the pick (`assertMayRunSessionAgent`). */
+  mayRunAgent?: (sessionId: string) => Promise<void>;
 }): Promise<ReactionAnswer> {
   const questionId = input.questionId;
   const question = await getPendingQuestion(input.projectId, questionId);
@@ -103,6 +105,8 @@ export async function chooseQuestionOption(input: ReactionTarget & {
   if (!mayDecideAsk(input.caller, sessions, { session_id: question.sessionId, surface_session_id: input.sessionId })) {
     return { status: 'not_allowed', question_id: questionId };
   }
+  // A pick answers the question, and the answer runs the asking session's agent.
+  await input.mayRunAgent?.(question.sessionId);
   const tappable = tappableQuestion(question.questions);
   const quorum = tappable ? questionQuorum(tappable.quorum, false) : null;
   const key = { sessionId: input.sessionId, messageKey: `question:${questionId}`, userId: input.userId };
@@ -145,6 +149,9 @@ export async function chooseQuestionOption(input: ReactionTarget & {
     question: { sessionId: question.sessionId, requestId: question.requestId, questions: question.questions },
     answers: [[input.option]],
     userId: input.userId,
+    // A person picked in the app (both callers refuse session tokens): delivery
+    // checks again that they may run the agent it runs.
+    checkSenderAgent: true,
   });
   if (!answered.ok) return { status: 'already_answered', question_id: questionId };
   return { status: 'answered', question_id: questionId, option: input.option, delivery: answered.delivery };
@@ -191,7 +198,13 @@ export async function chatReactionMayAnswer(input: {
  * add of the same reaction is a no-op.
  */
 export async function addReaction(
-  input: ReactionTarget & { emoji: string; caller: ApprovalCaller; confirm?: boolean },
+  input: ReactionTarget & {
+    emoji: string;
+    caller: ApprovalCaller;
+    confirm?: boolean;
+    /** Throws when the person may not run the agent a pick or a confirmation starts (`assertMayRunSessionAgent`). */
+    mayRunAgent?: (sessionId: string) => Promise<void>;
+  },
 ): Promise<{ answer: ReactionAnswer | null }> {
   const questionId = questionIdOfKey(input.messageKey);
   const intent = answerIntent(input.emoji);
@@ -227,7 +240,13 @@ export async function addReaction(
  * One answer per reply: a second yes or no, from anyone, is only stored. The
  * agent heard it, so its next turn's context does not repeat it.
  */
-async function confirmReply(input: ReactionTarget & { emoji: string; intent: AnswerIntent }): Promise<ReactionAnswer> {
+async function confirmReply(input: ReactionTarget & {
+  emoji: string;
+  intent: AnswerIntent;
+  mayRunAgent?: (sessionId: string) => Promise<void>;
+}): Promise<ReactionAnswer> {
+  // The confirmation starts the agent's turn: the person must be one who may run it.
+  await input.mayRunAgent?.(input.sessionId);
   const [earlier] = await db
     .select({ reactionId: sessionMessageReactions.reactionId })
     .from(sessionMessageReactions)
@@ -267,6 +286,8 @@ async function confirmReply(input: ReactionTarget & { emoji: string; intent: Ans
       // Context for the agent, not words to draw: the thread shows the reaction under the reply.
       parts: [{ type: 'text', text, synthetic: true }],
       userId: input.userId,
+      // A person confirmed in the app: delivery checks again that they may run the agent it runs.
+      checkSenderAgent: true,
     },
     { wait: false },
   );
@@ -413,11 +434,14 @@ async function reactorNames(userIds: string[]): Promise<Map<string, string>> {
 const THUMBS_UP: readonly string[] = ['👍', '❤️', '🎉', '🙌', '🔥', '💯'];
 const THUMBS_DOWN: readonly string[] = ['👎'];
 
+/** The days `agentFeedback` counts back by default. */
+export const AGENT_FEEDBACK_DAYS = 30;
+
 /**
  * Positive and negative reactions on an agent's replies in the last `days`
  * days. Question answers and votes do not count.
  */
-export async function agentFeedback(projectId: string, agentName: string, days = 30): Promise<{ up: number; down: number; days: number }> {
+export async function agentFeedback(projectId: string, agentName: string, days = AGENT_FEEDBACK_DAYS): Promise<{ up: number; down: number; days: number }> {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const rows = await db
     .select({ emoji: sessionMessageReactions.emoji, count: sql<number>`count(*)::int` })

@@ -8,7 +8,10 @@ import { addedManifestErrors, manifestIssueSummary } from '../manifest-io';
 import { featureDisabledBody, requireFeatureFlag } from '../../feature-flags/gate';
 import { resolveFeatureFlag } from '../../feature-flags/registry';
 import { loadProjectAgents } from '../agents';
-import { assertMayRunAgent } from '../lib/agent-access';
+import { assertMayRunAgent, resolveAndAuthorizeAgent } from '../lib/agent-access';
+import { eventBytesSpent } from '../../events/log';
+import { TRIGGER_RUN_PAYLOAD_MAX_BYTES } from '../events/handler-runs';
+import { authorizeHandlerAgent, handlerAppProblem, pinnedSessionAgent } from '../lib/handler-agent';
 import { PROJECT_ACTIONS } from '../../iam';
 import { auth, errors, json, lenientBody } from '../../openapi';
 import { EVENT_BODY_KEYS, TRIGGER_MANIFEST_KEYS, TRIGGER_PATCH_SHAPE, TYPE_SPECIFIC_BODY_KEYS } from './trigger-patch-body';
@@ -25,15 +28,14 @@ import {
   projectsApp,
 } from '../lib/app';
 import { guardSession } from '../lib/http-session-access';
+import { patchNeedsSourceCheck, triggerSourceProblem } from '../lib/trigger-source-access';
 import { withProjectGitAuth } from '../lib/git';
 import { resolveSessionAgentName } from '../lib/session-create';
 import { requestAuditContext } from '../lib/serializers';
 import { readJsonObject } from '../../shared/http-body';
 import {
   draftToSpec,
-  fireGitTrigger,
   loadTriggersForResponse,
-  markGitTriggerFired,
   mergeTriggerPayload,
   parseTriggerDraft,
   removeTriggerFromManifest,
@@ -44,15 +46,13 @@ import {
   triggerFilterMatches,
   type TriggerFireSource,
   upsertTriggerInManifest,
-  validateAppTriggerTarget,
 } from '../lib/triggers';
 import { clearTriggerAutoPause } from '../lib/trigger-run-caps';
 import { gateTriggerSetup } from '../lib/trigger-setup-pause';
 // From the leaf, not the barrel: suites that stub '../lib/triggers' by listing
 // its exports would otherwise lose this name.
-import { ACCOUNT_STATE_FIRE_CODES, PINNED_SESSION_UNAVAILABLE, markGitTriggerAttemptFailed } from '../lib/trigger-fire';
-import { raiseTriggerAlert } from '../lib/trigger-alerts';
-import { recordTriggerRun, triggerRunFromFire } from '../trigger-execution-store';
+import { ACCOUNT_STATE_FIRE_CODES, PINNED_SESSION_UNAVAILABLE } from '../lib/trigger-fire';
+import { fireTriggerNow } from '../lib/trigger-fire-now';
 import {
   TRIGGER_RUN_STATUSES,
   type TriggerRunApiStatus,
@@ -61,7 +61,6 @@ import {
   triggerRunApiStatus,
   loadTriggerRunForReplay,
 } from '../trigger-runs';
-import { appEventPromptPreamble } from '../lib/monitor-events';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { annotateAuditEvent } from '../../shared/audit-scope';
 import { deleteTriggerWatchers, triggerWatcherOf, upsertTriggerWatcher } from '../lib/trigger-watchers';
@@ -70,7 +69,7 @@ import { logger } from '../../lib/logger';
 import type { AppEnv } from '../../types';
 import { validateWebhookSecretConfiguration } from '../lib/webhook-secret-policy';
 import { reconcileProjectTriggerRuntime } from '../trigger-runtime-catalog';
-import { connectorInfo, eventPayload, eventPromptPreamble } from '../trigger-events/deliver';
+import { connectorInfo, eventPayload } from '../trigger-events/payload';
 import { unknownSourceMessage } from '../trigger-events/registry';
 import { listAppEventTypes, listConnectorEventTypes, listEventApps, validateEventTrigger } from '../trigger-events/catalog';
 import { reconcileEventSubscriptions } from '../trigger-events/subscriptions';
@@ -87,9 +86,11 @@ import {
   extractTriggers,
   findProjectTriggerBySlug,
 } from '../triggers';
-import { capturePersonEvent } from './product-events';
+import { captureActorEvent } from '../../analytics/actor-event';
 import { workspaceIdParam } from '../../shared/route-params';
-import { metadataMerge, projectsView, updateProjectRowsReturning } from '../../workspaces/rows';
+import { AGENT_RESUME_REFUSAL } from '../../accounts/automation-pause';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { setProjectTriggersPaused } from '../lib/trigger-scheduler-state';
 
 /**
  * The person who created or edited a trigger follows its alerts (KRTX-1742).
@@ -124,6 +125,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers',
+      operationId: 'triggers.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'List project triggers',
       ...auth,
@@ -160,6 +164,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/event-apps',
+      operationId: 'triggers.event_apps.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'List the apps that can trigger an event',
       description:
@@ -240,6 +247,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/event-types',
+      operationId: 'triggers.event_types.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'List the connector events a connector or an app can trigger on',
       description: 'Send `connector` (a project connector slug) or `app` (an app of an event source, no connector needed) with an optional `source`, not both.',
@@ -320,8 +330,11 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/triggers',
+      operationId: 'triggers.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
-      summary: 'Create a project trigger (cron, webhook, event or app)',
+      summary: 'Create a project trigger (a schedule, a webhook, a connector event or any workspace event)',
       description:
         'Create a trigger. It is committed to kortix.yaml. Send name, type and prompt_template, plus cron, secret_env or run by type.',
       ...auth,
@@ -329,7 +342,7 @@ export function registerTriggersRoutes(): void {
         params: z.object({ workspaceId: z.string() }),
         body: { content: { 'application/json': { schema: lenientBody({
             name: z.string().openapi({ description: 'Trigger name. The slug derives from it.' }),
-            type: z.enum(['cron', 'webhook', 'monitor', 'event', 'app']).openapi({ description: 'cron runs on a schedule, webhook runs on an HTTP call, monitor supervises a command, event runs when an app event happens on a connector, app runs when an App of this project emits an event.' }),
+            type: z.enum(['cron', 'webhook', 'event', 'log', 'app', 'change_request']).openapi({ description: 'What the trigger waits for. cron: a schedule. webhook: an HTTP call to its URL. event: a connector event (Gmail, GitHub…). log: any workspace event type or glob in events (an App\'s are app.<slug>.<name>, a merge is change_request.merged, custom ones such as lead.*). app and change_request are legacy forms of log, still accepted.' }),
             prompt_template: z.string().openapi({ description: 'Prompt the agent receives on each fire. Webhook payload templates like {{ body.x }} are allowed.' }),
             slug: z.string().optional().openapi({ description: 'Explicit slug (a-z, 0-9, _, -). Defaults to a slug of name.' }),
             agent: z.string().optional().openapi({ description: 'Agent to run. Default "default".' }),
@@ -349,8 +362,8 @@ export function registerTriggersRoutes(): void {
             run: z.string().optional().openapi({ description: 'Repo-relative command a monitor supervises. Required for a monitor.' }),
             mode: z.enum(['poll', 'stream']).optional().openapi({ description: 'Monitor mode. Required for a monitor.' }),
             interval: z.string().optional().openapi({ description: 'Poll period such as 5m. Monitors with mode poll only.' }),
-            expect_event_within: z.string().optional().openapi({ description: 'App triggers only, 5m or more, such as 30m: no App event for this long tells the trigger\'s watchers once; the next event clears it.' }),
-            app: z.string().optional().openapi({ description: 'Slug of the App whose events fire the trigger. Required for an app trigger.' }),
+            expect_event_within: z.string().optional().openapi({ description: 'A trigger that hears one App (events app.<slug>.…, or a legacy app trigger), 5m or more, such as 30m: no App event for this long tells the trigger\'s watchers once; the next event clears it.' }),
+            app: z.string().optional().openapi({ description: 'Legacy app triggers only: the App whose events fire it. Prefer type log with events ["app.<slug>.*"].' }),
             target: z.object({ app: z.string(), path: z.string().optional(), method: z.enum(['POST', 'GET']).optional(), payload: z.record(z.string(), z.any()).optional() }).nullish().openapi({ description: 'Call an App instead of running an agent: each fire wakes the App and sends the payload to method path (default POST /). prompt_template is then optional.' }),
             session_mode: z.enum(['fresh', 'reuse', 'pinned', 'keyed']).optional().openapi({ description: 'Whether each fire starts a new session, reuses one, pins one, or keys by session_key.' }),
             session_id: z.string().optional().openapi({ description: 'Session to pin when session_mode is pinned.' }),
@@ -396,12 +409,15 @@ export function registerTriggersRoutes(): void {
         const problem = await validateEventTrigger(projectId, draft.event);
         if (problem) return c.json({ error: problem }, 400);
       }
+      // The writer must hold each action an event the source can match asks for.
+      const sourceProblem = await triggerSourceProblem(c, loaded, draft);
+      if (sourceProblem) return c.json({ error: sourceProblem.error }, sourceProblem.status);
       if (draft.type === 'app' && draft.app) {
-        const problem = await validateAppTriggerTarget(projectId, draft.app);
+        const problem = await handlerAppProblem(c, loaded, draft.app);
         if (problem) return c.json({ error: problem }, 400);
       }
       if (draft.target) {
-        const problem = await validateAppTriggerTarget(projectId, draft.target.app);
+        const problem = await handlerAppProblem(c, loaded, draft.target.app);
         if (problem) return c.json({ error: problem }, 400);
       }
       if (draft.type === 'webhook' && draft.secretEnv) {
@@ -419,6 +435,8 @@ export function registerTriggersRoutes(): void {
       // A `pinned` trigger may only target a session of THIS project that the
       // author may see — never a nonexistent, another project's, or another
       // member's private session. Every fire prompts that session.
+      // A trigger never runs wider than its creator: the agent it starts (`default` resolved), or
+      // for a pinned trigger the pinned session's own agent, which is what every fire prompts.
       if (draft.sessionMode === 'pinned' && draft.pinnedSessionId) {
         const pinned = await guardSession(c, loaded, draft.pinnedSessionId, 'read');
         if (!pinned.ok) {
@@ -427,6 +445,9 @@ export function registerTriggersRoutes(): void {
             400,
           );
         }
+        await resolveAndAuthorizeAgent(c, loaded, projectId, null, pinned.session.row.agentName, PROJECT_ACTIONS.PROJECT_TRIGGER_CREATE, pinned.session.row.spaceId);
+      } else if (!draft.target) {
+        await authorizeHandlerAgent(c, loaded, draft.agent, PROJECT_ACTIONS.PROJECT_TRIGGER_CREATE);
       }
 
       let committedManifest: ParsedManifest | undefined;
@@ -457,7 +478,7 @@ export function registerTriggersRoutes(): void {
       }
       if (!committedManifest) throw new Error('trigger create completed without a manifest');
       const createdSpecs = extractTriggers(committedManifest).specs;
-      await reconcileProjectTriggerRuntime(projectId, createdSpecs);
+      const reconciled = await reconcileProjectTriggerRuntime(projectId, createdSpecs);
       await reconcileEventSubscriptions(projectId, loaded.row.accountId, createdSpecs);
       if (space) await setTriggerSpace(projectId, draft.slug, space.spaceId);
       await setTriggerSessionAccess({
@@ -471,7 +492,18 @@ export function registerTriggersRoutes(): void {
       // not at its first fire (trigger-setup-pause.ts). The save stands.
       await gateTriggerSetup({ projectId, accountId: loaded.row.accountId, specs: createdSpecs.filter((s) => s.slug === draft.slug) });
       await followTrigger(c, loaded.row, projectId, draft.slug);
-      capturePersonEvent(c, loaded, projectId, 'trigger_created', { type: draft.type });
+      // The kortix.yaml sync reports a trigger it creates first (connectors/sync.ts):
+      // only the reconcile that made the row reports it, so a trigger counts once.
+      if (reconciled.created.some((spec) => spec.slug === draft.slug)) {
+        captureActorEvent(c, {
+          workspaceId: projectId,
+          accountId: loaded.row.accountId,
+          userId: loaded.userId,
+          event: 'trigger_created',
+          properties: { type: draft.type, via: 'api' },
+          dedupeKey: `${projectId}:${draft.slug}`,
+        });
+      }
 
       return c.json(await loadTriggersForResponse(projectId, loaded.row, { userId: loaded.userId, bound: callerKortixSessionId(c) }), 201);
     },
@@ -495,8 +527,14 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/triggers/activation',
+      operationId: 'triggers.activation.set',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: "Pause or resume all of a project's triggers server-side",
+      description:
+        'paused: true stops every automatic fire of the project and takes back every "Run just this one" in it. ' +
+        "An agent's session credential may pause but gets 403 `resume_person_only` on a resume.",
       ...auth,
       request: {
         params: z.object({ workspaceId: z.string() }),
@@ -525,14 +563,10 @@ export function registerTriggersRoutes(): void {
       if (typeof paused !== 'boolean') {
         return c.json({ error: 'paused must be a boolean' }, 400);
       }
-      // FIX-J: SQL-side atomic merge of ONLY `triggers_paused` (set true / delete)
-      // so this kill-switch write can't revert a routing pin written concurrently.
-      const [row] = await updateProjectRowsReturning(eq(projectsView.projectId, projectId), {
-          metadata: paused
-            ? metadataMerge({ triggers_paused: true })
-            : metadataMerge({}, ['triggers_paused']),
-          updatedAt: new Date(),
-        });
+      // Only a person resumes: an agent's session credential may pause (that
+      // only stops fires) but never lifts the kill-switch.
+      if (!paused && isProjectSessionPrincipal(c)) return c.json(AGENT_RESUME_REFUSAL, 403);
+      const row = await setProjectTriggersPaused(projectId, paused);
       if (!row || row.status === 'archived') return c.json({ error: 'Not found' }, 404);
       return c.json(await loadTriggersForResponse(projectId, row, { userId: loaded.userId, bound: callerKortixSessionId(c) }));
     },
@@ -544,6 +578,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/triggers/{slug}',
+      operationId: 'triggers.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Update a project trigger',
       description:
@@ -571,6 +608,11 @@ export function registerTriggersRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE,
       );
+      // The schema's boolean, enforced: the draft stores "off", "no", "0" and 0
+      // as on (`draftEnabled`), the opposite of what the sender means.
+      if ('enabled' in body && typeof body.enabled !== 'boolean') {
+        return c.json({ error: 'enabled must be a boolean' }, 400);
+      }
 
       // Only commit the repo manifest when a manifest field actually changed; a
       // PATCH that touches none is a no-op that skips git entirely.
@@ -587,7 +629,15 @@ export function registerTriggersRoutes(): void {
         async (manifest) => {
           const current = extractTriggers(manifest).specs.find((s) => s.slug === slug);
           if (!current) return { ok: false, error: 'Not found', status: 404 };
+          // A PATCH of any key outside `DELIVERY_SAFE_PATCH_KEYS`, or one that
+          // turns the trigger on, checks the trigger it leaves as a create
+          // checks it (POST /triggers).
+          const needsSourceCheck = patchNeedsSourceCheck(body, current);
           if (!touchesManifest) {
+            if (needsSourceCheck) {
+              const sourceProblem = await triggerSourceProblem(c, loaded, current);
+              if (sourceProblem) return { ok: false, ...sourceProblem };
+            }
             const mismatch = dmAgentMismatch(agentSpace, current.agent);
             if (mismatch) return { ok: false, status: 400, ...mismatch };
             effectivePinnedSessionId = current.pinnedSessionId;
@@ -614,8 +664,18 @@ export function registerTriggersRoutes(): void {
           if ('connector' in body && !('event_source' in body)) delete base.event_source;
           const draft = parseTriggerDraft({ ...base, ...body, slug: slug }, { existingSlug: slug });
           if ('error' in draft) return { ok: false, error: draft.error, status: 400 };
+          if (needsSourceCheck) {
+            const sourceProblem = await triggerSourceProblem(c, loaded, draft);
+            if (sourceProblem) return { ok: false, ...sourceProblem };
+          }
           const mismatch = dmAgentMismatch(agentSpace, draft.agent);
           if (mismatch) return { ok: false, status: 400, ...mismatch };
+          // An edit that changes what the trigger starts asks about the new agent, as a create does
+          // (a pinned trigger's: the pinned session's own agent, asked below).
+          const changesAgent = 'agent' in body || 'target' in body || 'type' in body || 'session_mode' in body || 'sessionMode' in body || 'session_id' in body;
+          if (!draft.target && draft.sessionMode !== 'pinned' && changesAgent) {
+            await authorizeHandlerAgent(c, loaded, draft.agent, PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE);
+          }
           if (draft.type === 'event' && !resolveFeatureFlag(loaded.row.metadata, 'event_triggers')) {
             return { ok: false, error: featureDisabledBody('event_triggers').error, status: 403, code: 'feature_disabled' };
           }
@@ -624,11 +684,11 @@ export function registerTriggersRoutes(): void {
             if (problem) return { ok: false, error: problem, status: 400 };
           }
           if (draft.type === 'app' && draft.app && (body.type === 'app' || 'app' in body)) {
-            const problem = await validateAppTriggerTarget(projectId, draft.app);
+            const problem = await handlerAppProblem(c, loaded, draft.app);
             if (problem) return { ok: false, error: problem, status: 400 };
           }
           if (draft.target && 'target' in body) {
-            const problem = await validateAppTriggerTarget(projectId, draft.target.app);
+            const problem = await handlerAppProblem(c, loaded, draft.target.app);
             if (problem) return { ok: false, error: problem, status: 400 };
           }
           if (draft.type === 'webhook' && draft.secretEnv) {
@@ -652,6 +712,9 @@ export function registerTriggersRoutes(): void {
                 error: `Pinned session "${draft.pinnedSessionId}" was not found in this project.`,
                 status: 400,
               };
+            }
+            if (changesAgent) {
+              await resolveAndAuthorizeAgent(c, loaded, projectId, null, pinned.session.row.agentName, PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE, pinned.session.row.spaceId);
             }
           }
 
@@ -713,6 +776,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/triggers/{slug}',
+      operationId: 'triggers.delete',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_DELETE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Delete a project trigger',
       ...auth,
@@ -786,6 +852,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/triggers/{slug}/fire',
+      operationId: 'triggers.fire',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Fire a project trigger now, or dry-run it',
       ...auth,
@@ -798,7 +867,7 @@ export function registerTriggersRoutes(): void {
         202: json(TriggerFireResultSchema, 'Queued or fired'),
         // 402: the account has no usable model — the fire gates instead of
         // minting a session that would fail on its first turn.
-        ...errors(400, 402, 403, 404, 409, 429, 500),
+        ...errors(400, 402, 403, 404, 409, 413, 429, 500),
       },
     }),
     async (c) => {
@@ -807,11 +876,15 @@ export function registerTriggersRoutes(): void {
       if (override !== undefined && (!override || typeof override !== 'object' || Array.isArray(override))) {
         return c.json({ error: 'payload must be a JSON object' }, 400);
       }
+      if (override !== undefined && Buffer.byteLength(JSON.stringify(override)) > TRIGGER_RUN_PAYLOAD_MAX_BYTES) {
+        return c.json({ error: `payload is over ${TRIGGER_RUN_PAYLOAD_MAX_BYTES / 1024} KiB`, code: 'payload_too_large' }, 413);
+      }
       if (body.dry_run !== undefined && typeof body.dry_run !== 'boolean') {
         return c.json({ error: 'dry_run must be a boolean' }, 400);
       }
       const target = await authorizeTriggerFire(c, workspaceIdParam(c), c.req.param('slug'));
       if (!('spec' in target)) return target;
+      if (body.dry_run !== true && (await eventBytesSpent(target.projectId))) return c.json(BYTES_SPENT, 429);
       const now = new Date();
       const base = await manualFirePayload(target, now);
       // The caller's payload never rewrites who fired it.
@@ -833,7 +906,7 @@ export function registerTriggersRoutes(): void {
           200,
         );
       }
-      return fireAndAnswer(c, target, { payload, renderedPrompt, source: 'manual', now });
+      return fireAndAnswer(c, target, { payload, source: 'manual', now });
     },
   );
 
@@ -843,6 +916,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/{slug}/runs',
+      operationId: 'triggers.runs.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: "List a trigger's runs",
       description: 'Newest first. A run whose session the caller may not open is left out, so a page can hold fewer than `limit` runs.',
@@ -869,6 +945,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/trigger-runs',
+      operationId: 'trigger_runs.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: "List a project's trigger runs",
       description: 'Newest first, across every trigger. `status` narrows to one run status, e.g. `failed`.',
@@ -898,6 +977,9 @@ export function registerTriggersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/triggers/{slug}/runs/{run_id}/replay',
+      operationId: 'triggers.runs.replay',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Replay a trigger run',
       description: 'A run whose webhook signature never verified needs `confirm_unverified: true`. A truncated payload cannot be replayed.',
@@ -917,6 +999,7 @@ export function registerTriggersRoutes(): void {
       if (!('spec' in target)) return target;
       const run = await loadTriggerRunForReplay(target.projectId, target.spec.slug, c.req.param('run_id'));
       if (!run) return c.json({ error: 'Not found' }, 404);
+      if (await eventBytesSpent(target.projectId)) return c.json(BYTES_SPENT, 429);
       const runStatus = triggerRunApiStatus(run.status);
       if (runStatus === 'queued' || runStatus === 'running') {
         return c.json({ error: `This run is still ${runStatus}. Replay it once it ends`, code: 'run_in_progress' }, 409);
@@ -928,14 +1011,8 @@ export function registerTriggersRoutes(): void {
         return c.json({ error: 'This payload\'s webhook signature never verified. Send confirm_unverified: true to replay it', code: 'payload_unverified' }, 409);
       }
       const source = run.source as TriggerFireSource;
-      const template = renderTriggerInput(target.spec, run.payload);
-      const renderedPrompt =
-        source === 'event' ? `${triggerInputPreamble(target.spec, eventPromptPreamble(target.spec, ((run.payload as { event?: { provider?: string } } | null)?.event?.provider) ?? null))}${template}`
-          : source === 'app' ? `${triggerInputPreamble(target.spec, appEventPromptPreamble((run.payload as { event?: unknown } | null)?.event))}${template}`
-            : template;
       return fireAndAnswer(c, target, {
         payload: run.payload,
-        renderedPrompt,
         source,
         idempotencyKey: `trigger:replay:${run.executionId}:${crypto.randomUUID()}`,
         replayOf: run.executionId,
@@ -946,6 +1023,12 @@ export function registerTriggersRoutes(): void {
     },
   );
 }
+
+/** A caller-started fire once the workspace stored its daily byte budget (events and run payloads). */
+const BYTES_SPENT = {
+  error: 'This workspace stored its daily budget of event and run data (UTC). Fires start again at 00:00 UTC.',
+  code: 'event_quota',
+};
 
 type FireTarget = {
   projectId: string;
@@ -993,7 +1076,20 @@ async function authorizeTriggerFire(c: Context<AppEnv>, projectId: string, slug:
             typeof mirroredDefault === 'string' && mirroredDefault.trim() ? mirroredDefault.trim() : null,
         })
       : spec.agent;
-  await assertMayRunAgent(c, loaded.row.accountId, projectId, firedAgent, PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE);
+  if (spec.sessionMode === 'pinned' && spec.pinnedSessionId) {
+    // A pinned fire prompts the pinned session, whose own agent runs: that is the agent the firer must be allowed.
+    // Whether the session can take a prompt is the fire's own answer (409 pinned_session_unavailable).
+    const pinnedAgent = await pinnedSessionAgent(projectId, spec.pinnedSessionId);
+    await assertMayRunAgent(c, loaded.row.accountId, projectId, pinnedAgent ?? firedAgent, PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE);
+  } else {
+    await assertMayRunAgent(c, loaded.row.accountId, projectId, firedAgent, PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE);
+  }
+  // A trigger that calls an App: the firer must be allowed to use that App.
+  const namedApp = spec.target?.app ?? (spec.type === 'app' ? spec.app : null);
+  if (namedApp) {
+    const problem = await handlerAppProblem(c, loaded, namedApp);
+    if (problem) return c.json({ error: problem }, 403);
+  }
   return { projectId, loaded, spec } satisfies FireTarget;
 }
 
@@ -1022,15 +1118,14 @@ async function manualFirePayload({ projectId, loaded, spec }: FireTarget, now: D
 }
 
 /**
- * Fire, record the run, update the trigger's state and answer: the one path
- * for a manual fire and a replay.
+ * Emit the fire, run its handler run now and answer: the one path for a
+ * manual fire and a replay.
  */
 async function fireAndAnswer(
   c: Context<AppEnv>,
   { projectId, loaded, spec }: FireTarget,
   input: {
     payload: Record<string, unknown>;
-    renderedPrompt: string;
     source: TriggerFireSource;
     idempotencyKey?: string;
     replayOf?: string;
@@ -1040,75 +1135,48 @@ async function fireAndAnswer(
 ) {
   const { payload, source, now } = input;
   const slug = spec.slug;
-  const run = { projectId, slug, source, spec, payload, verified: input.verified ?? true, replayOf: input.replayOf ?? null, now };
-  // Every fire is a run in the trigger's history (KRTX-1743), a fire that
-  // throws included; the throw still answers as before.
-  const result = await fireGitTrigger({
+  const callerSession = callerKortixSessionId(c);
+  const fired = await fireTriggerNow({
+    projectId,
     spec,
-    project: loaded.row,
     payload,
-    renderedPrompt: input.renderedPrompt,
     source,
-    idempotencyKey: input.idempotencyKey ?? null,
-    request: requestAuditContext(c),
-    // Explicit fire bypasses soft caps; hard_run_caps still reserves atomically.
-    deliberate: true,
+    actor: callerSession ? { type: 'session', id: callerSession } : { type: 'person', id: loaded.userId },
+    fireKey: input.idempotencyKey ?? null,
+    replayOf: input.replayOf ?? null,
+    verified: input.verified ?? true,
     // Replays render stored input, not input supplied by this dispatcher.
-    callerSessionId: input.replayOf ? null : callerKortixSessionId(c),
-  }).catch(async (error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    await recordTriggerRun({ ...run, status: 'failed', error: message });
-    throw error;
+    fire: { request: requestAuditContext(c), callerSessionId: input.replayOf ? null : callerSession },
+    now,
   });
-  const runId = await recordTriggerRun({ ...run, ...triggerRunFromFire(result) });
-
-  if (result.status === 'skipped') {
-    return c.json({ error: result.reason ?? 'Trigger fire skipped', run_id: runId }, 429);
-  }
-  if (result.status === 'queued') {
-    // Not run yet: its delivery ends an alert streak, not this handoff (KRTX-1742).
-    await markGitTriggerFired(projectId, slug, now, 'fired', { endsAlert: false });
-    return c.json(
-      {
-        status: 'queued' as const,
-        command_id: result.commandId ?? null,
-        session_id: result.sessionId ?? null,
-        reason: result.reason ?? null,
-        deduped: result.deduped ?? false,
-        run_id: runId,
-      },
-      202,
-    );
+  const row = fired.run;
+  const run = fired.result;
+  const ids = { run_id: row?.executionId ?? null, event_id: fired.eventId };
+  const result = run?.result;
+  if (!run || run.outcome === 'skipped' || !result || result.status === 'skipped') {
+    return c.json({ error: run?.reason ?? result?.reason ?? 'Trigger fire skipped', ...ids }, 429);
   }
   if (result.status === 'failed') {
     const error = result.error ?? 'Failed to fire trigger';
-    // Recorded like a failed cron fire, so the trigger says it failed (KRTX-1743).
-    await markGitTriggerAttemptFailed(projectId, slug, now, error).catch(() => {});
-    // The first failure of a streak alerts the watchers, not only the firer
-    // (KRTX-1742). A create that went back to the queue alerts from the
-    // drain only if it dead-letters.
-    if (!result.requeued) {
-      await raiseTriggerAlert({ projectId, accountId: loaded.row.accountId, slug, source: 'fire', error });
-    }
     // Model and billing gates are account state, not a server fault: answer
     // the billing gate's convention (402 + a machine-readable code).
     if (result.errorCode && ACCOUNT_STATE_FIRE_CODES.has(result.errorCode)) {
-      return c.json({ error, code: result.errorCode, run_id: runId }, 402);
+      return c.json({ error, code: result.errorCode, ...ids }, 402);
     }
     // A pinned session that cannot take the prompt: the trigger's setup, not a server fault.
     if (result.errorCode && result.errorCode === PINNED_SESSION_UNAVAILABLE) {
-      return c.json({ error, code: result.errorCode, run_id: runId }, 409);
+      return c.json({ error, code: result.errorCode, ...ids }, 409);
     }
-    return c.json({ error, run_id: runId }, 500);
+    return c.json({ error, ...ids }, 500);
   }
-  await markGitTriggerFired(projectId, slug, now);
   return c.json(
     {
-      status: result.deduped ? ('deduped' as const) : ('fired' as const),
+      status: result.deduped ? ('deduped' as const) : result.status === 'queued' ? ('queued' as const) : ('fired' as const),
       command_id: result.commandId ?? null,
       session_id: result.sessionId ?? null,
+      ...(result.status === 'queued' ? { reason: result.reason ?? null } : {}),
       deduped: result.deduped ?? false,
-      run_id: runId,
+      ...ids,
     },
     202,
   );

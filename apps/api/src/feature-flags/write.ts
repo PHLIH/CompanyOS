@@ -8,6 +8,7 @@ import type { FeatureFlagKey } from '@kortix/api-contract';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../shared/db';
 import { metadataClearSubtreeKey, metadataMergeSubtree } from '../projects/surface';
+import { RENAMED_FROM } from './registry';
 import { runFeatureFlagToggleEffects } from './toggle-effects';
 import { projectsView, updateProjectRowsReturning } from '../workspaces/rows';
 
@@ -25,10 +26,12 @@ export async function writeProjectFeatureFlag(
   feature: FeatureFlagKey,
   enabled: boolean | null,
 ) {
+  // A flag's earlier keys go with every write, so a reset returns it to its default (registry.ts RENAMED_FROM).
+  const earlier = RENAMED_FROM[feature] ?? [];
   const metadataExpr =
     enabled === null
-      ? metadataClearSubtreeKey('experimental', feature)
-      : metadataMergeSubtree('experimental', { [feature]: enabled });
+      ? metadataClearSubtreeKey('experimental', [feature, ...earlier])
+      : metadataMergeSubtree('experimental', { [feature]: enabled }, earlier);
   // The value before the write and the write itself in one transaction (row lock), so a
   // toggle effect tells "turned on again" from a repeated "on" even under concurrent PATCHes.
   // `updated_at` is the DB clock truncated to ms: the effect compares `#general`'s

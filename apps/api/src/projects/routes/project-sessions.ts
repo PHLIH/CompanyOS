@@ -13,7 +13,7 @@ import {
   sharingChangeKeepsEditorAccess,
 } from '../../connectors/share';
 import { PROJECT_ACTIONS } from '../../iam';
-import { assertAgentScope, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { isAgentPrincipalActor } from '../../iam/actor';
 import { supabaseAuth } from '../../middleware/auth';
 import { RESPONSE_ISSUE_LIMIT, auth, defaultHook, errors, json, lenientBody } from '../../openapi';
@@ -54,6 +54,7 @@ import { DEFAULT_AGENT_SENTINEL } from '../agents';
 import { admitSessionSharingChange } from '../lib/session-model-keys';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { loadLifecycleSession } from './lib/route-bindings';
+import { projectReadView } from '../lib/project-read-view';
 import { getImpersonationContext } from '../../shared/impersonation';
 import { peekSessionListPollEtag, storeSessionListPollEtag } from '../lib/session-list-poll-memo';
 import type { ProjectSessionListScope } from '../lib/session-inventory';
@@ -67,6 +68,7 @@ import {
 import { loadSessionUserStates } from '../lib/session-user-state';
 import { personUserId } from './session-watch';
 import { collectMessageLinksInBackground } from '../lib/project-space-links';
+import { prewarmSessionBrowserInBackground } from '../../connectors/kortix-agent/browser/session';
 import { readRuntimeControlState } from '../lib/session-control-readers';
 import { sessionCreateSurface } from '../lib/session-surface';
 
@@ -169,6 +171,9 @@ export function registerSessionLookupRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{sessionId}',
+      operationId: 'sessions.lookup',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Get a session by id, in any project',
       ...auth,
@@ -204,6 +209,9 @@ export function registerProjectSessionsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions',
+      operationId: 'sessions.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Create a session (start an agent task)',
       ...auth,
@@ -259,9 +267,14 @@ export function registerProjectSessionsRoutes(): void {
       }
     }
 
-    // Per-agent gate: starting a session provisions compute. A scoped agent token
-    // must hold project.session.start (no-op for human/PAT tokens).
-    assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_START);
+    // The box checks out its base branch, and a session's unpushed branch reads as its base
+    // (`sessionReadRef`): a base the caller may not open (a branch of a session they may not
+    // open, `refsVisible`) is refused before any row exists.
+    const requestedBase = normalizeString(body.base_ref ?? body.baseRef);
+    if (requestedBase && !(await (await projectReadView(c, loaded)).refsVisible(requestedBase))) {
+      return c.json({ error: 'base_ref names a branch you may not open.', code: 'BASE_REF_NOT_VISIBLE' }, 404);
+    }
+
     const requestedConnectorBindings = body.connector_bindings;
     const mayManageSystemConnections =
       requestedConnectorBindings &&
@@ -295,17 +308,8 @@ export function registerProjectSessionsRoutes(): void {
         delete body.agentName;
       }
       if (space?.kind === 'channel') {
+        // A channel has no agents of its own: no agent named runs the project default.
         channelSpaceId = space.spaceId;
-        // No agent named: the channel's default (its first agent), for every
-        // client (CLI, SDK, integrations), not only the web composer.
-        // A fork keeps its source's agent.
-        if (
-          typeof body.space_id === 'string' &&
-          !normalizeString(body.agent_name ?? body.agentName) &&
-          space.agents.length > 0
-        ) {
-          body.agent_name = space.agents[0];
-        }
       }
     }
     const launchAgent = normalizeString(body.agent_name ?? body.agentName);
@@ -421,6 +425,15 @@ export function registerProjectSessionsRoutes(): void {
         text: typeof pendingText === 'string' ? pendingText : (normalizeString(body.initial_prompt ?? body.initialPrompt) ?? ''),
         projectMetadata: loaded.row.metadata,
       });
+      // A first message that asks for a website starts the session's cloud browser now, before the agent asks.
+      prewarmSessionBrowserInBackground({
+        projectId,
+        sessionId: result.row.sessionId,
+        accountId: loaded.row.accountId,
+        userId: personUserId(c, loaded),
+        text: typeof pendingText === 'string' ? pendingText : (normalizeString(body.initial_prompt ?? body.initialPrompt) ?? ''),
+        projectMetadata: loaded.row.metadata,
+      });
     }
     return c.json(
       serializeSession(result.row, {
@@ -466,6 +479,11 @@ export function registerProjectSessionsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sessions',
+      operationId: 'sessions.list',
+      // The floor: the handler takes project.session.list (the inventory) or
+      // project.session.read, each checked against the agent's list too.
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'List sessions of a project',
       ...auth,
@@ -733,6 +751,9 @@ export function registerProjectSessionsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sessions/{sessionId}',
+      operationId: 'sessions.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Get a session',
       ...auth,
@@ -755,6 +776,9 @@ export function registerProjectSessionsRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/sessions/{sessionId}/sharing',
+      operationId: 'sessions.sharing.set',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Set who can see a session',
       ...auth,
@@ -948,6 +972,9 @@ export function registerProjectSessionsRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/sessions/{sessionId}',
+      operationId: 'sessions.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Rename a session or merge metadata into it',
       ...auth,
@@ -1097,6 +1124,9 @@ export function registerProjectSessionsRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/sessions/{sessionId}',
+      operationId: 'sessions.delete',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_STOP,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Delete a session (restorable until restore_until; then its content and branch are deleted)',
       ...auth,
@@ -1115,9 +1145,6 @@ export function registerProjectSessionsRoutes(): void {
 
     const loaded = await loadProjectForUser(c, projectId, 'session');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
-    // Per-agent gate: tearing down a session. A scoped agent token must hold
-    // project.session.stop (no-op for human/PAT tokens).
-    assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_STOP);
 
     // Stopping a session is reserved for its owner or a project manager.
     const gate = await loadLifecycleSession(
@@ -1150,11 +1177,16 @@ export function registerProjectSessionsRoutes(): void {
   // `session_not_deleted`: nothing to restore. 409
   // `session_sandbox_removal_pending`: the old sandbox is still being removed;
   // retry. 410 `session_purged`: past `restore_until`, the content is gone.
+  // 403 `data_boundary`: the EU data boundary is on and the session's
+  // /workspace volume is outside the EU.
 
   projectsApp.openapi(
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/restore',
+      operationId: 'sessions.restore',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_STOP,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Restore a deleted session before its restore_until',
       ...auth,
@@ -1173,7 +1205,6 @@ export function registerProjectSessionsRoutes(): void {
 
     const loaded = await loadProjectForUser(c, projectId, 'session');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
-    assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_STOP);
 
     const gate = await loadLifecycleSession(
       c,
@@ -1185,7 +1216,10 @@ export function registerProjectSessionsRoutes(): void {
     if (gate.kind === 'error') return gate.response;
 
     const result = await restoreSession({ projectId, sessionId, accountId: loaded.row.accountId });
-    if ('error' in result) return c.json({ error: result.error, code: result.code }, result.status);
+    if ('error' in result) {
+      const { status, ...body } = result;
+      return c.json(body, status);
+    }
     return c.json(result);
   },
   );

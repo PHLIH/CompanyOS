@@ -7,7 +7,7 @@
  * - `PATCH /v1/workspaces/:workspaceId/change-requests/:crId/risk` (C9): the
  *   person's own risk level for the current head. `project.gitops.merge`.
  *
- * Person-only by the revert route's rule (`isPersonCaller`): a browser
+ * Person-only (`isPersonCaller`): a browser
  * session or an unscoped personal key; any other credential gets 403
  * `agent_human_only_action`.
  */
@@ -16,7 +16,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../../types';
 import { PROJECT_ACTIONS } from '../../iam';
 import { actorOf } from '../../iam/actor';
-import { assertAgentScope, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { buildDenialError } from '../../iam/denial-message';
 import { auth, errors, json, lenientBody } from '../../openapi';
 import { readJsonObject } from '../../shared/http-body';
@@ -28,10 +28,9 @@ import {
   parseRiskOverrideInput,
   writeRiskOverride,
 } from '../change-request-risk-override';
-import { getCrById } from '../change-requests';
 import { assertProjectCapability, loadProjectForUser } from '../lib/access';
 import { projectsApp } from '../lib/app';
-import { projectReadView } from '../lib/project-read-view';
+import { readableCr } from '../lib/change-request-read';
 import { changeRequestToReviewItem } from '../review-adapters';
 import { displayNameOf } from '../review-policy-view';
 import { isPersonCaller } from './review-policy';
@@ -57,12 +56,9 @@ async function assertPerson(c: Context<AppEnv>, loaded: LoadedProject, action: s
   return actor;
 }
 
-/** The change when the caller may read it (its session's visibility), else null. */
-async function readableChange(c: Context<AppEnv>, loaded: LoadedProject, crId: string) {
-  const cr = await getCrById(crId, loaded.row.projectId);
-  if (!cr) return null;
-  const view = await projectReadView(c, loaded);
-  return (await view.allows({ sessionId: cr.originSessionId, createdBy: cr.createdBy })) ? cr : null;
+/** The change when the caller may read it, as GET reads it (`readableCr`), else null. */
+function readableChange(c: Context<AppEnv>, loaded: LoadedProject, crId: string) {
+  return readableCr(c, loaded, crId);
 }
 
 function registerReply(): void {
@@ -70,6 +66,9 @@ function registerReply(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests/{crId}/reply',
+      operationId: 'change_requests.reply',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'human',
       tags: ['change-requests'],
       summary: 'Reply to the agent of a change request',
       ...auth,
@@ -104,7 +103,6 @@ function registerReply(): void {
       if (!parsed.ok) return c.json({ error: parsed.error, code: CR_REPLY_INVALID }, 400);
       const action = parsed.input.mode === 'changes' ? PROJECT_ACTIONS.PROJECT_REVIEW_ACT : PROJECT_ACTIONS.PROJECT_GITOPS_READ;
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, action);
-      assertAgentScope(c, action);
       const actor = await assertPerson(c, loaded, action);
 
       const cr = await readableChange(c, loaded, c.req.param('crId') ?? '');
@@ -121,6 +119,9 @@ function registerRiskOverride(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/change-requests/{crId}/risk',
+      operationId: 'change_requests.risk.set',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_MERGE,
+      'x-kortix-exposure': 'human',
       tags: ['change-requests'],
       summary: 'Set the risk level of a change request',
       ...auth,
@@ -150,7 +151,6 @@ function registerRiskOverride(): void {
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
       const actor = await assertPerson(c, loaded, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
       const input = parseRiskOverrideInput(await readJsonObject(c));
       if (!input.ok) return c.json({ error: input.error, code: 'CR_RISK_OVERRIDE_INVALID' }, 400);

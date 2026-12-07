@@ -1,7 +1,7 @@
 /**
  * The icon a connector shows when its row stores none.
  *
- * Only a Pipedream sync writes `config.icon_url`. Every other connector listed
+ * Only a custom MCP sync writes `config.icon_url`. Every other connector listed
  * with `iconUrl: null`, so the Connected tab and the connector page drew a
  * generic glyph while the catalogue card for the same app showed its logo.
  * This resolves the same image the catalogue shows, at read time, so it also
@@ -87,6 +87,17 @@ export function iconForHost(host: string, icons: ReadonlyMap<string, string>): s
 }
 
 const FALLBACK_ICON_CAP_MS = 1500;
+
+/**
+ * Composio serves every toolkit's logo at one stable address. When the
+ * toolkit list has not answered within the cap (a cold process), a Composio
+ * connector still gets this logo instead of none, so the first read of the
+ * connector list shows real logos and the web app never caches a blank one.
+ */
+export function composioLogoUrl(app: string): string | null {
+  const key = app.trim().toLowerCase();
+  return /^[a-z0-9_-]+$/.test(key) ? `https://logos.composio.dev/api/${key}` : null;
+}
 const SITE_ICON_CONCURRENCY = 4;
 
 /**
@@ -152,7 +163,7 @@ export async function resolveFallbackIcons(
       item.source.kind === 'kortix'
         ? item.source.icon
         : item.source.kind === 'composio'
-        ? logos[index]
+        ? (logos[index] ?? composioLogoUrl(item.source.app))
         : (logos[index] ??
           (catalog
             ? ((item.source.host ? iconForHost(item.source.host, catalog.byDomain) : null) ??

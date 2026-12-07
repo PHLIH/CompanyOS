@@ -33,11 +33,12 @@
  * billed while stopped" an invariant rather than a best-effort.
  */
 
+import { sessionSandboxes } from '@kortix/db';
+import { and, eq } from 'drizzle-orm';
+import { db } from '../../shared/db';
 import { markComputeSessionAlive } from '../../billing/services/compute-metering';
 import { type SandboxProvider, type SandboxStatus, getProvider, isProviderName } from '../../platform/providers';
 import { invalidateSandbox } from '../../sandbox-proxy/backend';
-import { isDaytonaRateLimitError } from '../../shared/daytona-rate-limit';
-import { isDaytonaTransientProviderError } from '../../shared/daytona-transient';
 import { PlatinumExecOutcomeUnknownError } from '../../shared/platinum';
 import { logger } from '../../lib/logger';
 import { sandboxBelongsToThisInstance } from '../instance-scope';
@@ -80,6 +81,7 @@ import {
   selectReapCandidates,
 } from './box-queries';
 import { finalizeHuskTurn } from './husk-finalizer';
+import { recoverRemovedParkedRuntime } from './parked-runtime-verification';
 import { decideReconcile, isPlatinumTransportTimeout } from './policy';
 import {
   applyStoppedState,
@@ -102,7 +104,7 @@ export interface ReapResult {
   husksFinalized: number; // an orphaned open assistant turn we closed server-side
   turnsSettled: number; // ledger rows still open on a box that is no longer running
   errors: number;
-  transient: number; // an expected, transient provider failure (Daytona 429 / gateway blip); the next pass retries it
+  transient: number; // an expected, transient provider failure (Platinum transport timeout); the next pass retries it
 }
 
 export const EMPTY_REAP_RESULT: ReapResult = {
@@ -453,7 +455,7 @@ async function reapRunningSandbox(
   }
   // A RENEWAL THAT STARVES MUST NOT BE SILENT.
   //
-  // Incident 2026-08-17T20:40:03Z (a prod session on Daytona):
+  // Incident 2026-08-17T20:40:03Z (a prod session on Daytona, since removed):
   // every probe of this box's turn came back `unknown` — the daemon on
   // that warm snapshot answers the turn question with neither `true`
   // nor `false` — so `renewActiveSandboxTurn` never ran and
@@ -502,8 +504,8 @@ async function reapRunningSandbox(
   // arithmetic, and nothing the box itself can influence upward.
   if (row.deadlineAt.getTime() > now.getTime()) {
     // Keep the PROVIDER'S own timer subordinate to Kortix's deadline.
-    // Platinum and Daytona have native idle timers. Without this provider-neutral renewal, any
-    // one of them can stop a box while the Kortix deadline still says a
+    // Platinum has a native idle timer. Without this provider-neutral renewal, it
+    // can stop a box while the Kortix deadline still says a
     // live agent turn owns it. The sandbox cannot call this method.
     await provider.renewLifecycle(row.externalId);
     result.lifecycleRenewed += 1;
@@ -1086,7 +1088,7 @@ async function reconcileNotRunningSandbox(
         break;
       }
       // `stopped` is the one reconcile state a TRANSITION can produce:
-      // Daytona's `stopping` and `pending_stop` both map to it. While a
+      // a provider may fold `stopping` into it (Daytona did). While a
       // turn is open that single read is not proof — a second one, a pass
       // later, is (decideStoppedObservation). `terminal` is excluded on
       // purpose: nothing transitional maps to it, so a second observation
@@ -1126,32 +1128,48 @@ async function reconcileNotRunningSandbox(
       result.reconciled += 1;
       result.billingClosed += 1;
       break;
-    case 'reconcile-removed':
-      // A provider 404 can be a transient archive/restore observation.
-      // Preserve the established identity; never turn this signal into a
-      // fresh, empty sandbox for the same session.
-      await preserveEstablishedRuntime(row, 'provider_reported_removed', 'provider_removed', now);
+    case 'reconcile-removed': {
+      // The provider's removed status also covers recoverable failed starts.
+      // Re-read the complete row for the shared recovery gate and its lease.
+      const [current] = await db
+        .select()
+        .from(sessionSandboxes)
+        .where(and(
+          eq(sessionSandboxes.sandboxId, row.sandboxId),
+          eq(sessionSandboxes.externalId, row.externalId),
+          eq(sessionSandboxes.status, 'active'),
+        ))
+        .limit(1);
+      if (!current) {
+        result.skipped += 1;
+        break;
+      }
+      const { outcome, row: lossRow } = isProviderName(row.provider)
+        ? await recoverRemovedParkedRuntime(current, row.externalId, now)
+        : { outcome: 'preserve-lost', row: current };
+      if (outcome !== 'preserve-lost') {
+        result.skipped += 1;
+        break;
+      }
+      await preserveEstablishedRuntime(lossRow, 'provider_reported_removed', 'provider_removed', now);
       invalidateSandbox(row.externalId);
       result.reconciled += 1;
       result.billingClosed += 1;
       break;
+    }
   }
 }
 
 /** Count one row's failure. An expected, transient provider failure is counted and never logged. */
 function countReapFailure(result: ReapResult, row: ReapCandidate, err: unknown): void {
-  // An expected, transient provider failure — a Daytona org-wide 429
-  // (`ThrottlerException`), a gateway blip, or a Platinum transport timeout — is
-  // the provider working as designed. Every other call site classifies it
-  // (`shared/daytona-rate-limit.ts`, `shared/daytona-transient.ts`,
-  // `classifyPlatinumPollError`) so it never pages; the reaper must too,
+  // An expected, transient provider failure — a Platinum transport timeout —
+  // is the provider working as designed. Every other call site classifies it
+  // (`classifyPlatinumPollError`) so it never pages; the reaper must too,
   // or one org throttle — or one Platinum slowdown, which times out every
   // box's 20s default-budget call (KRTX-4687) — emits an error line per box.
   // Counting it separately and logging NOTHING here keeps this page quiet
   // while the next pass still retries the renewal.
   if (
-    isDaytonaRateLimitError(err) ||
-    isDaytonaTransientProviderError(err) ||
     isPlatinumTransportTimeout(err) ||
     // Platinum's 504 for an exec whose outcome is unknown: the idempotent
     // `true` no-op makes "did it run?" safe to answer with a retry next pass.

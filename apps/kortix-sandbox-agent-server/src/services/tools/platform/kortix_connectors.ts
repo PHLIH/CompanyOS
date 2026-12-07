@@ -40,10 +40,18 @@ function rowsOf<T>(value: unknown, key: string): T[] {
   return Array.isArray(list) ? (list as T[]) : []
 }
 
-async function list(context: PlatformToolContext) {
+/**
+ * `kortix connectors ls --json`. With `slug`, only that connector: its accounts and actions, not every
+ * connector's (the whole list runs to tens of KB, which an agent asking about one app then reads).
+ */
+async function list(slug: string, context: PlatformToolContext) {
   const read = await cliJson(['connectors', 'ls', '--json'], context)
   if ('error' in read) return fail(TOOL, 'list', 'Could not list the connectors', read.error, context)
-  const connectors = rowsOf<ListedConnector>(read.value, 'connectors')
+  const every = rowsOf<ListedConnector>(read.value, 'connectors')
+  const connectors = slug ? every.filter((connector) => connector.slug === slug) : every
+  if (slug && connectors.length === 0) {
+    return fail(TOOL, 'list', `${slug} is not added`, { kind: 'not_found', message: `No connector "${slug}" in this workspace. Find it (find), then add it (add).` }, context)
+  }
   return ok(
     TOOL,
     'list',
@@ -62,7 +70,7 @@ async function list(context: PlatformToolContext) {
       ),
       links: [{ label: 'Connectors', href: adminHref(context.env, 'connectors') }],
     },
-    read.value,
+    slug ? { connectors } : read.value,
   )
 }
 
@@ -251,7 +259,7 @@ async function secret(names: string[], forConnector: boolean, replace: boolean, 
 
 export default {
   description:
-    'Outside apps agents may use (Gmail, Google Drive, Notion, Slack, a CRM…). Actions: `list` (what is added and signed in); ' +
+    'Outside apps agents may use (Gmail, Google Drive, Notion, Slack, a CRM…). Actions: `list` (what is added and signed in; slug: only that connector, with its accounts and actions); ' +
     '`find` (query: search every app Kortix can connect; an app\'s `access` says what its sign-in lets agents do: name it, word for word, before the person says yes, and for an app with no `access` say its sign-in page lists what it asks for, never guess); `add` (app: an id from find); ' +
     '`connect` (slug: get the sign-in link for the person; shared=true makes the sign-in the whole workspace\'s; ' +
     'for_trigger=true when the sign-in is for a trigger, wake-up or other automation: those run only on the shared sign-in, so it mints that one). ' +
@@ -265,7 +273,7 @@ export default {
       action: { type: 'string', enum: [...ACTIONS], description: 'What to do.' },
       query: { type: 'string', description: 'For find: the app to look for.' },
       app: { type: 'string', description: 'For add: the app id find returned.' },
-      slug: { type: 'string', description: 'For connect: the connector slug list shows.' },
+      slug: { type: 'string', description: 'For connect: the connector slug list shows. For list: only that connector.' },
       shared: { type: 'boolean', description: 'For connect: share the sign-in with the whole workspace. Pass true when the person asks for it "for the workspace" or "for the team". Default: only this person, or shared when for_trigger is true.' },
       for_trigger: { type: 'boolean', description: 'For connect: the sign-in is for a trigger, wake-up or automation. It is then the workspace\'s shared sign-in.' },
       names: { type: 'array', items: { type: 'string' }, description: 'For secret: the key names the person saves at the link (upper case, e.g. ACME_API_KEY).' },
@@ -277,7 +285,7 @@ export default {
   async execute(args: Record<string, any>, context: PlatformToolContext) {
     const action = String(args.action ?? '')
     const text = (key: string) => (typeof args[key] === 'string' ? args[key].trim() : '')
-    if (action === 'list') return list(context)
+    if (action === 'list') return list(text('slug'), context)
     if (action === 'secret') {
       const raw: unknown[] = Array.isArray(args.names) ? args.names : typeof args.names === 'string' ? args.names.split(/[\s,]+/) : []
       const names = raw.map((name) => String(name ?? '').trim().toUpperCase()).filter(Boolean)

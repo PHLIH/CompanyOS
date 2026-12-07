@@ -1,3 +1,4 @@
+import type { PreparedOwnGit } from './own-host-provision';
 /**
  * The provisioning core behind `POST /v1/projects/provision`, extracted so a
  * second (streaming) route can share it instead of forking a second copy of
@@ -77,6 +78,10 @@ import { kickProjectTemplatePrebuilds } from '../snapshots/builder';
 import type { AccountRole, ProjectRole } from './access';
 import type { AnalyticsSource } from '../middleware/analytics-source';
 import { captureProductEvent } from '../shared/product-analytics';
+import { recordAuditEvent } from '../shared/audit';
+import { accountDataBoundary, dataBoundaryRefusal, enableAccountDataBoundary } from '../accounts/data-boundary';
+import { isWorkspaceRegionId, offeredWorkspaceRegions, WORKSPACE_REGION_METADATA_KEY, type WorkspaceRegionId } from '../platform/services/sandbox-region';
+import { INVALID_WORKSPACE_REGION_CODE } from './workspace-region';
 import {
   type NewWorkspaceCaller,
   newWorkspaceCallerDenial,
@@ -146,6 +151,7 @@ export function createRepoFailureResult(error: unknown): ProvisionResult {
 /** The request body and the caller's account scope; built by the route (`buildProvisionContext`). */
 export interface ProvisionContext {
   body: Record<string, unknown>;
+  ownGit?: PreparedOwnGit;
   scope: { userId: string; accountId: string; accountRole: AccountRole };
   /** The request checks, when the route already ran them (a new workspace validates before it picks an account). */
   validated?: ProvisionRequest;
@@ -167,29 +173,140 @@ export interface ProvisionContext {
   source?: AnalyticsSource;
 }
 
+/** The 400 code for a `data_boundary` other than `'eu'` or null. */
+export const INVALID_DATA_BOUNDARY_CODE = 'invalid_data_boundary';
+
+/**
+ * `data_boundary` on a new workspace: `'eu'` starts the workspace inside the
+ * EU data boundary (accounts/data-boundary.ts). Absent or null: off.
+ */
+function requestedDataBoundary(body: Record<string, unknown>): { boundary: 'eu' | null } | { result: ProvisionResult } {
+  const value = body.data_boundary ?? body.dataBoundary ?? null;
+  if (value === null || value === 'eu') return { boundary: value };
+  return {
+    result: {
+      status: 400,
+      body: { error: "data_boundary must be 'eu' or null", code: INVALID_DATA_BOUNDARY_CODE },
+    },
+  };
+}
+
+/**
+ * `data_boundary` on a provision into an EXISTING account (an API key, or a
+ * named account that has no project yet): refused, never ignored. The switch
+ * of an existing account changes only through `PATCH
+ * /v1/accounts/:id/data-boundary`, which checks who may change it and what
+ * blocks it.
+ */
+export function dataBoundaryOnExistingAccount(body: Record<string, unknown>): ProvisionResult | null {
+  const value = body.data_boundary ?? body.dataBoundary ?? null;
+  if (value === null) return null;
+  return {
+    status: 400,
+    body: {
+      error: 'data_boundary applies only to a new workspace. Turn the EU data boundary on in Workspace settings → General instead.',
+      code: INVALID_DATA_BOUNDARY_CODE,
+    },
+  };
+}
+
+/**
+ * `region` on a create: where the new workspace's Files and sessions run
+ * (projects/workspace-region.ts). Absent or null: the deployment default.
+ * Refused with 400 when this deployment does not offer it, and with 403
+ * `data_boundary` for `us` when the workspace keeps its data in the EU: the
+ * request's own `data_boundary: 'eu'`, or the existing account's switch.
+ */
+export async function workspaceRegionRefusal(
+  body: Record<string, unknown>,
+  input: { boundary: 'eu' | null; accountId?: string },
+): Promise<ProvisionResult | null> {
+  const value = body.region ?? null;
+  if (value === null) return null;
+  const offered = offeredWorkspaceRegions();
+  if (!isWorkspaceRegionId(value) || !offered.some((r) => r.id === value)) {
+    return {
+      status: 400,
+      body: { error: `region must be one of: ${offered.map((r) => `'${r.id}'`).join(', ')}`, code: INVALID_WORKSPACE_REGION_CODE },
+    };
+  }
+  if (value === 'us') {
+    const boundary = input.boundary ?? (input.accountId ? await accountDataBoundary(input.accountId) : null);
+    if (boundary) return { status: 403, body: { ...dataBoundaryRefusal('sandbox_region') } };
+  }
+  return null;
+}
+
+/**
+ * Turns the EU data boundary on for a new workspace's account before it holds
+ * a project: before its Files, config volume or first sandbox exist, so each
+ * is created in the EU and nothing can block the switch. Only while the
+ * account has no project yet: a replay of a create that already provisioned
+ * keeps the first create's choice (the idempotency key names the attempt, not
+ * the payload). Audited like the switch (`account.data_boundary.enable`).
+ */
+async function startInsideDataBoundary(accountId: string, userId: string): Promise<ProvisionResult | null> {
+  const [project] = await db.select({ projectId: projectsView.projectId }).from(projectsView).where(eq(projectsView.accountId, accountId)).limit(1);
+  if (project) return null;
+  const { before, blockers } = await enableAccountDataBoundary(accountId);
+  if (blockers.length) {
+    // A new account holds nothing outside the EU; this answers what the switch would.
+    return {
+      status: 409,
+      body: { error: 'The EU data boundary cannot turn on for this workspace.', code: 'data_boundary_blocked', blockers },
+    };
+  }
+  if (before !== 'eu') {
+    await recordAuditEvent({
+      accountId,
+      actorUserId: userId,
+      action: 'account.data_boundary.enable',
+      resourceType: 'account',
+      resourceId: accountId,
+      before: { data_boundary: null },
+      after: { data_boundary: 'eu' },
+    });
+  }
+  return null;
+}
+
 /**
  * The context for `new_workspace: true`. The request checks run FIRST, so an
- * invalid name never creates an account; then the account is picked or
- * created (`./new-workspace.ts`). The caller is that account's owner.
+ * invalid name or `data_boundary` never creates an account; then the account
+ * is picked or created (`./new-workspace.ts`). The caller is that account's
+ * owner. `data_boundary: 'eu'` turns the switch on before anything is
+ * provisioned into the account.
  */
 export async function buildNewWorkspaceProvisionContext(
   body: Record<string, unknown>,
   caller: NewWorkspaceCaller,
+  ownGit?: PreparedOwnGit,
 ): Promise<{ result: ProvisionResult } | { ctx: ProvisionContext }> {
   const denial = newWorkspaceCallerDenial(caller);
   if (denial) return { result: denial };
   const conflict = newWorkspaceConflict(body);
   if (conflict) return { result: conflict };
-  const validated = await validateProvisionRequest(body);
+  const boundary = requestedDataBoundary(body);
+  if ('result' in boundary) return boundary;
+  const regionRefused = await workspaceRegionRefusal(body, { boundary: boundary.boundary });
+  if (regionRefused) return { result: regionRefused };
+  const validated = await validateProvisionRequest(body, ownGit);
   if ('result' in validated) return validated;
+  const delegationDenied = await ownGit?.delegationDenial?.();
+  if (delegationDenied) return { result: delegationDenied };
   const account = await resolveNewWorkspaceAccount(caller, validated.request.name, validated.request.idempotencyKey);
   if (!account.ok) return { result: account.result };
   setContextField('accountId', account.accountId);
+  if (boundary.boundary) {
+    const refused = await startInsideDataBoundary(account.accountId, caller.userId);
+    if (refused) return { result: refused };
+  }
   return {
     ctx: {
       body,
       scope: { userId: caller.userId, accountId: account.accountId, accountRole: 'owner' },
       validated: validated.request,
+      ownGit,
       newWorkspace: true,
     },
   };
@@ -227,8 +344,10 @@ async function provisionReplayAccess(
 export async function runProvision(ctx: ProvisionContext, emit: ProvisionEmit): Promise<ProvisionResult> {
   emit('validating');
   const { body, scope } = ctx;
+  const delegationDenied = await ctx.ownGit?.delegationDenial?.(scope.accountId, scope.accountRole);
+  if (delegationDenied) return delegationDenied;
 
-  const validated = ctx.validated ? { request: ctx.validated } : await validateProvisionRequest(body);
+  const validated = ctx.validated ? { request: ctx.validated } : await validateProvisionRequest(body, ctx.ownGit);
   if ('result' in validated) return validated.result;
   const { request } = validated;
   const { provider, backend, name, starterTemplate } = request;
@@ -252,7 +371,7 @@ export async function runProvision(ctx: ProvisionContext, emit: ProvisionEmit): 
   if ('result' in created) return created.result;
   const { provisioned } = created;
 
-  const authMethod = provider === 'github' ? 'github_app' : 'managed';
+  const authMethod = ctx.ownGit ? 'oauth' : provider === 'github' ? 'github_app' : 'managed';
   const now = new Date();
 
   // A PROJECT ALWAYS HAS A MANIFEST. Seeding is the DEFAULT, not an opt-in.
@@ -274,9 +393,9 @@ export async function runProvision(ctx: ProvisionContext, emit: ProvisionEmit): 
   // and the provision's own seed rollback (a failed seed deletes the repo and
   // the row) is what keeps that state transient.
   const clientOwnsFirstCommit = body.seed_starter === false || body.seedStarter === false;
-  const seedStarter = !clientOwnsFirstCommit;
+  const seedStarter = ctx.ownGit ? !ctx.ownGit.imported : !clientOwnsFirstCommit;
   const initialSeedState = buildManagedRepoSeedState(
-    seedStarter
+    (seedStarter || ctx.ownGit)
       ? { seeded: false, expected: true, reason: 'pending', at: now.toISOString(), template: starterTemplate }
       : { seeded: false, expected: true, reason: 'client_owns_first_commit', at: now.toISOString(), template: starterTemplate },
   );
@@ -292,120 +411,139 @@ export async function runProvision(ctx: ProvisionContext, emit: ProvisionEmit): 
   const { row } = inserted;
   setContextField('projectId', row.projectId);
 
-  await grantProjectRole({
-    accountId: scope.accountId,
-    projectId: row.projectId,
-    userId: scope.userId,
-    role: 'manager',
-    grantedBy: scope.userId,
-  });
-  await upsertProjectGitConnection({
-    accountId: scope.accountId,
-    projectId: row.projectId,
-    provider,
-    repoUrl: provisioned.upstreamUrl,
-    upstreamUrl: provisioned.upstreamUrl,
-    managed: true,
-    repoOwner: provisioned.repoOwner,
-    repoName: provisioned.repoName,
-    externalRepoId: provisioned.externalRepoId,
-    defaultBranch: provisioned.defaultBranch,
-    authMethod,
-    installationId: provisioned.installationId,
-    credentialRef: provisioned.credentialRef,
-    visibility: 'private',
-    status: 'connected',
-    // `seeded: false` used to be hard-coded here and never updated, so the
-    // connection row claimed every project was unseeded — including seeded
-    // ones. Record the seed INTENT instead; the authoritative, updated state
-    // lives on `projects.metadata.git.seed` (see managed-repo-seed.ts).
-    metadata: { seed_expected: initialSeedState.expected },
-  });
-  const connRef = buildConnectionRef(
-    row,
-    getProjectGitRemote(row, await getProjectGitConnection(row.projectId)),
-  );
-
-  // Resolve a push credential for seeding / the CLI's first push. The managed
-  // GitHub backend mints an installation token.
-  let internalPushToken = provisioned.initialToken;
-  let exportablePushToken = provisioned.initialToken;
-  if (!internalPushToken) {
-    const resolved = await resolveProjectGitAuth(row);
-    internalPushToken = resolved.auth?.token ?? null;
-    exportablePushToken = resolved.authSource === 'pat'
-      ? null
-      : resolved.auth?.token ?? null;
-  }
-  const writeUpstream = internalPushToken
-    ? backend.buildUpstream(connRef, internalPushToken, 'write')
-    : null;
-  const exportableCredential = exportablePushToken
-    ? parseBasicAuthHeader(
-        backend.buildUpstream(connRef, exportablePushToken, 'write').headers.Authorization,
-      )
-    : null;
-
-  const seeding = await seedProvisionedRepo(emit, request, scope, {
-    seedStarter,
-    repoSlug,
-    now,
-    row,
-    provisioned,
-    connRef,
-    writeUpstream,
-    internalPushToken,
-  });
-  if ('result' in seeding) return seeding.result;
-  const { seeded } = seeding;
-
-  if (seeded && !ctx.evalTrial) {
-    kickProjectTemplatePrebuilds(
-      {
-        projectId: row.projectId,
-        repoUrl: writeUpstream?.url ?? row.repoUrl,
-        defaultBranch: row.defaultBranch,
-        manifestPath: row.manifestPath,
-        gitAuthToken: internalPushToken,
-        gitAuthHeaders: writeUpstream?.headers ?? {},
-      },
-      { accountId: scope.accountId, source: 'project-create' },
+  try {
+    await grantProjectRole({
+      accountId: scope.accountId,
+      projectId: row.projectId,
+      userId: scope.userId,
+      role: 'manager',
+      grantedBy: scope.userId,
+    });
+    const bindConnection = async () => { await upsertProjectGitConnection({
+      accountId: scope.accountId,
+      projectId: row.projectId,
+      provider,
+      repoUrl: provisioned.upstreamUrl,
+      upstreamUrl: provisioned.upstreamUrl,
+      managed: !ctx.ownGit,
+      repoOwner: provisioned.repoOwner,
+      repoName: provisioned.repoName,
+      externalRepoId: provisioned.externalRepoId,
+      defaultBranch: provisioned.defaultBranch,
+      authMethod,
+      installationId: provisioned.installationId,
+      credentialRef: provisioned.credentialRef,
+      visibility: ctx.ownGit?.visibility ?? 'private',
+      status: 'connected',
+      // `seeded: false` used to be hard-coded here and never updated, so the
+      // connection row claimed every project was unseeded — including seeded
+      // ones. Record the seed INTENT instead; the authoritative, updated state
+      // lives on `projects.metadata.git.seed` (see managed-repo-seed.ts).
+      metadata: { seed_expected: initialSeedState.expected, ...ctx.ownGit?.metadata },
+    }); };
+    if (ctx.ownGit) await ctx.ownGit.bind(bindConnection);
+    else await bindConnection();
+    const connRef = buildConnectionRef(
+      row,
+      getProjectGitRemote(row, await getProjectGitConnection(row.projectId)),
     );
+
+    // Resolve a push credential for seeding / the CLI's first push. The managed
+    // GitHub backend mints an installation token.
+    let internalPushToken = provisioned.initialToken;
+    let exportablePushToken = ctx.ownGit ? null : provisioned.initialToken;
+    if (!internalPushToken) {
+      const resolved = await resolveProjectGitAuth(row);
+      internalPushToken = resolved.auth?.token ?? null;
+      exportablePushToken = resolved.authSource === 'pat'
+        ? null
+        : resolved.auth?.token ?? null;
+    }
+    const writeUpstream = internalPushToken
+      ? backend.buildUpstream(connRef, internalPushToken, 'write')
+      : null;
+    const exportableCredential = exportablePushToken
+      ? parseBasicAuthHeader(
+          backend.buildUpstream(connRef, exportablePushToken, 'write').headers.Authorization,
+        )
+      : null;
+
+    const seeding = await seedProvisionedRepo(emit, request, scope, {
+      seedStarter,
+      repoSlug,
+      now,
+      row,
+      provisioned,
+      connRef,
+      writeUpstream,
+      internalPushToken,
+    });
+    if ('result' in seeding) return seeding.result;
+    const { seeded } = seeding;
+
+    if (seeded && !ctx.evalTrial) {
+      kickProjectTemplatePrebuilds(
+        {
+          projectId: row.projectId,
+          repoUrl: writeUpstream?.url ?? row.repoUrl,
+          defaultBranch: row.defaultBranch,
+          manifestPath: row.manifestPath,
+          gitAuthToken: internalPushToken,
+          gitAuthHeaders: writeUpstream?.headers ?? {},
+        },
+        { accountId: scope.accountId, source: 'project-create' },
+      );
+    }
+
+    // Workspace name = account name = project name. A reused empty account
+    // still carries its old name ("Ada's workspace"); the new workspace's
+    // account takes the project's.
+    if (ctx.newWorkspace) await renameAccountOfSoleProject(row, row.name);
+
+    if (ctx.ownGit) {
+      const state = buildManagedRepoSeedState({ seeded: true, expected: true, reason: 'seeded', at: new Date().toISOString(), template: starterTemplate });
+      // The seed step skipped its own write for own-host, so persist its default_agent here too.
+      const defaultAgent = row.metadata?.default_agent;
+      await updateProjectRows(eq(projectsView.projectId, row.projectId), {
+        metadata: metadataMergeGitSeed(state, typeof defaultAgent === 'string' ? { default_agent: defaultAgent } : {}),
+        updatedAt: new Date(),
+      });
+      row.metadata = { ...row.metadata, git: { ...((row.metadata?.git as Record<string, unknown>) ?? {}), seed: state } };
+    }
+
+    if (!ctx.evalTrial) captureProductEvent({
+      userId: scope.userId,
+      accountId: scope.accountId,
+      event: 'project_created',
+      dedupeKey: row.projectId,
+      properties: {
+        project_id: row.projectId,
+        // The starter is normalized to a default; only a named one is a template.
+        origin: ((ctx.body as Record<string, unknown>).starter_template ?? (ctx.body as Record<string, unknown>).starterTemplate)
+          ? 'template'
+          : 'blank',
+        provider: String(provider),
+        starter_template: starterTemplate ? String(starterTemplate) : null,
+        seeded,
+        ...(ctx.source ? { source: ctx.source } : {}),
+      },
+    });
+
+    return {
+      status: 201,
+      body: {
+        ...serializeProject(row, { projectRole: 'manager', effectiveRole: 'manager' }),
+        push_token: exportablePushToken,
+        git_username: exportableCredential?.username ?? null,
+        repo_id: provisioned.externalRepoId,
+        seeded,
+      },
+    };
+  } catch (error) {
+    if (!ctx.ownGit) throw error;
+    await deleteProjectRows(eq(projectsView.projectId, row.projectId));
+    return { status: 502, body: { error: 'Unable to complete own-host project configuration' } };
   }
-
-  // Workspace name = account name = project name. A reused empty account
-  // still carries its old name ("Ada's workspace"); the new workspace's
-  // account takes the project's.
-  if (ctx.newWorkspace) await renameAccountOfSoleProject(row, row.name);
-
-  if (!ctx.evalTrial) captureProductEvent({
-    userId: scope.userId,
-    accountId: scope.accountId,
-    event: 'project_created',
-    dedupeKey: row.projectId,
-    properties: {
-      project_id: row.projectId,
-      // The starter is normalized to a default; only a named one is a template.
-      origin: ((ctx.body as Record<string, unknown>).starter_template ?? (ctx.body as Record<string, unknown>).starterTemplate)
-        ? 'template'
-        : 'blank',
-      provider: String(provider),
-      starter_template: starterTemplate ? String(starterTemplate) : null,
-      seeded,
-      ...(ctx.source ? { source: ctx.source } : {}),
-    },
-  });
-
-  return {
-    status: 201,
-    body: {
-      ...serializeProject(row, { projectRole: 'manager', effectiveRole: 'manager' }),
-      push_token: exportablePushToken,
-      git_username: exportableCredential?.username ?? null,
-      repo_id: provisioned.externalRepoId,
-      seeded,
-    },
-  };
 }
 
 /** What a provision request resolved to once every check passed. */
@@ -416,12 +554,16 @@ interface ProvisionRequest {
   idempotencyKey: string | null;
   icon: string | null;
   iconGlyph: ReturnType<typeof normalizeProjectGlyph>;
+  /** The region the create asked for (validated by {@link workspaceRegionRefusal}); null = the deployment default. */
+  region: WorkspaceRegionId | null;
   starterTemplate: ReturnType<typeof normalizeStarterTemplateId>;
+  ownGit?: PreparedOwnGit;
 }
 
 /** The request checks. They all run before anything is created upstream. */
 async function validateProvisionRequest(
   body: Record<string, unknown>,
+  ownGit?: PreparedOwnGit,
 ): Promise<{ result: ProvisionResult } | { request: ProvisionRequest }> {
   // Managed-git provider, provider-agnostic via the backend registry. GitHub is
   // the default + only active managed backend. Forgejo / Artifacts slot in here
@@ -431,8 +573,9 @@ async function validateProvisionRequest(
   // directly: a retired backend must not be selectable by a deployed env bundle
   // (see registry.ts). A caller naming one explicitly is refused for the same
   // reason; EXISTING repos on it keep working through their connection row.
-  const provider = normalizeString(body.provider) ?? defaultManagedProviderId();
-  if (!hasBackend(provider)) {
+  if (body.git !== undefined && !ownGit) return { result: { status: 400, body: { error: 'git requires an authorized source workspace' } } };
+  const provider = ownGit?.provider ?? normalizeString(body.provider) ?? defaultManagedProviderId();
+  if (!ownGit && !hasBackend(provider)) {
     return { result: { status: 400, body: { error: `Unsupported managed git provider "${provider}"` } } };
   }
   if (isRetiredManagedProvider(provider)) {
@@ -445,7 +588,7 @@ async function validateProvisionRequest(
       },
     };
   }
-  const backend = getBackend(provider);
+  const backend = ownGit?.backend ?? getBackend(provider);
   if (!(await backend.isConfigured())) {
     return {
       result: {
@@ -515,9 +658,41 @@ async function validateProvisionRequest(
       idempotencyKey,
       icon,
       iconGlyph,
+      region: isWorkspaceRegionId(body.region) ? body.region : null,
       starterTemplate,
+      ownGit,
     },
   };
+}
+
+function inFlightAnswer(): ProvisionResult {
+  return {
+    status: 409,
+    body: { error: 'Another provision with this idempotency_key is in flight', code: 'provision_in_flight' },
+  };
+}
+
+async function replayAnswer(project: ProjectRow | null, userId: string): Promise<ProvisionResult | null> {
+  const ownHostPending = Boolean((project?.metadata?.git as Record<string, unknown> | undefined)?.hosting_connection_id);
+  const replay = classifyProvisionReplay(project, Date.now(), ownHostPending ? Number.POSITIVE_INFINITY : undefined);
+  if (replay.kind === 'in_flight') {
+    // The first call is between its INSERT and its seed rollback, so its row
+    // may still be deleted. Handing back its project_id here would be a 201
+    // carrying an id that stops existing seconds later — worse than the loud
+    // 502 the caller would have got without a key. Tell them to retry instead.
+    return inFlightAnswer();
+  }
+  if (replay.kind === 'replay') {
+    setContextField('projectId', replay.project.projectId);
+    return {
+      status: 201,
+      body: provisionReplayResponse(
+        replay.project,
+        await provisionReplayAccess(replay.project.projectId, userId),
+      ),
+    };
+  }
+  return null;
 }
 
 /** Replay the project an idempotency key already made, or refuse an account at its quota. */
@@ -553,28 +728,10 @@ async function replayOrEnforceProjectQuota(
     scope.accountId,
     idempotencyKey,
   );
-  const replay = classifyProvisionReplay(alreadyProvisioned, Date.now());
-  if (replay.kind === 'in_flight') {
-    // The first call is between its INSERT and its seed rollback, so its row
-    // may still be deleted. Handing back its project_id here would be a 201
-    // carrying an id that stops existing seconds later — worse than the loud
-    // 502 the caller would have got without a key. Tell them to retry instead.
-    setContextField('projectId', replay.project.projectId);
-    return {
-      status: 409,
-      body: { error: 'Another provision with this idempotency_key is in flight', code: 'provision_in_flight' },
-    };
-  }
-  if (replay.kind === 'replay') {
-    setContextField('projectId', replay.project.projectId);
-    return {
-      status: 201,
-      body: provisionReplayResponse(
-        replay.project,
-        await provisionReplayAccess(replay.project.projectId, scope.userId),
-      ),
-    };
-  }
+  // Preflight stamps even pending rows; the insert-race caller only stamps a settled replay.
+  if (alreadyProvisioned) setContextField('projectId', alreadyProvisioned.projectId);
+  const answer = await replayAnswer(alreadyProvisioned, scope.userId);
+  if (answer) return answer;
 
   // 409 `workspace_has_project` (the account already holds its one active
   // project) — the body `enforceProjectQuota` sends (`lib/project-quota.ts`).
@@ -674,7 +831,7 @@ async function deleteMintedRepo(
 /** Insert the project row. The loser of an idempotency-key race deletes the repo it minted. */
 async function insertProvisionedProject(
   emit: ProvisionEmit,
-  { provider, backend, name, idempotencyKey, icon, iconGlyph }: ProvisionRequest,
+  { provider, backend, name, idempotencyKey, icon, iconGlyph, region, ownGit }: ProvisionRequest,
   scope: ProvisionContext['scope'],
   {
     projectId,
@@ -685,7 +842,7 @@ async function insertProvisionedProject(
   }: {
     projectId: string;
     provisioned: ProvisionedRepo;
-    authMethod: 'github_app' | 'managed';
+    authMethod: 'github_app' | 'managed' | 'oauth';
     initialSeedState: ManagedRepoSeedState;
     now: Date;
   },
@@ -713,7 +870,8 @@ async function insertProvisionedProject(
         upstream_url: provisioned.upstreamUrl,
         default_branch: provisioned.defaultBranch,
         provider,
-        managed: true,
+        managed: !ownGit,
+        ...ownGit?.metadata,
         auth: {
           method: authMethod,
           ref: provisioned.credentialRef,
@@ -736,6 +894,7 @@ async function insertProvisionedProject(
       // keep the v1 adopt-to-govern behavior untouched.
       require_declared_agents: true,
       ...(iconGlyph ? { icon_glyph: iconGlyph } : icon ? { icon } : {}),
+      ...(region ? { [WORKSPACE_REGION_METADATA_KEY]: region } : {}),
     },
     updatedAt: now,
   };
@@ -794,25 +953,8 @@ async function insertProvisionedProject(
     // also covers a winner we cannot re-read — which is a 409 for the same
     // reason, never a 500 with an orphan: the constraint proved a project with
     // this key exists, so retrying is right.
-    const winnerReplay = classifyProvisionReplay(winner, Date.now());
-    if (winnerReplay.kind !== 'replay') {
-      return {
-        result: {
-          status: 409,
-          body: { error: 'Another provision with this idempotency_key is in flight', code: 'provision_in_flight' },
-        },
-      };
-    }
-    setContextField('projectId', winnerReplay.project.projectId);
-    return {
-      result: {
-        status: 201,
-        body: provisionReplayResponse(
-          winnerReplay.project,
-          await provisionReplayAccess(winnerReplay.project.projectId, scope.userId),
-        ),
-      },
-    };
+    // A missing race winner must not continue creation, unlike a preflight miss.
+    return { result: (await replayAnswer(winner, scope.userId)) ?? inFlightAnswer() };
   }
   return { row };
 }
@@ -820,7 +962,7 @@ async function insertProvisionedProject(
 /** Push and verify the scaffold seed. A failed seed rolls back the repo and the project row. */
 async function seedProvisionedRepo(
   emit: ProvisionEmit,
-  { backend, name, starterTemplate }: ProvisionRequest,
+  { backend, name, starterTemplate, ownGit }: ProvisionRequest,
   scope: ProvisionContext['scope'],
   {
     seedStarter,
@@ -863,18 +1005,17 @@ async function seedProvisionedRepo(
       // customization commit. Fresh-session boot can import that exact second
       // commit from the API mirror as a bounded Git bundle, on top of the
       // image-baked root, without an in-sandbox network fetch.
-      await pushVerifiedSeed({
+      const push = () => pushSeedFiles({
+        backend, connRef, token: internalPushToken,
+        branch: provisioned.defaultBranch, files: seed.files, baseFiles: seed.baseFiles,
+      });
+      // Own-host create-only pushes must fail closed. An unrelated branch appearing
+      // after inspection is not evidence that our seed succeeded.
+      if (ownGit) await push();
+      else await pushVerifiedSeed({
         projectId: row.projectId,
         branch: provisioned.defaultBranch,
-        push: () =>
-          pushSeedFiles({
-            backend,
-            connRef,
-            token: internalPushToken as string,
-            branch: provisioned.defaultBranch,
-            files: seed.files,
-            baseFiles: seed.baseFiles,
-          }),
+        push,
         remoteHasBranch: () =>
           remoteBranchExists(
             {
@@ -926,7 +1067,7 @@ async function seedProvisionedRepo(
       // `metadataMergeGitSeed` (workspaces/rows.ts) so the regression test
       // exercises the same expression. `row.metadata` above stays the
       // in-memory copy the creation response serializes.
-      await updateProjectRows(eq(projectsView.projectId, row.projectId), {
+      if (!ownGit) await updateProjectRows(eq(projectsView.projectId, row.projectId), {
         metadata: metadataMergeGitSeed(
           verifiedSeedState,
           seededDefaultAgent ? { default_agent: seededDefaultAgent } : {},
@@ -970,7 +1111,7 @@ async function seedProvisionedRepo(
         },
       };
     }
-  } else {
+  } else if (!ownGit) {
     // Legal, but never silent: the caller owns this repo's first commit. Log it
     // so an empty managed repo in production is always attributable.
     console.warn(

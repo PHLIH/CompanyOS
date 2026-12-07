@@ -6,6 +6,8 @@
  * bodies are moved verbatim, so the traffic contract — statuses, response
  * fields, and side-effect order — is unchanged.
  */
+import { produce, sessionEventContext, sessionTurnEndedEvent } from '../events/producers';
+import { ABORT_END_ERROR_NAMES } from '../session-turn-ledger';
 import { SUBAGENT_NOTIFY_PARENT_KEY, type TurnStreamRelayBody } from '@kortix/api-contract/runtime-relay';
 import { TEAM_LEAD_KEY } from '@kortix/api-contract/multi-agent';
 import { isTurnErrorCode } from '@kortix/api-contract/transcript';
@@ -37,12 +39,14 @@ import {
 } from '../sandbox-turn-lifecycle';
 import { drainSessionLifecycleQueue } from '../session-lifecycle';
 import { confirmInboxPromptConsumed, steerTargetAtTurnEnd } from '../session-lifecycle/consumption';
+import { claimBootPrompt, deliveringTurnLedgerRow, releaseBootHold } from '../session-lifecycle/boot-claim';
 import { requeueDroppedSteer } from '../session-lifecycle/redelivery';
 import { reconcileForwardedTurnsAtEnd } from '../session-lifecycle/forwarded-strand-reconcile';
 import { promoteNextInboxRow } from '../session-lifecycle/store';
 import { generateSessionTitleFromFirstPrompt } from '../session-title-generate';
 import { revertSessionModelFallback } from '../lib/session-model-fallback-revert';
 import {
+  recordTurnLedger,
   recordUnidentifiedTurnCause,
   turnCompletionAllowsQueuePromotion,
   turnEndWorkDue,
@@ -111,13 +115,19 @@ export function requireSandboxCredential(
 // local pin file (a converged legacy box, a rebuilt home) must resume THAT
 // root. Otherwise it adopts or creates another root and relays it over the
 // pin, and the session opens on an empty conversation (prod 2026-09-23).
-export function claimInitialTurn(
+//
+// A session with no `initial_prompt` may hold a composer's first prompt for this
+// claim (session-lifecycle/boot-claim.ts). A daemon that admits a turn route
+// body (`prompt_body`) receives it with that body; any other daemon releases it
+// to the drain at once.
+export async function claimInitialTurn(
   c: RelayResponder,
   authenticatedSandboxId: string | null,
   authenticatedSandboxMetadata: unknown,
   turnStreamMetadata: Record<string, unknown>,
   runtimeSessionId: string | null,
-): Response {
+  boot: { sessionId: string; projectId: string; accountId: string; agentName: string | null; promptBody: boolean },
+): Promise<Response> {
   const denial = requireSandboxCredential(c, authenticatedSandboxId, 'initial_turn_claim');
   if (denial) return denial;
   // The pinned root, under its W3 name and its pre-W3 name (an older daemon reads it).
@@ -137,12 +147,41 @@ export function claimInitialTurn(
     typeof turnStreamMetadata.initial_prompt === 'string'
       ? turnStreamMetadata.initial_prompt.trim()
       : '';
-  if (!prompt || !delivering) return c.json({ ok: true, initial_turn: null, ...pin });
+  if (!prompt) {
+    if (!boot.promptBody) {
+      await releaseBootHold(boot.sessionId);
+      return c.json({ ok: true, initial_turn: null, ...pin });
+    }
+    const held = await claimBootPrompt({ ...boot, sandboxId: authenticatedSandboxId! });
+    return c.json({
+      ok: true,
+      initial_turn: held
+        ? { prompt: held.prompt, turn_token: held.turnToken, message_id: held.messageId, body: held.body }
+        : null,
+      ...pin,
+    });
+  }
+  if (!delivering) return c.json({ ok: true, initial_turn: null, ...pin });
   const [turnToken, rawTurn] = delivering;
   const messageId = (rawTurn as Record<string, unknown>).messageId;
   if (typeof messageId !== 'string' || !messageId.trim()) {
     return c.json({ ok: true, initial_turn: null, ...pin });
   }
+  // The ledger knows the message before the daemon admits it, as for a
+  // composer's boot prompt (boot-claim.ts): its `turn_begin` cannot adopt the
+  // same message as a second turn. Observation, like every ledger write: a
+  // failure is logged and the claim answers.
+  await recordTurnLedger(
+    deliveringTurnLedgerRow({
+      turnToken,
+      messageId,
+      sessionId: boot.sessionId,
+      sandboxId: authenticatedSandboxId!,
+      projectId: boot.projectId,
+      accountId: boot.accountId,
+    }),
+    `boot claim ${turnToken}`,
+  );
   // Harness context stored beside the prompt at create (e.g. the CLI's worker
   // contract); an older daemon ignores the field and keeps its old shape.
   const context =
@@ -437,6 +476,29 @@ async function publishTurnEnd(
     ).catch((err) =>
       console.warn('[push] turn-end notification failed', err instanceof Error ? err.message : err),
     );
+  }
+  // The turn end in the workspace event log: a handler can follow a session's work
+  // (`on: { event: "session.turn.*", subject: "<session id>" }`). Only an end that
+  // closed a turn in THIS call; a replay closes nothing.
+  // Recorded only while a trigger of the workspace names the type (producers.ts).
+  if (turnCompletion.outcome === 'closed') {
+    const aborted = status === 'error' && Boolean(errorInfo?.name && ABORT_END_ERROR_NAMES.includes(errorInfo.name));
+    const type = status === 'error' && !aborted ? 'session.turn.failed' : 'session.turn.completed';
+    const eventContext = await sessionEventContext(projectId, sessionId, type).catch(() => null);
+    if (eventContext) {
+      await produce(
+        projectId,
+        sessionTurnEndedEvent({
+          sessionId,
+          turnId: typeof body.turn_message_id === 'string' && body.turn_message_id ? body.turn_message_id : crypto.randomUUID(),
+          failed: status === 'error' && !aborted,
+          reason: status === 'idle' ? (promotedPromptId ? 'next_prompt' : 'done') : aborted ? 'stopped' : 'error',
+          error: status === 'error' && !aborted ? (errorInfo?.message ?? errorInfo?.name ?? null) : null,
+          audience: eventContext.audience,
+          causedBy: eventContext.causedBy,
+        }),
+      );
+    }
   }
   // A trigger session's creator is the agent's service account, so the turn
   // end above reaches only a person who prompted it. Record the run on its

@@ -30,8 +30,9 @@
  * later, when the box left the lists: started, deleted), through the same
  * pending/sequence/key discipline as volume storage (chargeStorageRow).
  *
- * Attribution: box → session_sandboxes, app_runtimes or project_monitor_boxes
- * → account and project. A box with this deployment's create-time marker and
+ * Attribution: box → session_sandboxes, app_runtimes, project_monitor_boxes or
+ * browser_account_runs (a Browser account's browser paused by its idle
+ * timeout) → account and project. A box with this deployment's create-time marker and
  * no row is recorded unattributed (`owner_gone`): Kortix's own cost. A box of
  * another deployment in the shared org is not this deployment's to record.
  * An account with no credit account, or the `storageBilling: false` override,
@@ -42,7 +43,7 @@
  * interval (at most ARCHIVED_LIST_INTERVAL_MS, Kortix's cost). The minutes a
  * box spends `archiving` are metered at the stopped rate.
  */
-import { appDeployments, appRuntimes, apps, projectMonitorBoxes, sessionSandboxes, storageCharges } from '@kortix/db';
+import { appDeployments, appRuntimes, apps, browserAccountRuns, projectMonitorBoxes, sessionSandboxes, storageCharges } from '@kortix/db';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { config } from '../../config';
 import { qualifiedColumn } from '../../shared/sql-qualified-column';
@@ -490,7 +491,7 @@ function chunks<T>(items: T[]): T[][] {
   return out;
 }
 
-/** Each box's owner, by the Platinum id a session, App or monitor row recorded. */
+/** Each box's owner, by the Platinum id a session, App, monitor or Browser account row recorded. */
 export async function resolveBoxOwners(boxIds: string[]): Promise<Map<string, BoxOwner>> {
   const owners = new Map<string, BoxOwner>();
   const base = { driveId: null, volumeName: null, unattributedReason: null };
@@ -526,6 +527,21 @@ export async function resolveBoxOwners(boxIds: string[]): Promise<Map<string, Bo
     for (const b of monitorBoxes) {
       if (!b.externalId || owners.has(b.externalId)) continue;
       owners.set(b.externalId, { ...base, accountId: b.accountId, projectId: b.projectId, sessionId: null, kortixSandboxId: b.boxId });
+    }
+    // A Browser account's browser (connectors/kortix-agent/browser): its run IS its compute window's sandbox id.
+    const browserBoxes = await db
+      .select({
+        externalId: browserAccountRuns.platinumSandboxId,
+        runId: browserAccountRuns.runId,
+        accountId: browserAccountRuns.accountId,
+        projectId: browserAccountRuns.projectId,
+        sessionId: browserAccountRuns.sessionId,
+      })
+      .from(browserAccountRuns)
+      .where(inArray(browserAccountRuns.platinumSandboxId, ids));
+    for (const b of browserBoxes) {
+      if (!b.externalId || owners.has(b.externalId)) continue;
+      owners.set(b.externalId, { ...base, accountId: b.accountId, projectId: b.projectId, sessionId: b.sessionId, kortixSandboxId: b.runId });
     }
   }
   return owners;

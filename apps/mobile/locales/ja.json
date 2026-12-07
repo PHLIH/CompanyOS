@@ -953,7 +953,23 @@
     "every15Min": "15分ごと",
     "everyHour": "1時間ごと",
     "dailyAt9Am": "毎日午前 9 時",
-    "weekdays9Am": "平日午前9時"
+    "weekdays9Am": "平日午前9時",
+    "pausedNotice": {
+      "title": "トリガーは一時停止中です",
+      "bodyReminder": "このリマインダーは保存されていますが、このワークスペースのトリガーが再開されるまで実行されません。",
+      "bodyTrigger": "このトリガーは保存されていますが、このワークスペースのトリガーが再開されるまで実行されません。",
+      "bodyMany": "これらのスケジュールは保存されていますが、このワークスペースのトリガーが再開されるまで実行されません。",
+      "resume": "すべてのトリガーを再開",
+      "runThisOne": "これだけ実行",
+      "runThese": "これらだけ実行",
+      "askOwner": "オーナーまたは管理者が再開できます。",
+      "askManager": "このワークスペースを管理するメンバーなら誰でも再開できます。",
+      "runningWhilePaused": "トリガーの一時停止中も実行されます",
+      "confirmTitle": "すべてのトリガーを再開しますか？",
+      "confirmDescription": "このワークスペースで一時停止中のトリガーが再び実行されます。個別に一時停止したトリガーは停止したままです。一時停止中に逃したスケジュールは1回実行されます。",
+      "resumeFailed": "トリガーを再開できませんでした。もう一度お試しください。",
+      "exemptFailed": "これだけを実行できませんでした。もう一度お試しください。"
+    }
   },
   "files": {
     "title": "ファイル",
@@ -1146,6 +1162,7 @@
   "account": {
     "title": "アカウント",
     "preferences": "環境設定",
+    "personalPreferences": "個人設定",
     "sounds": "サウンド",
     "richAnswers": "リッチな回答",
     "workspace": "ワークスペース",
@@ -1333,6 +1350,8 @@
     "name": "ワークスペース名",
     "billing": "請求",
     "billingAndMembers": "請求とメンバー",
+    "access": "ワークスペースへのアクセス",
+    "management": "管理",
     "onWeb": "kortix.com で",
     "members": "メンバー",
     "git": "Git",
@@ -1352,7 +1371,9 @@
       "serverTitle": "ワークスペースを開けませんでした",
       "serverBody": "もう一度お試しいただくか、別のワークスペースを開いてください。",
       "signInAgain": "もう一度サインイン"
-    }
+    },
+    "restoreFailed": "このワークスペースを復元できませんでした",
+    "setUpFailed": "このワークスペースを設定できませんでした"
   },
   "artifacts": {
     "title": "アーティファクト",
@@ -1365,7 +1386,8 @@
     },
     "type": {
       "doc": "ドキュメント",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "ファイル"
     },
     "loadError": "アーティファクトを読み込めませんでした。",
     "retry": "再試行",
@@ -1404,7 +1426,28 @@
     "askAgent": "AI に聞く",
     "askAgentRemove": "{{title}} を外す",
     "askAgentLoadError": "「{{title}}」を添付できませんでした。タップして再試行するか、外してください。",
-    "askAgentLoading": "「{{title}}」はまだ添付中です。少し待ってからもう一度送信してください。"
+    "askAgentLoading": "「{{title}}」はまだ添付中です。少し待ってからもう一度送信してください。",
+    "download": "ダウンロード",
+    "fileNoPreview": "このデバイスで開くには、ファイルをダウンロードしてください。"
+  },
+  "library": {
+    "title": "ライブラリ",
+    "search": "ライブラリを検索",
+    "kindSection": "種類",
+    "showSection": "表示",
+    "kind": {
+      "all": "すべて",
+      "doc": "ドキュメント",
+      "slides": "スライド",
+      "sheet": "シート",
+      "page": "ページ",
+      "app": "アプリ"
+    },
+    "empty": "ライブラリはまだ空です",
+    "emptyFiltered": "一致する項目はありません",
+    "loadError": "ライブラリを読み込めませんでした。",
+    "openAppError": "このアプリを開けませんでした",
+    "clearFilter": "すべてを再表示します"
   },
   "review": {
     "risk": {

@@ -518,15 +518,6 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
       onRefresh={() => void refetch()}
       recoveringCrId={startingCrId}
       onRecoverChange={recoverChange}
-      onUndoMerge={(item) =>
-        item.detail.crId &&
-        undo.requestUndo({ crId: item.detail.crId, number: item.detail.number, title: item.title })
-      }
-      onMergeAgain={(item) =>
-        item.detail.crId &&
-        undo.mergeAgain({ crId: item.detail.crId, number: item.detail.number, title: item.title })
-      }
-      undoPendingCrId={undo.pending?.crId ?? null}
       onOpenSession={openSession}
       lowRiskReadyTotal={lowRiskReadyTotal}
       listLowRiskReady={listLowRiskReady}

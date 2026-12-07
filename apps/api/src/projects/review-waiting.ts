@@ -36,6 +36,9 @@
  */
 import type { ReviewPolicy } from './review-policy';
 
+/** `OPENED_BY_SESSION_KEY` of change-requests.ts, repeated so this module stays pure (no database import). */
+const OPENED_BY_SESSION_KEY = 'opened_by_session';
+
 export const REVIEW_WAITING_KIND = 'review_waiting' as const;
 /** The working-day marks of a wait that send a reminder. */
 export const REMINDER_STAGES = [2, 5] as const;
@@ -239,21 +242,26 @@ export function stageRecipients(stage: 0 | ReminderStage, starter: string | null
 
 export type DismissDecision =
   | { dismiss: true; afterDays: number }
-  | { dismiss: false; reason: 'off' | 'not_stale' | 'reminder_pending' | 'busy' | 'reopened_by_person' };
+  | { dismiss: false; reason: 'off' | 'not_stale' | 'reminder_pending' | 'busy' | 'reopened_by_person' | 'expiry_owns' };
 
 /**
  * Should the dismiss job close this change now? `busy`: its origin session
- * works now. Pure.
+ * works now. `lifecycleOn`: the project flag `change_request_lifecycle` is on,
+ * so the worker job change-request-expiry closes a change an agent session
+ * opened itself (`metadata.opened_by_session`) after 7 days without activity:
+ * that change is never dismissed here, so one change has one closer. Pure.
  */
 export function staleDismissDecision(
   change: WaitingChange,
   policy: Pick<ReviewPolicy, 'reminders' | 'stale_dismiss_days'>,
   now: Date,
   busy: boolean,
+  lifecycleOn = false,
 ): DismissDecision {
   const days = policy.stale_dismiss_days;
   if (days === null) return { dismiss: false, reason: 'off' };
   const meta = change.metadata ?? {};
+  if (lifecycleOn && typeof meta[OPENED_BY_SESSION_KEY] === 'string') return { dismiss: false, reason: 'expiry_owns' };
   // Dismissed by the rule before, then reopened by a person, with no record of
   // when: the person wants it open. Never dismiss it again.
   if (record(meta.auto_dismissed) && time(meta.reopened_at) === null) return { dismiss: false, reason: 'reopened_by_person' };

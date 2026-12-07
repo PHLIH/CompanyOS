@@ -23,7 +23,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useActiveSpace } from '../../internal/stores/active-space-store';
 import { MoonIcon, WarningIcon } from '@phosphor-icons/react';
-import { downloadDriveFile, SESSION_NOTICE, type SessionLogMessage } from '@kortix/sdk';
+import { downloadDriveFile, isSelectableAgent, SESSION_NOTICE, type SessionLogMessage } from '@kortix/sdk';
 import { agentDisplayName, MAX_PROMPT_ATTACHMENT_BYTES, newPastedContentId, type PastedContent, splitPastedContent, trimPastedText } from '@kortix/shared';
 import type { JSONContent } from '@tiptap/core';
 import type { RefObject } from 'react';
@@ -32,11 +32,11 @@ import {
   memo,
   Suspense,
   useCallback,
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
   useMemo,
+  useContext,
   useRef,
   useState,
   useSyncExternalStore,
@@ -44,6 +44,7 @@ import {
 import { extractClipboardFiles } from './clipboard-files';
 import { createDriveChipSync, type DriveChipSync, driveUploadName, drivePathsIn, withoutDriveChips } from './drive-mentions';
 import type { DriveMentionSource } from './menus/mention-menu';
+import { SpaceMentionContext } from './menus/space-mentions';
 import { mergeFailedSubmissionFiles } from './composer-draft-recovery';
 import { resolveComposerResetOnSend, type ComposerSendReset } from './composer-reset';
 import { disownSentAttachmentPreviews, revokeUnsentPreview } from './sent-attachment-previews';
@@ -51,6 +52,7 @@ import {
   isModelRequiredButUnavailable,
   NO_MODEL_AVAILABLE_ACTION_MESSAGE,
   NO_MODEL_AVAILABLE_MESSAGE,
+  noModelSendAction,
   resolveAvailableSelectedModel,
   modelRejectingAttachedImages,
 } from '../models/model-availability';
@@ -128,8 +130,8 @@ import { useMenuRevalidation } from './hooks/use-file-search';
 import { useLatestRef } from './hooks/use-latest-ref';
 import { controlToOpenFor, hostSlashActions, localizedSlashActions, slashActionShown, type SlashAction } from './menus/slash-actions';
 import type { SlashFile } from './menus/slash-files';
-import { outsideAgentMentions, SpaceMentionContext } from './menus/space-mentions';
 import { promptHistoryEntries, stepPromptHistory } from './prompt-history';
+import { SUGGESTION_MENU_ATTR } from './esc-to-stop';
 import { QuoteList } from './quote-list';
 import { createSubmitLatch } from './submit-latch';
 import type { AttachedFile, TrackedMention } from './types';
@@ -319,6 +321,8 @@ export interface SessionChatInputProps {
   clearOnSend?: ComposerSendReset;
   modelRequired?: boolean;
   modelsLoading?: boolean;
+  /** The model catalog failed to load: the picker offers this retry. */
+  onRetryModels?: () => void;
   autoFocus?: boolean;
   placeholder?: string;
   /**
@@ -422,6 +426,18 @@ export interface SessionChatInputProps {
    * composer that starts or continues a turn keeps it (see `ComposerUnderbar`).
    */
   hideAgentPicker?: boolean;
+  /**
+   * The host owns the model (a Bot): the `/` menu drops its Switch model and
+   * Set reasoning effort rows. Pass no `onModelChange` either, so the toolbar
+   * draws no picker. Default false.
+   */
+  hideModelPicker?: boolean;
+  /**
+   * The host shows the conversation space meter elsewhere (a Bot shows it in its
+   * header): the underbar drops its ring. `messages` still feed prompt history.
+   * Default false.
+   */
+  hideContextMeter?: boolean;
   /**
    * The agent picker shows the agent's tile alone, its name in the tooltip
    * and the menu. A narrow inline toolbar (a channel's thread panel) gives
@@ -548,12 +564,15 @@ export const COMPOSER_SHELL_CLASS = 'relative z-10 mx-auto w-full max-w-210 shri
  * rediscovered by the next notice that gets added.
  */
 export const COMPOSER_INPUT_SLOT_CLASS =
-  'bg-sidebar border-border flex w-full flex-col items-center gap-2 rounded-t-xl border border-b-0 p-1 empty:hidden';
+  'bg-card border-border flex w-full flex-col items-center gap-2 rounded-t-xl border border-b-0 p-1 empty:hidden';
 
 /**
  * While an ask is docked (a question, an approval, an access request), one
  * muted tray holds the ask AND the composer card: the card sits inset at its
- * bottom, fully rounded. The tray has no border and the card no shadow. Concentric corners: the tray is
+ * bottom, fully rounded. The tray is `bg-card` with the global border around
+ * its outer edges, so the ask never blends into the transcript above it
+ * (KRTX-5394): `--card` sits apart from `--background` in every interface
+ * palette, where `--sidebar` equals it in most. The card has no shadow. Concentric corners: the tray is
  * `rounded-xl` with a `p-1` inset, so the card inside is `rounded-lg`.
  *
  * The session composer draws the tray in two parts, so the underbar (attach,
@@ -562,8 +581,9 @@ export const COMPOSER_INPUT_SLOT_CLASS =
  * only the card. A host that draws the ask and its card itself (the inbox
  * deck) uses the whole tray, `COMPOSER_DOCK_TRAY_CLASS`.
  */
-export const COMPOSER_DOCK_TRAY_CLASS = 'bg-sidebar flex w-full flex-col rounded-xl p-1';
-export const COMPOSER_DOCK_TRAY_BOTTOM_CLASS = 'bg-sidebar w-full rounded-b-xl px-1 pb-1';
+export const COMPOSER_DOCK_TRAY_CLASS = 'bg-card flex w-full flex-col rounded-xl border p-1';
+export const COMPOSER_DOCK_TRAY_BOTTOM_CLASS =
+  'bg-card w-full rounded-b-xl border border-t-0 px-1 pb-1';
 
 /** Stable empty defaults so a fresh `[]` per render never breaks memoization. */
 export const EMPTY_AGENTS: Agent[] = [];
@@ -632,6 +652,7 @@ function ComposerImpl(props: SessionChatInputProps) {
   clearOnSend = true,
   modelRequired = false,
   modelsLoading = false,
+  onRetryModels,
   autoFocus,
   placeholder = 'Ask anything…',
   hint,
@@ -668,15 +689,6 @@ function ComposerImpl(props: SessionChatInputProps) {
   const tThreads = useTranslations('threads');
 
   const dockId = `composer-slash-dock-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-
-  // Inside a space (flag `chat`): the agents a sent message named from outside
-  // it. Mentioning one never adds it; the line above the card asks first.
-  const spaceMentions = useContext(SpaceMentionContext);
-  const spaceMentionsRef = useRef(spaceMentions);
-  useEffect(() => {
-    spaceMentionsRef.current = spaceMentions;
-  }, [spaceMentions]);
-  const [outsideAsk, setOutsideAsk] = useState<string[]>([]);
 
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
   // Synchronous mirror of `attachedFiles`, for the one reader that cannot
@@ -941,7 +953,7 @@ function ComposerImpl(props: SessionChatInputProps) {
   const [activeSpace] = useActiveSpace(projectId ?? '');
   const scopeConfig = useProjectConfig(projectId);
   const primaryAgents = useMemo(() => {
-    const base = agents.filter((a) => !a.hidden && a.mode !== 'subagent');
+    const base = agents.filter(isSelectableAgent);
     if (!activeSpace || !scopeConfig) return base;
     const spaceByName = new Map(scopeConfig.agents.map((a) => [a.name, a.space ?? null]));
     return base.filter(
@@ -1184,6 +1196,8 @@ function ComposerImpl(props: SessionChatInputProps) {
     },
     [driveChipSync, handleEditorDocChange],
   );
+  // Inside a space (flag `chat`) the `@` menu lists people and agents only.
+  const spaceMentions = useContext(SpaceMentionContext);
   const driveMentions = useMemo<DriveMentionSource | null>(
     // A host that keeps files in its own store (`takeFiles`) gets no Drive rows.
     () =>
@@ -1332,8 +1346,7 @@ function ComposerImpl(props: SessionChatInputProps) {
     const isSuggestionListbox = (el: Element): el is HTMLElement => {
       if (!(el instanceof HTMLElement)) return false;
       if (el.getAttribute('role') !== 'listbox') return false;
-      const label = el.getAttribute('aria-label');
-      return label === 'Mention suggestions' || label === 'Commands and actions';
+      return el.hasAttribute(SUGGESTION_MENU_ATTR);
     };
 
     let attached: HTMLElement | null = null;
@@ -1343,8 +1356,7 @@ function ComposerImpl(props: SessionChatInputProps) {
     const sync = () => {
       if (!attached) return;
       if (!attached.id) {
-        const suffix =
-          attached.getAttribute('aria-label') === 'Mention suggestions' ? 'mention' : 'slash';
+        const suffix = attached.getAttribute(SUGGESTION_MENU_ATTR) === 'mention' ? 'mention' : 'slash';
         attached.id = `composer-suggestions-${suffix}`;
       }
       editorElement.setAttribute('aria-controls', attached.id);
@@ -1433,30 +1445,35 @@ function ComposerImpl(props: SessionChatInputProps) {
     onTypeAhead: handleTypeAhead,
   });
 
-  const { hasSelectableModels, isSelectableModel, entitlementsPending } =
-    useModelConnectionGate(models);
-  const availableSelectedModel = entitlementsPending
-    ? selectedModel
-    : resolveAvailableSelectedModel(selectedModel, isSelectableModel);
+  const {
+    hasSelectableModels,
+    isSelectableModel,
+    canConnectProvider,
+    openConnectProvider,
+    modal: providerModal,
+  } = useModelConnectionGate(models);
+  const availableSelectedModel = resolveAvailableSelectedModel(selectedModel, isSelectableModel);
   // A program agent (`run`) runs its command, never a model: no model is needed to send.
   const programAgent = resolveProgramAgent(primaryAgents, selectedAgent);
   const needsModel = modelRequired && !programAgent;
+  // A catalog that failed to load is not an empty one: its answer is not in
+  // yet either, so nothing below reads it as "no model". The picker offers the
+  // retry (KRTX-5451).
+  const catalogPending = modelsLoading || !!onRetryModels;
   const modelUnavailable = isModelRequiredButUnavailable({
     modelRequired: needsModel,
     selectedModel: availableSelectedModel,
     lockForQuestion,
-    // The same two "not in yet" flags `noModelsConnected` below reads. Without
-    // them this refused every send made before the catalog landed — project
-    // home paints a focusable composer ~1.1s after navigation, while
+    // The same "not in yet" flag `noModelsConnected` below reads. Without it
+    // this refused every send made before the catalog landed — project home
+    // paints a focusable composer ~1.1s after navigation, while
     // `/model-picker`, `/detail` and `/model-defaults` are all still in flight.
-    modelsLoading,
-    entitlementsPending,
+    modelsLoading: catalogPending,
   });
   const noModelsConnected =
     needsModel &&
     !lockForQuestion &&
-    !modelsLoading &&
-    !entitlementsPending &&
+    !catalogPending &&
     (!availableSelectedModel || !hasSelectableModels);
   // Quotes alone are a message — but not an answer: a question-locked send
   // takes only the typed text, so quotes cannot enable it there.
@@ -1470,7 +1487,10 @@ function ComposerImpl(props: SessionChatInputProps) {
    * prompt and runs under the agent that asked it.
    */
   const agentUnavailable = noAccessibleAgents && !lockForQuestion;
-  const submitDisabled = disabled || modelUnavailable || agentUnavailable || lockForApproval;
+  const noModelAction = noModelSendAction({ modelUnavailable, canConnectProvider });
+  // Send stays clickable with no model when it can open the provider setup instead.
+  const submitDisabled =
+    disabled || noModelAction === 'refuse' || agentUnavailable || lockForApproval;
   /** A failed upload refuses Send. The Send control's tooltip says why. */
   const attachmentFailed = attachmentsBlockSend(promptAttachmentItems);
   /** The selected model cannot read an attached image: the tray under the card and Send say so. */
@@ -1745,12 +1765,13 @@ function ComposerImpl(props: SessionChatInputProps) {
     ],
   );
 
+  const hideModelPicker = props.hideModelPicker ?? false;
   const slashActions = useMemo(() => {
     // Rows whose handler this host did not provide are dropped, not shown
     // dead — the `set-scope` lesson in `slash-actions.ts`: a row that
     // highlights, offers "Use", and does nothing is worse than no row.
     // A row whose control the host hides is dropped too (`slashActionShown`).
-    const host = { modelPickerEnabled, contextMeterEnabled, runtimeSlashEnabled };
+    const host = { modelPickerEnabled: modelPickerEnabled && !hideModelPicker, contextMeterEnabled, runtimeSlashEnabled };
     const available = localizedSlashActions(tI18nComplete).filter((action) => {
       if (!slashActionShown(action.id, host)) return false;
       if (action.id === 'switch-agent') return canSwitchAgent;
@@ -1772,7 +1793,7 @@ function ComposerImpl(props: SessionChatInputProps) {
     }).concat(hostSlashActions(hostSlashRows));
   }, [
     selectedAgent, agents, agentLabels, canSwitchAgent, onCompactClick, onContextClick, contextUsage, tI18nComplete,
-    modelPickerEnabled, contextMeterEnabled, runtimeSlashEnabled, hostSlashRows,
+    modelPickerEnabled, hideModelPicker, contextMeterEnabled, runtimeSlashEnabled, hostSlashRows,
   ]);
 
   const handleSelectAction = useCallback(
@@ -1824,7 +1845,12 @@ function ComposerImpl(props: SessionChatInputProps) {
         errorToast(NO_AGENT_ACCESS_LABEL, { description: NO_AGENT_ACCESS_HINT });
         return;
       }
-      if (modelUnavailable) {
+      // Enter and Send alike: the draft stays in the editor and nothing is sent.
+      if (noModelAction === 'open-provider-setup') {
+        openConnectProvider('providers');
+        return;
+      }
+      if (noModelAction === 'refuse') {
         errorToast(NO_MODEL_AVAILABLE_MESSAGE, {
           description: NO_MODEL_AVAILABLE_ACTION_MESSAGE,
         });
@@ -2020,8 +2046,6 @@ function ComposerImpl(props: SessionChatInputProps) {
       // right after the paint (`deliverAfterPaint`), so the next Send never waits
       // behind them. The host releases the uploads after its POST; a send it keeps
       // on screen as failed still holds them for its Retry.
-      const outside = spaceMentionsRef.current ? outsideAgentMentions(spaceMentionsRef.current, trimmed) : [];
-      if (outside.length > 0) setOutsideAsk(outside);
       await runComposerSend({
         submission: attachmentSubmission,
         controller: promptAttachments,
@@ -2082,7 +2106,8 @@ function ComposerImpl(props: SessionChatInputProps) {
     },
     [
       agentUnavailable,
-      modelUnavailable,
+      noModelAction,
+      openConnectProvider,
       modelRejectingImages,
       lockForApproval,
       disabled,
@@ -2230,15 +2255,23 @@ function ComposerImpl(props: SessionChatInputProps) {
         prefillId,
         landedPrefillId,
         submittedPrefillId: submittedPrefillIdRef.current,
-        submitDisabled,
-        loading: modelsLoading || entitlementsPending,
+        // A prefill never opens the provider setup by itself: it waits for a model.
+        submitDisabled: submitDisabled || modelUnavailable,
+        loading: catalogPending,
       })
     ) {
       return;
     }
     submittedPrefillIdRef.current = prefillId as number;
     handleSubmitRef.current();
-  }, [submitWhenReady, prefillId, landedPrefillId, submitDisabled, modelsLoading, entitlementsPending]);
+  }, [
+    submitWhenReady,
+    prefillId,
+    landedPrefillId,
+    submitDisabled,
+    modelUnavailable,
+    catalogPending,
+  ]);
 
   /**
    * Up/Down through prompt history. Only from an empty composer, or while a
@@ -2372,10 +2405,6 @@ function ComposerImpl(props: SessionChatInputProps) {
     quotes,
     quoteListLabels,
     handleRemoveQuote,
-    spaceAsk:
-      outsideAsk.length > 0 && spaceMentions?.renderOutsideAsk
-        ? spaceMentions.renderOutsideAsk(outsideAsk[0]!, () => setOutsideAsk((list) => list.slice(1)))
-        : null,
   };
 
   return (
@@ -2392,6 +2421,7 @@ function ComposerImpl(props: SessionChatInputProps) {
         parentClassName,
       )}
     >
+      {providerModal}
       <ComposerAboveCard {...props} {...aboveProps} />
       <ComposerCard {...props} {...cardProps} />
     </div>

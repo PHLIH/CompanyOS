@@ -160,7 +160,7 @@ describe('renderHTML output', () => {
     // so the single declaration is already correct in both modes; the twin
     // that used to be asserted here resolved to the identical rule.
     expect(attrs.class).not.toContain('dark:bg-primary/[0.08]');
-    expect(attrs.class).toContain('align-middle');
+    expect(attrs.class).toContain('align-baseline');
     expect(content).toBe('README.md');
   });
 
@@ -184,7 +184,7 @@ describe('renderHTML output', () => {
     const content = spec.at(-1);
     // A skill's glyph takes a chalk colour from its name; the chip keeps the plain tint.
     expect(attrs.style).toBeUndefined();
-    expect((spec[2] as [string, Record<string, string>])[1].style).toContain('color: hsl(');
+    expect(JSON.stringify(spec[2])).toContain('color: light-dark(');
 
     expect(content).toBe('deep-research');
     expect(attrs['data-mention']).toBe('command');

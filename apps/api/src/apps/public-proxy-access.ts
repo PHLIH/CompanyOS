@@ -782,7 +782,8 @@ export async function authorizeAppRequest(
       return new Response(null, {
         status: 303,
         headers: {
-          location: `${url.pathname}${url.search}`,
+          // Only a path on this App: `//host/...` would send the visitor away.
+          location: safeAppReturnTo(`${url.pathname}${url.search}`),
           'set-cookie': appAccessCookie(session, 8 * 60 * 60, localHttp),
         },
       });

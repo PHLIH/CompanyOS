@@ -82,6 +82,7 @@ export type ImpersonationDenialReason =
   | 'grant_revoked'
   | 'grant_expired'
   | 'not_platform_admin'
+  | 'mfa_required'
   | 'auth_type_not_supported'
   | 'route_forbidden'
   | 'request_context_unavailable';
@@ -183,8 +184,20 @@ const IMPERSONATION_FORBIDDEN_ROUTES: ForbiddenRoute[] = [
   // blocked for writes: the project-scoped one and the /v1/connectors one.
   // Reads (inventory, status, catalog) stay open — they are what support
   // needs. Live invocation (`/call`) stays open too: it acts now, inside the
-  // audited hour, and creates nothing durable.
+  // audited hour, and creates nothing durable. The one exception is the Browser
+  // connector: its tools save the sealed profile and set the account's state, so the
+  // connector gateway refuses every `kortix_browser` tool but `status` under a grant
+  // (connectors/gateway.ts), and the browser call token carries the marker.
   { re: /^\/v1\/projects\/[^/]+\/connections(\/|$)/ },
+  // Browser accounts: add, change, reconnect, complete, cancel and delete each
+  // write a durable signed-in profile, an operator-chosen network exit or a
+  // live link that drives it. Reads (the account list and one account) stay open.
+  { re: /^\/v1\/projects\/[^/]+\/browser-accounts(\/|$)/ },
+  // The session browser: a live link or take-over drives the customer's signed-in
+  // cloud browser, and the workspace's browser defaults outlive the grant. The
+  // panel's read (GET) stays open.
+  { re: /^\/v1\/projects\/[^/]+\/sessions\/[^/]+\/browser\/(live-url|takeover|release)$/ },
+  { re: /^\/v1\/projects\/[^/]+\/browser-defaults$/ },
   // A paired computer added to a project is a computer ACCOUNT: the same
   // durable access to a real machine as a connection.
   { re: /^\/v1\/projects\/[^/]+\/computers(\/|$)/ },
@@ -271,6 +284,8 @@ export function decideImpersonation(input: {
   realUserId: string;
   authType: string | undefined;
   isPlatformAdmin: boolean;
+  /** The session's assurance level (`aal` claim). Act-as needs `aal2`. */
+  mfaAal: string | undefined;
   path: string;
   method?: string;
   now: Date;
@@ -291,6 +306,12 @@ export function decideImpersonation(input: {
   // Re-checked per request on purpose: a grant minted by an admin who has
   // since been demoted must stop working immediately, not at expiry.
   if (!input.isPlatformAdmin) return { ok: false, reason: 'not_platform_admin' };
+  // Re-checked per request too: acting as a customer is a platform-admin
+  // action, and every one needs a session that passed TOTP (CASA ASVS 3.3.1).
+  // A grant minted at aal2 does not carry over to an aal1 sign-in of the same
+  // admin. Last on purpose: only the owner of a live grant reaches it, so the
+  // distinct answer tells a stranger nothing about any grant.
+  if (input.mfaAal !== 'aal2') return { ok: false, reason: 'mfa_required' };
   return { ok: true, grantId: input.grant.id, targetAccountId: input.grant.targetAccountId };
 }
 

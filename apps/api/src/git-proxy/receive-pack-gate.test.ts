@@ -17,6 +17,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
+import { MAX_COMMAND_SECTION_BYTES } from './receive-pack';
 
 const PROJECT_ID = 'b06a70f1-be0a-4fd0-b052-26fffb92713f';
 const SESSION_ID = '9bf3acd4-85bc-46fe-a938-e61404e00270';
@@ -28,6 +29,8 @@ let principal: any = { kind: 'user', userId: 'user-1' };
 let agentGrant: any = null;
 /** Refs the fake upstream actually received — empty means nothing was forwarded. */
 let upstreamReceived: string[] = [];
+/** The body of the last push the fake upstream received. */
+let lastUpstreamBody = '';
 /** Every upstream request with the client port of the connection it rode. */
 let upstreamConnections: Array<{ method: string; path: string; port: number }> = [];
 
@@ -40,6 +43,30 @@ mock.module('../iam/authorize', () => ({
   ...realAuthorize,
   authorize: async () => ({ allowed: iamAllowsHuman }),
 }));
+
+// The transport fixture has no database. Writer serialization and stale
+// authorization are exercised against PostgreSQL in git-migration-lock.integration.test.ts.
+// Here the stand-in records whether the migration lock is held when the pack
+// reaches the upstream, and can play a migration that holds it.
+let migrating = false;
+let lockHeld = false;
+let lockHeldAtUpstream: boolean[] = [];
+class GitMigrationBusyError extends Error {}
+mock.module('../projects/lib/git-migration-lock', () => ({
+  withProjectGitWrite: async (_projectId: string, action: () => Promise<unknown>) => {
+    if (migrating) throw new GitMigrationBusyError('Repository migration in progress; retry later');
+    lockHeld = true;
+    try { return await action(); } finally { lockHeld = false; }
+  },
+  GitMigrationBusyError,
+}));
+const realDb = await import('../shared/db');
+/** The repository the project row names now; a test moves it to play a cutover. */
+let currentRepoUrl: string | undefined;
+let cutoverDuringPush = false;
+mock.module('../shared/db', () => ({ ...realDb, db: {
+  select: () => ({ from: () => ({ where: async () => [{ repoUrl: currentRepoUrl, metadata: {} }] }) }),
+} }));
 
 const realProjects = await import('../projects');
 mock.module('../projects', () => ({
@@ -60,6 +87,28 @@ mock.module('../projects', () => ({
     },
   }),
   resolveProjectUpstream: async () => ({ url: upstreamUrl, headers: {} }),
+}));
+// A push to another branch marks the session that owns it, a database write.
+// This file has no database: the write is stood in for here and proven in
+// integration-change-request-automerge-foreign-push-http.test.ts.
+/** The pack each manifest check of a default-branch push received. */
+let checkedPacks: Buffer[] = [];
+const realSurface = await import('../projects/surface');
+mock.module('../projects/surface', () => ({
+  ...realSurface,
+  markForeignSessionBranchPush: async () => 0,
+  // The manifest check itself is proven in push-manifest-check.test.ts. Here
+  // it records the pack the gate hands it, and finds no error.
+  pushedManifestSyntaxError: async (_project: unknown, _update: unknown, pack: Uint8Array) => {
+    checkedPacks.push(Buffer.from(pack));
+    return null;
+  },
+}));
+// The project row of this file has no repository, so the check's project is stood in for.
+const realGit = await import('../projects/lib/git');
+mock.module('../projects/lib/git', () => ({
+  ...realGit,
+  loadGitProject: async () => ({ projectId: PROJECT_ID, defaultBranch: DEFAULT_BRANCH }),
 }));
 
 const { gitProxyApp, __resetGitProxyMemosForTests } = await import('./index');
@@ -93,8 +142,10 @@ beforeAll(async () => {
         // `delete-refs` is REQUIRED for the delete cases to reach the server at
         // all: without it git rejects a deletion client-side, and a test that
         // asserts only "[remote rejected]" would pass while exercising nothing.
+        // `push-options` lets `git push -o` send an option section; git sends
+        // none without `-o`.
         const caps =
-          'report-status report-status-v2 delete-refs side-band-64k ofs-delta object-format=sha1';
+          'report-status report-status-v2 delete-refs side-band-64k ofs-delta push-options object-format=sha1';
         const body =
           pkt('# service=git-receive-pack\n') +
           '0000' +
@@ -108,7 +159,10 @@ beforeAll(async () => {
           headers: { 'content-type': 'application/x-git-receive-pack-advertisement' },
         });
       }
+      lockHeldAtUpstream.push(lockHeld);
+      if (cutoverDuringPush) currentRepoUrl = 'https://gitlab.com/synthetic/destination.git';
       const body = Buffer.from(await req.arrayBuffer()).toString('latin1');
+      lastUpstreamBody = body;
       const refs = [...body.matchAll(/[0-9a-f]{40} [0-9a-f]{40} (refs\/[^\0\n]+)/g)].map(
         (m) => m[1]!,
       );
@@ -263,7 +317,28 @@ describe('a session principal', () => {
     // The allowed ref must NOT have been forwarded on its own: the pack is one
     // stream and cannot be split.
     expect(upstreamReceived).toEqual([]);
+    // So git reports it rejected too, with how to land it: a report of `ok`
+    // made git print it as pushed and move its remote-tracking ref.
+    const lines = output.split('\n').filter((line) => line.includes(' -> '));
+    expect(lines).toHaveLength(2);
+    expect(lines.every((line) => line.includes('[remote rejected]'))).toBe(true);
+    expect(output).toContain(`HEAD -> ${SESSION_ID} (not pushed: another ref in this push was refused; push this ref on its own)`);
   });
+
+  test('a push of 300 refused refs gets one rejection line per ref, not a protocol error', async () => {
+    // Each ref name is over 200 characters, so the report of 300 refused refs
+    // is over 64 KiB whatever the reason: more than one sideband packet holds.
+    const refs = Array.from({ length: 300 }, (_, i) => `refs/heads/refused-${String(i).padStart(3, '0')}-${'x'.repeat(190)}`);
+    const { code, output } = await push('origin', ...refs.map((ref) => `HEAD:${ref}`));
+    expect(code).not.toBe(0);
+    expect(output).not.toContain('protocol error');
+    const rejected = output.split('\n').filter((line) => line.includes('[remote rejected]'));
+    // One line per ref, each naming its own ref and the gate's reason.
+    expect(rejected).toHaveLength(300);
+    expect(new Set(rejected.map((line) => line.match(/refused-(\d{3})-/)?.[1])).size).toBe(300);
+    expect(rejected.every((line) => line.includes('own branch'))).toBe(true);
+    expect(upstreamReceived).toEqual([]);
+  }, 60_000);
 });
 
 describe('a user principal', () => {
@@ -308,6 +383,121 @@ describe('a user principal', () => {
     expect(output).toContain('[remote rejected]');
     expect(output).toContain('cannot be deleted');
     expect(upstreamReceived).toEqual([]);
+  });
+});
+
+// The gate reads a push to the default branch whole and walks past its
+// push-option section to the pack the manifest check reads.
+describe('the push-option section of a push to the default branch', () => {
+  /** A pack header: signature, version 2, zero objects. */
+  const PACK = 'PACK\x00\x00\x00\x02\x00\x00\x00\x00';
+
+  beforeAll(() => {
+    principal = { kind: 'user', userId: 'user-1', tokenId: 'tok-1' };
+    agentGrant = null;
+    iamAllowsHuman = true;
+  });
+
+  /** POST a push of main by hand with `afterCommands` after its command section: git never sends a malformed one. */
+  async function postReceivePack(afterCommands: string): Promise<{ status: number; text: string }> {
+    upstreamReceived = [];
+    checkedPacks = [];
+    __resetGitProxyMemosForTests();
+    const command = `${REMOTE_SHA} ${'d'.repeat(40)} refs/heads/main\0 report-status-v2 side-band-64k push-options object-format=sha1\n`;
+    const basic = Buffer.from('x-access-token:kortix_test_token').toString('base64');
+    const res = await fetch(`${proxyBase}/git-receive-pack`, {
+      method: 'POST',
+      headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-git-receive-pack-request' },
+      body: Buffer.from(pkt(command) + '0000' + afterCommands, 'latin1'),
+    });
+    return { status: res.status, text: await res.text() };
+  }
+
+  test('a real push with push options reaches the upstream, and the check gets the pack after the options', async () => {
+    checkedPacks = [];
+    const { code } = await push('-o', 'ci.skip', '--force', 'origin', `${DEFAULT_BRANCH}:refs/heads/main`);
+    expect(code).toBe(0);
+    expect(upstreamReceived).toEqual(['refs/heads/main']);
+    expect(lastUpstreamBody).toContain('ci.skip');
+    expect(checkedPacks).toHaveLength(1);
+    const pack = checkedPacks[0]!.toString('latin1');
+    expect(pack.startsWith('PACK')).toBe(true);
+    // The pack is the tail of the forwarded body, which carries the option section unchanged.
+    expect(lastUpstreamBody.endsWith(pack)).toBe(true);
+  });
+
+  test('a real push without push options hands the check its pack as before', async () => {
+    checkedPacks = [];
+    const { code } = await push('--force', 'origin', `${DEFAULT_BRANCH}:refs/heads/main`);
+    expect(code).toBe(0);
+    expect(checkedPacks).toHaveLength(1);
+    const pack = checkedPacks[0]!.toString('latin1');
+    expect(pack.startsWith('PACK')).toBe(true);
+    expect(lastUpstreamBody.endsWith(pack)).toBe(true);
+  });
+
+  test('a hand-written push with a valid option section reaches the upstream', async () => {
+    const res = await postReceivePack(pkt('ci.skip') + '0000' + PACK);
+    expect(res.status).toBe(200);
+    expect(upstreamReceived).toEqual(['refs/heads/main']);
+    expect(checkedPacks.map((p) => p.toString('latin1'))).toEqual([PACK]);
+  });
+
+  for (const [rule, afterCommands] of [
+    ['a push-option header that is not four hex digits', '04zz' + '0000' + PACK],
+    ['a push-option length below 4', '0003' + '0000' + PACK],
+    ['a signed push-option length', '-004' + '0000' + PACK],
+    ['an invalid push-option header after a valid one', '0004' + '-004' + '0000' + PACK],
+  ] as const) {
+    test(`refuses ${rule} with 400; nothing is checked or forwarded`, async () => {
+      const res = await postReceivePack(afterCommands);
+      expect(res).toEqual({ status: 400, text: 'malformed pkt-line length' });
+      expect(checkedPacks).toEqual([]);
+      expect(upstreamReceived).toEqual([]);
+    });
+  }
+
+  test('refuses a body that ends inside the push-option section with 400', async () => {
+    const res = await postReceivePack(pkt('ci.skip'));
+    expect(res).toEqual({ status: 400, text: 'truncated push-option section' });
+    expect(upstreamReceived).toEqual([]);
+  });
+});
+
+describe('a push and a Git migration (KRTX-5409)', () => {
+  beforeAll(() => {
+    principal = { kind: 'user', userId: 'user-1' };
+  });
+
+  test('the pack streams to the upstream after the migration lock is released', async () => {
+    lockHeldAtUpstream = [];
+    expect((await push('--force', 'origin', 'HEAD:refs/heads/feature')).code).toBe(0);
+    expect(upstreamReceived).toEqual(['refs/heads/feature']);
+    expect(lockHeldAtUpstream).toEqual([false]);
+  });
+
+  test('a cutover that commits while the push is in flight reports the push as failed', async () => {
+    cutoverDuringPush = true;
+    try {
+      const { code, output } = await push('--force', 'origin', 'HEAD:refs/heads/feature');
+      // The pack reached the retained source, but the client must push again to the new remote.
+      expect(upstreamReceived).toEqual(['refs/heads/feature']);
+      expect(code).not.toBe(0);
+      expect(output).toContain('409');
+    } finally {
+      cutoverDuringPush = false;
+      currentRepoUrl = undefined;
+    }
+  });
+
+  test('while a migration holds the lock, the push is refused and nothing is forwarded', async () => {
+    migrating = true;
+    try {
+      const { code, output } = await push('--force', 'origin', 'HEAD:refs/heads/feature');
+      expect(code).not.toBe(0);
+      expect(output).toContain('409');
+      expect(upstreamReceived).toEqual([]);
+    } finally { migrating = false; }
   });
 });
 
@@ -388,3 +578,69 @@ describe('the upstream connection of a push', () => {
   });
 });
 
+// The client decides how small the chunks of its body are, down to one byte.
+// The gate parses each chunk once, so its work grows with the length of the
+// command section, not with the number of chunks.
+describe('a command section sent in small chunks', () => {
+  /** The CPU the gate may spend on one such request. */
+  const CPU_BUDGET_SECONDS = 1;
+
+  beforeAll(() => {
+    principal = { kind: 'user', userId: 'user-1', tokenId: 'tok-1' };
+    agentGrant = null;
+    iamAllowsHuman = true;
+  });
+
+  /** `size` bytes of valid ref commands with no flush-pkt. */
+  function commandsWithoutFlush(size: number): Uint8Array {
+    const line = pkt(`${REMOTE_SHA} ${'d'.repeat(40)} refs/heads/feature\n`);
+    return Buffer.from(line.repeat(Math.ceil(size / line.length)), 'latin1').subarray(0, size);
+  }
+
+  function cpuSecondsSince(start: NodeJS.CpuUsage): number {
+    const used = process.cpuUsage(start);
+    return (used.user + used.system) / 1e6;
+  }
+
+  /** POST `body` to the gate in `chunk`-byte chunks: the answer, and the CPU seconds this process spent on it. */
+  async function postInChunks(body: Uint8Array, chunk: number) {
+    upstreamReceived = [];
+    const cpu = process.cpuUsage();
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // Past the budget the gate has failed already: stop sending, do not wait it out.
+        if (sent % (1024 * chunk) === 0 && cpuSecondsSince(cpu) > CPU_BUDGET_SECONDS) {
+          return controller.error(new Error('the gate spent its CPU budget'));
+        }
+        if (sent >= body.length) return controller.close();
+        controller.enqueue(body.subarray(sent, sent + chunk));
+        sent += chunk;
+      },
+    });
+    const basic = Buffer.from('x-access-token:kortix_test_token').toString('base64');
+    const res = await gitProxyApp.fetch(
+      new Request(`http://gate.test/${PROJECT_ID}.git/git-receive-pack`, {
+        method: 'POST',
+        headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-git-receive-pack-request' },
+        body: stream,
+        duplex: 'half',
+      } as RequestInit),
+    );
+    return { status: res.status, text: await res.text(), cpuSeconds: cpuSecondsSince(cpu) };
+  }
+
+  for (const [label, size, chunk, answer] of [
+    ['64 KiB in 1-byte chunks, then the end of the body', 64 * 1024, 1, 'truncated receive-pack request'],
+    ['1 MiB in 4-byte chunks, past the bound', MAX_COMMAND_SECTION_BYTES + 1024, 4, 'receive-pack command section is implausibly large'],
+  ] as const) {
+    test(`${label}: 400 as for one chunk, within the CPU budget`, async () => {
+      const body = commandsWithoutFlush(size);
+      expect(await postInChunks(body, body.length)).toMatchObject({ status: 400, text: answer });
+      const small = await postInChunks(body, chunk);
+      expect(small.cpuSeconds).toBeLessThan(CPU_BUDGET_SECONDS);
+      expect(small).toMatchObject({ status: 400, text: answer });
+      expect(upstreamReceived).toEqual([]);
+    });
+  }
+});

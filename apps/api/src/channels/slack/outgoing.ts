@@ -99,6 +99,31 @@ function shape(args: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+/**
+ * The shaped post with the turn's buttons ("Switch agent", "Open in Kortix")
+ * at its end: a reply the session posts into its own open turn's thread is
+ * that turn's answer, and the newest answer carries the buttons. A one-line
+ * reply went out as text only; it is rendered to blocks here so it can carry
+ * them. Unchanged when the buttons would not fit (50 blocks) or the post is
+ * literal text (`mrkdwn: false`).
+ */
+export function withSlackFooter(
+  shaped: Record<string, unknown>,
+  unshaped: Record<string, unknown>,
+  footer: SlackBlock[],
+): Record<string, unknown> {
+  if (footer.length === 0) return shaped;
+  let blocks = Array.isArray(shaped.blocks) ? (shaped.blocks as SlackBlock[]) : [];
+  if (blocks.length === 0) {
+    const text = realText(unshaped);
+    if (!text?.trim() || unshaped.mrkdwn === false) return shaped;
+    blocks = renderAnswerBlocks(text, { maxBlocks: MAX_RENDERED_BLOCKS }).blocks;
+    if (blocks.length === 0) return shaped;
+  }
+  if (blocks.length + footer.length > MAX_AGENT_BLOCKS) return shaped;
+  return { ...shaped, blocks: [...blocks, ...footer] };
+}
+
 function isSingleSection(block: SlackBlock): boolean {
   const elements = block.elements as Array<{ type?: string }> | undefined;
   return block.type === 'rich_text' && elements?.length === 1 && elements[0]?.type === 'rich_text_section';

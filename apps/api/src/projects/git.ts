@@ -44,6 +44,7 @@ export {
 export {
   listRepoDirectory,
   listRepoFiles,
+  prefetchRepoFiles,
   searchRepoFileNames,
   grepRepoFiles,
   readRepoFile,
@@ -89,6 +90,7 @@ export {
   headRefsLandedIn,
   resolveBranchAheadState,
   resolveLiveBranchTips,
+  type DiffHideAt,
 } from './git/merge';
 
 export { loadProjectConfig, readProjectSkillDescriptions } from './git/config';
