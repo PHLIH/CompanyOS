@@ -247,17 +247,16 @@ function OutputTile({
     return () => io.disconnect();
   }, [near]);
   return (
-    <button
-      type="button"
+    // The tile is a div with one button laid over it: a sheet or deck
+    // thumbnail draws its own tabs and buttons, and a button cannot hold one.
+    <div
       data-output-file={file.path}
-      data-output-preview=""
-      aria-label={tOutcome("previewFile", { name })}
       title={file.path}
-      onClick={() => onOpen(file.target)}
-      className="group focus-visible:ring-ring flex w-full min-w-0 flex-col gap-2 rounded-lg text-left focus-visible:ring-2 focus-visible:outline-none"
+      className="group relative flex w-full min-w-0 flex-col gap-2"
     >
       <span
         ref={frameRef}
+        inert
         className="bg-muted relative block aspect-4/3 w-full overflow-hidden rounded-lg border"
       >
         {near && projectId && headRef ? (
@@ -273,7 +272,7 @@ function OutputTile({
           className="bg-hover duration-fast pointer-events-none absolute inset-0 opacity-0 transition-opacity group-hover:opacity-100"
         />
       </span>
-      <span className="flex min-w-0 items-center gap-2 text-sm">
+      <span aria-hidden className="flex min-w-0 items-center gap-2 text-sm">
         {/* -ml-0.5: the page sits 2.5 of 16 units inside its box; this puts its
             edge on the frame's edge. */}
         <FileTypeIcon name={name} className="-ml-0.5 size-5" />
@@ -281,7 +280,14 @@ function OutputTile({
           {name}
         </span>
       </span>
-    </button>
+      <button
+        type="button"
+        data-output-preview=""
+        aria-label={tOutcome("previewFile", { name })}
+        onClick={() => onOpen(file.target)}
+        className="focus-visible:ring-ring absolute inset-0 rounded-lg focus-visible:ring-2 focus-visible:outline-none"
+      />
+    </div>
   );
 }
 

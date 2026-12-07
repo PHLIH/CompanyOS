@@ -401,7 +401,7 @@ test('an output row opens the full-screen preview at the head; the arrows step t
     expect(dialog()).toBeNull();
     // Both outputs are previewable: each is a tile, and the tile opens the preview.
     expect(host.querySelectorAll('[data-output-tiles] [data-output-file]')).toHaveLength(2);
-    const row = host.querySelector<HTMLButtonElement>('button[data-output-file="reports/q3.pdf"]');
+    const row = host.querySelector<HTMLButtonElement>('[data-output-file="reports/q3.pdf"] button');
     expect(row?.getAttribute('aria-label')).toBe('Preview q3.pdf');
     await act(async () => row!.click());
     expect(dialog()).not.toBeNull();
@@ -606,7 +606,7 @@ test('previewable outputs are a grid of tiles, capped with "+N more"; a tile and
     expect(grid.querySelector('[data-output-file="src/build.py"]')).toBeNull();
     expect(host.querySelector('li[data-output-file="src/build.py"]')).not.toBeNull();
     // A tile opens the full-screen preview at its file.
-    await act(async () => tiles[2].click());
+    await act(async () => tiles[2].querySelector('button')!.click());
     expect(dialog()!.querySelector('[data-file-position]')?.textContent).toBe('3 of 9');
     expect(dialog()!.querySelector('[data-file-type]')?.textContent).toBe('PPTX');
     await act(async () => {
@@ -687,7 +687,7 @@ test('Changes lists only text and code, in one bordered list with no chevron; a 
     await act(async () => toggle.click());
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     // The full-screen preview still pages through every output.
-    await act(async () => host.querySelector<HTMLButtonElement>('button[data-output-file="out/a.pdf"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-output-file="out/a.pdf"] button')!.click());
     expect(document.body.querySelector('[data-file-position]')?.textContent).toBe('1 of 5');
   } finally {
     unmount();
@@ -740,7 +740,7 @@ test('ref badges are a fill with no ring; tiles are one radius step up with a 20
   );
   try {
     for (const badge of host.querySelectorAll('[data-ref]')) expect(badge.className).toContain('ring-0');
-    const tile = host.querySelector('button[data-output-file="out/a.pdf"]')!;
+    const tile = host.querySelector('[data-output-file="out/a.pdf"]')!;
     expect(tile.querySelector('.aspect-4\\/3')?.className).toContain('rounded-lg');
     const icon = [...tile.querySelectorAll('svg[data-file-kind]')].at(-1)!;
     expect(icon.getAttribute('class')).toContain('size-5');
