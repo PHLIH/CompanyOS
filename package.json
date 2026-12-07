@@ -35,6 +35,9 @@
     "check": "bun scripts/check.ts",
     "lint:biome": "biome check .",
     "lint:biome:fix": "biome check --write .",
+    "lint:design": "pnpm lint:design:ts && pnpm lint:design:css",
+    "lint:design:ts": "oxlint apps/web/src packages/ui/src apps/white-label",
+    "lint:design:css": "stylelint \"apps/web/src/**/*.css\" \"packages/ui/src/**/*.css\" \"apps/white-label/*/src/**/*.css\"",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "migrate": "pnpm --filter @kortix/db migrate",
@@ -59,10 +62,13 @@
     "dotenv-expand": "^12",
     "e2e": "0.16.0",
     "node-pg-migrate": "^8",
+    "oxlint": "^1.97.0",
     "pg": "^8",
     "picocolors": "^1.1.1",
     "playwright": "1.63.0",
-    "supabase": "2.116.0"
+    "stylelint": "^18.2.0",
+    "supabase": "2.116.0",
+    "systomic": "^0.3.0"
   },
   "packageManager": "pnpm@8.11.0",
   "pnpm": {

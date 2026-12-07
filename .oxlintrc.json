@@ -1,0 +1,81 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [
+    "./node_modules/systomic/configs/recommended.json",
+    "./node_modules/systomic/configs/suggestions.json"
+  ],
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "settings": {
+    "systomic": {
+      "alias": {
+        "@/": "src/"
+      },
+      "packages": ["@kortix/ui"],
+      "stylesheets": ["src/app/globals.css", "src/styles/*.css"]
+    }
+  },
+  "rules": {
+    "systomic/component-overrides": "warn",
+    "systomic/focus-visible": "warn",
+    "systomic/no-conditional-overlay": "warn",
+    "systomic/origin-aware-scale": "warn",
+    "systomic/required-parts": "warn",
+    "systomic/no-hardcoded-values": [
+      "warn",
+      {
+        "spacing": 3.68,
+        "radii": {
+          "DEFAULT": 4,
+          "sm": 6,
+          "md": 8,
+          "lg": 10,
+          "xl": 14,
+          "2xl": 16
+        },
+        "fontSizes": {
+          "xs": 13,
+          "md": 14.4
+        },
+        "ignore": ["src/features/icon/**"]
+      }
+    ],
+    "systomic/interactive-cursor": "off"
+  },
+  "overrides": [
+    {
+      "files": ["packages/ui/**"],
+      "rules": {
+        "systomic/no-hardcoded-values": [
+          "warn",
+          {
+            "spacing": 3.68,
+            "radii": {
+              "DEFAULT": 4,
+              "sm": 6,
+              "md": 8,
+              "lg": 10,
+              "xl": 14,
+              "2xl": 16
+            },
+            "fontSizes": {
+              "xs": 13,
+              "md": 14.4
+            },
+            "ignore": ["src/primitives/**", "src/styles/**", "src/internal/icons/**"]
+          }
+        ]
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/dist/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/__snapshots__/**"
+  ]
+}
