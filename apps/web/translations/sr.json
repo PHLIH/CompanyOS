@@ -22461,10 +22461,10 @@
     "noPermissionDescription": "Држи податке овог workspace-а у ЕУ. Само власници и админи workspace-а могу то да промене.",
     "modelsNoticeTitle": "Граница података ЕУ је укључена",
     "enableTitle": "Укључити границу података ЕУ?",
-    "enableDescription": "Sandbox-ови и фајлови остају у ЕУ, а конектори који раде ван ЕУ се искључују за све у овом workspace-у. Модели, канали, претрага веба, диктирање и обавештења мобилне апликације и даље раде, преко сервиса ван ЕУ.",
+    "enableDescription": "Sandbox-ови и фајлови остају у ЕУ, а претрага веба ради само у ЕУ. Конектори и претрага слика, који раде ван ЕУ, се искључују за све у овом workspace-у. Модели, канали, диктирање и обавештења мобилне апликације и даље раде, преко сервиса ван ЕУ.",
     "enableConfirm": "Укључи",
     "disableTitle": "Искључити границу података ЕУ?",
-    "disableDescription": "Сви конектори поново раде, а нови sandbox-ови и фајлови могу да се направе ван ЕУ.",
+    "disableDescription": "Сви конектори и претрага слика поново раде, претрага веба се враћа на сервисе у САД, а нови sandbox-ови и фајлови могу да се направе ван ЕУ.",
     "disableConfirm": "Искључи",
     "enabledToast": "Граница података ЕУ је укључена",
     "disabledToast": "Граница података ЕУ је искључена",
@@ -22528,7 +22528,9 @@
       },
       "web_search": {
         "name": "Претрага веба",
-        "depends": "Агенти и даље претражују веб и читају странице, преко Tavily, Serper и Firecrawl сервиса у САД.",
+        "in_eu": "Претраге раде преко Staan-а, у ЕУ. Kortix сам чита веб странице, у ЕУ. Претрага слика је искључена.",
+        "blocked": "Агенти не могу да претражују веб до датума {date} Од тада претраге раде преко Staan-а, у ЕУ. Kortix сам чита веб странице, у ЕУ. Претрага слика је искључена.",
+        "blocked_no_service": "Агенти не могу да претражују веб: на овој инсталацији није подешен ниједан сервис за претрагу у ЕУ. Kortix сам чита веб странице, у ЕУ. Претрага слика је искључена.",
         "open": "То раде Tavily, Serper и Firecrawl, у САД."
       },
       "toolbox": {
@@ -28782,7 +28784,12 @@
     "askClarification": "Zatraži pojašnjenje",
     "clarificationFailed": "Pojašnjenje nije poslato. Pokušajte ponovo.",
     "discussionLabel": "Razgovarajte o pitanju bez odgovaranja",
-    "sendClarification": "Pošalji pojašnjenje"
+    "sendClarification": "Pošalji pojašnjenje",
+    "continue": "Nastavi",
+    "skip": "Preskoči",
+    "needsInput": "Potreban je tvoj odgovor",
+    "skipNote": "Agent odlučuje o svemu što preskočiš.",
+    "selectAll": "Izaberi sve što važi"
   },
   "appCreate": {
     "title": "Napravi aplikaciju",

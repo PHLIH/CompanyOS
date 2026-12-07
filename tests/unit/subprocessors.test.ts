@@ -46,6 +46,7 @@ const ENV_KEYS: [RegExp, Use][] = [
   [/^LANGFUSE_/, { rows: ['Langfuse GmbH'] }],
   [/^POSTHOG_/, { rows: ['PostHog, Inc.'] }],
   [/^(TAVILY|SERPER|FIRECRAWL)_/, { rows: ['Tavily; Serper; Firecrawl'] }],
+  [/^STAAN_/, { rows: ['European Perspective SAS (Staan)'] }],
   [/^TREG_/, { rows: ['Superdesign Dev Pty Ltd'] }],
   [/^STRIPE_/, { rows: ['Stripe, Inc.'] }],
   [/^TELNYX_/, { rows: ['Telnyx LLC'] }],
@@ -82,6 +83,8 @@ const ENV_KEYS: [RegExp, Use][] = [
 const OTHER_EVIDENCE: Record<string, { path?: string; note: string }> = {
   'Vercel Inc.': { path: 'apps/web/vercel.json', note: 'Vercel builds and serves apps/web' },
   Plain: { note: 'the support desk; no product code calls it (kortix-ai/company support/README.md)' },
+  // Until prod holds STAAN_API_KEY (from the row's effective date, 2027-01-13): EU web search stays off without it.
+  'European Perspective SAS (Staan)': { path: 'apps/api/src/router/routes/proxy/eu-boundary.ts', note: 'web search for accounts with the EU data boundary' },
   'Superdesign Dev Pty Ltd': {
     path: 'apps/api/src/connectors/kortix-agent/treg.ts',
     note: "Kortix Toolbox's catalog calls treg; on prod only from the row's effective date (tregNoticeServed), when TREG_API_TOKEN is set there",

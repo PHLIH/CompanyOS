@@ -14,6 +14,10 @@
  * - Composio connectors: they hold the customer's account tokens and run in
  *   the United States (decision 2026-12-04). Native connectors that call
  *   their service directly still work.
+ * - Tavily, Serper and Firecrawl (decision 2026-12-06). Web search runs on
+ *   Staan in the EU from its subprocessor effective date and is refused until
+ *   then; the Kortix API reads web pages itself; image search, crawl and map
+ *   are refused (router/routes/proxy/eu-boundary.ts).
  *
  * Still works while on, through services in the United States (decisions
  * 2026-12-03 for models, 2026-12-04 for the rest): the customer chooses to
@@ -26,8 +30,8 @@
  *   bedrockProfilePrefixes), and a new session prefers an EU Bedrock model
  *   when the workspace has one (llm-gateway/resolution/default-model.ts).
  * - Channels (Slack, Teams, Telegram, Discord, the email inbox, phone
- *   numbers, Kortix Bot over iMessage through Linq), web search and page fetch, Kortix Toolbox's paid data tools
- *   (Treg), dictation and push notifications to the mobile app.
+ *   numbers, Kortix Bot over iMessage through Linq), Kortix Toolbox's paid
+ *   data tools (Treg), dictation and push notifications to the mobile app.
  *
  * Two parts cannot be enforced per account; the status names them as open
  * until they move (`dataBoundaryStatus`):
@@ -47,6 +51,7 @@
  * Files or sandbox, so nothing can block it.
  */
 import { connectorConnections, connectors, drives, projectGitConnections, projectSessions, sessionSandboxes } from '@kortix/db';
+import { formatSubprocessorDate } from '@kortix/shared/subprocessors';
 import { and, eq, isNotNull, ne, sql } from 'drizzle-orm';
 
 import { config } from '../config';
@@ -54,7 +59,7 @@ import { db } from '../shared/db';
 import { isPlatinumConfigured } from '../shared/platinum';
 import { workspaceRegionChoice } from '../shared/workspace-region-choice';
 import { accountsView, projectsView, updateAccountRows } from '../workspaces/rows';
-import { accountDataBoundary, type DataBoundary } from './data-boundary-core';
+import { accountDataBoundary, type DataBoundary, EU_WEB_SEARCH_FROM, euWebSearchState } from './data-boundary-core';
 
 // The rule itself (types, refusal body, error, reads, asserts) lives in
 // data-boundary-core.ts, which imports nothing heavy: the LLM gateway and every
@@ -82,10 +87,12 @@ export interface DataBoundaryPart {
    * in_eu: runs in the EU. blocked: refused while on. open: outside the EU
    * (every part while off; hosting and config until they move). depends:
    * allowed while on, outside the EU when the customer uses it (AI models,
-   * channels, web search, dictation, push notifications).
+   * channels, dictation, push notifications).
    */
   state: DataBoundaryPartState;
   detail: string;
+  /** The day (`YYYY-MM-DD`) a `blocked` part starts to run in the EU, when one is set (web search before Staan's effective date). */
+  available_from?: string;
 }
 
 export interface DataBoundaryBlocker {
@@ -290,6 +297,7 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
     return typeof git === 'object' && git !== null && 'managed' in git && git.managed === true;
   });
   const off = boundary === null;
+  const webSearch = euWebSearchState();
   // Allowed while on, through services outside the EU: the customer
   // chooses to use each one (see the header). Off: plain `open`.
   const usState: DataBoundaryPartState = off ? 'open' : 'depends';
@@ -366,8 +374,16 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
     {
       id: 'web_search',
       name: 'Web search and page fetch',
-      state: usState,
-      detail: (off ? '' : 'Still work. ') + 'Tavily, Serper and Firecrawl run them, in the United States.',
+      state: off ? 'open' : webSearch === 'live' ? 'in_eu' : 'blocked',
+      detail: off
+        ? 'Tavily, Serper and Firecrawl run them, in the United States.'
+        : (webSearch === 'live'
+            ? 'Searches run on Staan, in the EU.'
+            : webSearch === 'before_date'
+              ? `Web search is off until ${formatSubprocessorDate(EU_WEB_SEARCH_FROM)}, then it runs on Staan, in the EU.`
+              : 'Web search is off: no search service in the EU is set up.') +
+          ' Kortix reads web pages itself, in the EU. Image search is off.',
+      ...(!off && webSearch === 'before_date' ? { available_from: EU_WEB_SEARCH_FROM } : {}),
     },
     {
       // Kortix Toolbox (connectors/kortix-agent/toolbox.ts): an agent calls a

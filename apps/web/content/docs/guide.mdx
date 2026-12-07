@@ -1615,7 +1615,7 @@ The EU data boundary keeps a workspace's sandboxes and files inside the European
 
 A new workspace can start with it on. Open **Advanced** when you create the workspace and select **EU data boundary**; the box is not selected by default. The CLI is `kortix workspaces create "<name>" --eu-data-boundary`. The option applies to a workspace that Kortix hosts the configuration of; a workspace you connect to your own GitHub repository turns it on later in **Workspace settings** → **General**.
 
-While it is on, sandboxes and files stay in the EU, and Composio connectors are refused. A refused action says so and names the feature; nothing is changed or downgraded silently. Every other feature keeps working. Some of them send data through services outside the EU: the table says which.
+While it is on, sandboxes, files and web search stay in the EU, and Composio connectors and image search are refused. A refused action says so and names the feature; nothing is changed or downgraded silently. Every other feature keeps working. Some of them send data through services outside the EU: the table says which.
 
 | Part | With the EU data boundary on |
 | --- | --- |
@@ -1623,7 +1623,7 @@ While it is on, sandboxes and files stay in the EU, and Composio connectors are 
 | Connectors | Composio connectors are refused. Connectors that call their service directly, such as Google, still work. |
 | AI models | Every model and provider still works, with a warning when you set one up. Kortix models and Claude and ChatGPT subscription logins run in the United States. Your own Amazon Bedrock key in an `eu-*` region keeps data in the EU with a bare or `eu.` model id. Any other provider keeps data where that provider and your setup put it. |
 | Channels | Slack, Microsoft Teams, Telegram, Discord, email and phone still work. Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes (Resend) and phone numbers (Telnyx) run in the United States. |
-| Web search and page fetch | Still work. Tavily, Serper and Firecrawl run them, in the United States. |
+| Web search and page fetch | From January 13, 2027, searches run on Staan, in the EU; until then agents can't search the web. If Staan fails, the search fails: it never goes to a service outside the EU. Kortix reads web pages itself, in the EU: HTML and text pages up to 2 MB, without running JavaScript, so a PDF can't be read. Image search and website crawls are refused. |
 | Dictation | Still works. It runs on a speech service in the United States. |
 | Push notifications | Notifications to the Kortix mobile app still work. Every app's notifications reach iPhones through Apple and Android phones through Google; ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them. |
 

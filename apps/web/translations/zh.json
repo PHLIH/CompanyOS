@@ -22461,10 +22461,10 @@
     "noPermissionDescription": "将此工作区的数据保留在欧盟内。只有工作区所有者和管理员可以更改此设置。",
     "modelsNoticeTitle": "欧盟数据边界已开启",
     "enableTitle": "开启欧盟数据边界？",
-    "enableDescription": "沙箱和文件保留在欧盟内，此工作区中所有人在欧盟以外运行的连接器都将关闭。模型、频道、网页搜索、语音输入和移动应用通知仍可使用，它们通过欧盟以外的服务运行。",
+    "enableDescription": "沙箱和文件保留在欧盟内，网页搜索只在欧盟内运行。在欧盟以外运行的连接器和图片搜索将对此工作区中的所有人关闭。模型、频道、语音输入和移动应用通知仍可使用，它们通过欧盟以外的服务运行。",
     "enableConfirm": "开启",
     "disableTitle": "关闭欧盟数据边界？",
-    "disableDescription": "所有连接器恢复可用，新的沙箱和文件可能会在欧盟以外创建。",
+    "disableDescription": "所有连接器和图片搜索恢复可用，网页搜索改回使用美国的服务，新的沙箱和文件可能会在欧盟以外创建。",
     "disableConfirm": "关闭",
     "enabledToast": "欧盟数据边界已开启",
     "disabledToast": "欧盟数据边界已关闭",
@@ -22528,7 +22528,9 @@
       },
       "web_search": {
         "name": "网页搜索",
-        "depends": "智能体仍可通过美国的 Tavily、Serper 和 Firecrawl 搜索网页和读取网页。",
+        "in_eu": "搜索在欧盟内的 Staan 上运行。Kortix 在欧盟内自行读取网页。图片搜索已关闭。",
+        "blocked": "在 {date} 之前，智能体无法搜索网页。从那天起，搜索在欧盟内的 Staan 上运行。Kortix 在欧盟内自行读取网页。图片搜索已关闭。",
+        "blocked_no_service": "智能体无法搜索网页：此部署未设置欧盟内的搜索服务。Kortix 在欧盟内自行读取网页。图片搜索已关闭。",
         "open": "由美国的 Tavily、Serper 和 Firecrawl 处理。"
       },
       "toolbox": {
@@ -28782,7 +28784,12 @@
     "askClarification": "请求说明",
     "clarificationFailed": "无法发送说明请求，请重试。",
     "discussionLabel": "讨论问题而不作答",
-    "sendClarification": "发送说明请求"
+    "sendClarification": "发送说明请求",
+    "continue": "继续",
+    "skip": "跳过",
+    "needsInput": "需要你的输入",
+    "skipNote": "你跳过的问题由智能体决定。",
+    "selectAll": "选择所有适用项"
   },
   "appCreate": {
     "title": "创建应用",

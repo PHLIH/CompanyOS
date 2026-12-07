@@ -20,6 +20,7 @@ import { createDatabaseSession, fundDatabaseAccount } from '../fixtures/database
 import { seedSessionTranscript } from '../fixtures/session-transcript';
 import { openFlowDb, seedTurnSession } from '../fixtures/turn-end';
 import { lockProjectFirst } from '../fixtures/token-binding-lock';
+import { dbSsl } from "../fixtures/db-ssl";
 
 flow(
   'SESS-1',
@@ -1388,7 +1389,7 @@ flow(
 
     await ctx.step('detail reads report the persisted runtime status, including after a restart', async () => {
       const { Client } = await import('pg');
-      const database = new Client({ connectionString: ctx.env.databaseUrl ?? undefined });
+      const database = new Client({ connectionString: ctx.env.databaseUrl ?? undefined, ssl: dbSsl(ctx.env.databaseUrl) });
       await database.connect();
       try {
         await database.query(

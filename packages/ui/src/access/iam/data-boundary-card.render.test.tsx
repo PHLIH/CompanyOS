@@ -72,3 +72,19 @@ describe('DataBoundaryCard — the turn-on is a hard block while anything is lis
     expect(html).not.toContain('Delete sessions');
   });
 });
+
+describe('DataBoundaryCard — web search while the boundary is on', () => {
+  const ON = (part: DataBoundaryStatus['parts'][number]): DataBoundaryStatus => ({ ...OFF, boundary: 'eu', parts: [part] });
+  const webSearch = { id: 'web_search', name: 'Web search and page fetch', detail: 'API text.' } as const;
+
+  test('blocked until a date: the row names the date the API sends', () => {
+    const html = render(ON({ ...webSearch, state: 'blocked', available_from: '2027-02-01' }));
+    expect(html).toContain("Agents can&#x27;t search the web until February 1, 2027.");
+  });
+
+  test('blocked with no date: the row says no search service in the EU is set up, and names no date', () => {
+    const html = render(ON({ ...webSearch, state: 'blocked' }));
+    expect(html).toContain('no search service in the EU is set up');
+    expect(html).not.toContain('2027');
+  });
+});

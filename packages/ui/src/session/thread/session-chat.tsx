@@ -10,6 +10,7 @@ import { SessionApprovalPrompt } from '../prompts/session-approval-prompt';
 import { SessionConnectRequestsProvider } from '../prompts/session-connect-card';
 import { childSessionHref } from '../tool/tools/session-spawn-urls';
 import { SessionPermissionPrompt } from '../prompts/session-permission-prompt';
+import { NeedsInputStatus } from '../prompts/needs-input-status';
 import { useSessionWallpaperLayer } from '../panel/session-wallpaper-layer';
 import { useTranslations } from '../../i18n';
 import { errorMessageOf, isDeliveredButDisconnected } from '../../internal/lib/delivered-but-disconnected';
@@ -2015,11 +2016,15 @@ export function SessionChat({
   }, [activePendingQuestion?.id, smoothScrollToAbsoluteBottom]);
   const [renderedQuestion, setRenderedQuestion] = useState<QuestionRequest | null>(null);
   const [questionPromptVisible, setQuestionPromptVisible] = useState(false);
-  // A connector call waiting on a decision docks onto the composer the way a
-  // question does (`SessionApprovalPrompt` reports it).
-  const [approvalDocked, setApprovalDocked] = useState(false);
-  // My Kortix asking to give a colleague access docks the same way.
-  const [accessDocked, setAccessDocked] = useState(false);
+  // A connector approval and a colleague-access ask sit at the end of the
+  // transcript like the question; each reports when it is on screen, so the
+  // end comes into view once when one arrives.
+  const [approvalShown, setApprovalShown] = useState(false);
+  const [accessShown, setAccessShown] = useState(false);
+  const decisionShown = approvalShown || accessShown || pendingPermissions.length > 0;
+  useEffect(() => {
+    if (decisionShown) smoothScrollToAbsoluteBottom();
+  }, [decisionShown, smoothScrollToAbsoluteBottom]);
   const questionPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const nextQuestion = activePendingQuestion;
@@ -4332,62 +4337,6 @@ export function SessionChat({
     ],
   );
 
-  const chatInputSlot = useMemo(
-    () => (
-      <>
-        {/* Connector actions a policy gated for approval — pauses the run
-            until the human decides. Self-hides when nothing's pending. */}
-        <SessionApprovalPrompt onDockedChange={setApprovalDocked} />
-        {/* My Kortix asks to start a colleague with extra connectors or
-            secrets. Self-hides when nothing's pending. */}
-        <SessionAccessPrompt projectId={projectId ?? ''} asks={accessAsks} onDockedChange={setAccessDocked} />
-        {/* Runtime tool permissions (bash/edit/…) awaiting a decision —
-            the turn is blocked inside the runtime and resumes the moment
-            a reply lands. Self-hides when nothing's pending. */}
-        <SessionPermissionPrompt
-          sessionId={sessionId}
-          agentName={sessionScopeAgentName}
-          permissions={pendingPermissions}
-          onReply={handlePermissionReply}
-        />
-        {renderedQuestion ? (
-          <div
-            className={cn(
-              'w-full overflow-hidden transition-[max-height,opacity,transform] ease-in-out',
-              questionPromptVisible
-                ? 'duration-slow max-h-130 translate-y-0 opacity-100'
-                : 'duration-slow pointer-events-none max-h-0 -translate-y-1 opacity-0',
-            )}
-          >
-            <QuestionPrompt
-              key={`${renderedQuestion.id}:${questionRetries[renderedQuestion.id] ?? 0}`}
-              ref={questionPromptRef}
-              request={renderedQuestion}
-              onReply={handleQuestionReply}
-              onDiscuss={(text) => handleSend(text, undefined, undefined, undefined, { delivery: 'steer' })}
-              onReject={handleQuestionReject}
-              onActionChange={handleQuestionActionChange}
-            />
-          </div>
-        ) : null}
-      </>
-    ),
-    [
-      projectId,
-      accessAsks,
-      sessionId,
-      sessionScopeAgentName,
-      pendingPermissions,
-      handlePermissionReply,
-      renderedQuestion,
-      questionRetries,
-      questionPromptVisible,
-      handleQuestionReply,
-      handleSend,
-      handleQuestionReject,
-      handleQuestionActionChange,
-    ],
-  );
 
   // The rewound-path notice lives on the composer toolbar, beside send/stop —
   // send is what commits the path, so the control sits at the moment of
@@ -5248,6 +5197,56 @@ export function SessionChat({
                             className={turns.length === 0 || transcriptRows ? '' : 'mt-12'}
                           />
                         )}
+                        {/* The agent's question: the last item of the transcript,
+                            where the reply it waits for would land. The chat input
+                            under the transcript stays plain and asks about it. */}
+                        {renderedQuestion ? (
+                          <div
+                            className={cn(
+                              'mt-6 w-full transition-[opacity,transform] ease-out',
+                              questionPromptVisible
+                                ? 'duration-normal translate-y-0 opacity-100'
+                                : 'duration-normal pointer-events-none translate-y-1 opacity-0',
+                            )}
+                          >
+                            <NeedsInputStatus />
+                            <QuestionPrompt
+                              key={`${renderedQuestion.id}:${questionRetries[renderedQuestion.id] ?? 0}`}
+                              ref={questionPromptRef}
+                              request={renderedQuestion}
+                              onReply={handleQuestionReply}
+                              onDiscuss={(text) => handleSend(text, undefined, undefined, undefined, { delivery: 'steer' })}
+                              onReject={handleQuestionReject}
+                              onActionChange={handleQuestionActionChange}
+                            />
+                          </div>
+                        ) : null}
+                        {/* Decisions the run waits on sit with the question, at the
+                            transcript's end. Each card hides itself when nothing
+                            is pending; `empty:hidden` drops its frame with it. */}
+                        {/* The approval card stays mounted to report when it has an
+                            ask; its status line and frame show only then. */}
+                        <div className={cn('w-full', approvalShown ? 'mt-6' : 'hidden')}>
+                          {approvalShown ? <NeedsInputStatus /> : null}
+                          <div className={cn(approvalShown && 'bg-background rounded-lg border')}>
+                            <SessionApprovalPrompt onDockedChange={setApprovalShown} />
+                          </div>
+                        </div>
+                        <div className="mt-6 w-full empty:hidden">
+                          <SessionAccessPrompt
+                            projectId={projectId ?? ''}
+                            asks={accessAsks}
+                            onDockedChange={setAccessShown}
+                          />
+                        </div>
+                        <div className="mt-6 w-full empty:hidden">
+                          <SessionPermissionPrompt
+                            sessionId={sessionId}
+                            agentName={sessionScopeAgentName}
+                            permissions={pendingPermissions}
+                            onReply={handlePermissionReply}
+                          />
+                        </div>
                       </ToolActivateContext.Provider>
                     </SessionOutcomesProvider>
 
@@ -5496,14 +5495,12 @@ export function SessionChat({
                 lockForApproval={runtimePermissionLocksComposer(livePermissions.length, isBusy)}
                 onCustomAnswer={handleCustomAnswer}
                 questionButtonLabel={renderedQuestion ? questionAction.label : null}
-                questionActive={!!renderedQuestion || approvalDocked || accessDocked}
                 // A docked question's answers are given in its card; the
                 // composer asks the agent about it (`QuestionPrompt` `onDiscuss`).
                 questionPlaceholder={questionLock ? tQuestionPrompt('clarifyPlaceholder') : null}
                 questionCanAct={questionAction.canAct}
                 onQuestionAction={handleQuestionAction}
                 aboveSlot={chatAboveSlot}
-                inputSlot={chatInputSlot}
                 toolbarSlot={chatToolbarSlot}
                 underbarSlot={chatUnderbarSlot}
                 // The shell can now render on a cached transcript alone, i.e. before

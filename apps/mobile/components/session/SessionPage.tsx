@@ -47,6 +47,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CaretDownIcon } from '@/lib/icons';
 import type { SheetRef } from '@/components/kortix/sheet';
 import { FLOATING_MENU_CLEARANCE, FloatingMenuButton } from '@/components/session/FloatingMenuButton';
+import { HEADER_BUTTON_PT } from '@/components/kortix/header-button';
 import { ConnectProviderSheet } from '@/components/session/ConnectProviderSheet';
 import { ConnectorAuthSheet } from '@/components/session/ConnectorAuthSheet';
 import {
@@ -2458,12 +2459,29 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
         <View pointerEvents="box-none" style={COMPOSER_OVERLAY}>
         <ComposerBottomFade testID="session-composer-fade" background={pageBackground} bottomInset={insets.bottom} />
         <View pointerEvents="box-none" style={FILL}>
-        {heroMounted ? <FreshSessionHero opacity={heroOpacity} visible={showFreshHero} /> : null}
-        {placeholder !== 'none' && !isBusy && queuedMessages.length === 0 ? (
+        {heroMounted && !hasQuestion ? <FreshSessionHero opacity={heroOpacity} visible={showFreshHero} /> : null}
+        {placeholder !== 'none' && !isBusy && queuedMessages.length === 0 && !hasQuestion ? (
           <TranscriptPlaceholder state={placeholder} onRetry={retryTranscriptLoad} />
         ) : null}
 
-        <ScrollToBottomButton visible={showScrollButton} onPress={jumpToEnd} />
+        {/* The agent's question takes the whole space between the header and
+            the chat input, which stays: answers are given in the card, and the
+            chat input asks the agent about the question (a clarification,
+            never an answer), as on web. */}
+        {hasQuestion && activeQuestion ? (
+          <View style={[FILL, { paddingTop: insets.top + QUESTION_TOP_GAP }]}>
+            <QuestionPrompt
+              key={activeQuestion.id}
+              request={activeQuestion}
+              onReply={handleQuestionReply}
+              onReject={handleQuestionReject}
+              onStepChange={handleQuestionStepChange}
+              fill
+            />
+          </View>
+        ) : (
+          <ScrollToBottomButton visible={showScrollButton} onPress={jumpToEnd} />
+        )}
         </View>
 
       {/* No fill of its own: the fade behind it is the project drawer's. */}
@@ -2483,18 +2501,6 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
 
       {/* Bottom area — question prompt OR chat input, above the safe area. */}
         <View onLayout={handleBottomAreaLayout}>
-        {/* A question docks above the chat input, which stays: answers are
-            given in the card, and the chat input asks the agent about the
-            question (a clarification, never an answer), as on web. */}
-        {hasQuestion && activeQuestion ? (
-          <QuestionPrompt
-            key={activeQuestion.id}
-            request={activeQuestion}
-            onReply={handleQuestionReply}
-            onReject={handleQuestionReject}
-            onStepChange={handleQuestionStepChange}
-          />
-        ) : null}
           <SessionChatInput
             // A new field per question: the draft typed before it waits (and
             // comes back after), and the keyboard stays as it was. A new field
@@ -2582,6 +2588,8 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
 export const SessionPage = React.memo(SessionPageImpl);
 
 const FILL = { flex: 1 } as const;
+/** The question card starts under the floating header row: its 8pt offset, the button, and an 8pt gap. */
+const QUESTION_TOP_GAP = 8 + HEADER_BUTTON_PT + 8;
 /** Fills its parent: the overlay over the message area. */
 const COMPOSER_OVERLAY = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const;
 

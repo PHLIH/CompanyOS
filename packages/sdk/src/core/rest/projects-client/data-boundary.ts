@@ -32,6 +32,12 @@ export interface DataBoundaryPart {
    */
   state: 'in_eu' | 'blocked' | 'open' | 'depends';
   detail: string;
+  /**
+   * The day (`YYYY-MM-DD`, UTC) a `blocked` part starts to run in the EU, when
+   * one is set: web search on Kortix cloud before its EU search service's
+   * notice period ends. Absent when nothing is scheduled.
+   */
+  available_from?: string;
 }
 
 export interface DataBoundaryBlocker {

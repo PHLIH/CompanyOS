@@ -22461,10 +22461,10 @@
     "noPermissionDescription": "このワークスペースのデータをEU内に保ちます。変更できるのはワークスペースのオーナーと管理者だけです。",
     "modelsNoticeTitle": "EUデータ境界はオンです",
     "enableTitle": "EUデータ境界をオンにしますか？",
-    "enableDescription": "サンドボックスとファイルはEU内に保たれ、このワークスペースの全員に対してEU外で動作するコネクタがオフになります。モデル、チャンネル、ウェブ検索、音声入力、モバイルアプリの通知は、EU外のサービスを経由して引き続き使えます。",
+    "enableDescription": "サンドボックスとファイルはEU内に保たれ、ウェブ検索はEU内でのみ動作します。EU外で動作するコネクタと画像検索は、このワークスペースの全員に対してオフになります。モデル、チャンネル、音声入力、モバイルアプリの通知は、EU外のサービスを経由して引き続き使えます。",
     "enableConfirm": "オンにする",
     "disableTitle": "EUデータ境界をオフにしますか？",
-    "disableDescription": "すべてのコネクタが再び使えるようになり、新しいサンドボックスとファイルがEU外に作成される可能性があります。",
+    "disableDescription": "すべてのコネクタと画像検索が再び使えるようになり、ウェブ検索は米国のサービスに戻り、新しいサンドボックスとファイルがEU外に作成される可能性があります。",
     "disableConfirm": "オフにする",
     "enabledToast": "EUデータ境界をオンにしました",
     "disabledToast": "EUデータ境界をオフにしました",
@@ -22528,7 +22528,9 @@
       },
       "web_search": {
         "name": "ウェブ検索",
-        "depends": "エージェントは米国のTavily、Serper、Firecrawlを経由して、引き続きウェブ検索とページの読み取りができます。",
+        "in_eu": "検索はEU内のStaanで行われます。ウェブページはKortixがEU内で自ら読み取ります。画像検索はオフです。",
+        "blocked": "エージェントは{date}までウェブ検索ができません。その日以降、検索はEU内のStaanで行われます。ウェブページはKortixがEU内で自ら読み取ります。画像検索はオフです。",
+        "blocked_no_service": "エージェントはウェブ検索ができません。この環境にはEU内の検索サービスが設定されていません。ウェブページはKortixがEU内で自ら読み取ります。画像検索はオフです。",
         "open": "米国のTavily、Serper、Firecrawlが処理します。"
       },
       "toolbox": {
@@ -28782,7 +28784,12 @@
     "askClarification": "説明を求める",
     "clarificationFailed": "説明の依頼を送信できませんでした。もう一度お試しください。",
     "discussionLabel": "回答せずに質問について話し合う",
-    "sendClarification": "説明の依頼を送信"
+    "sendClarification": "説明の依頼を送信",
+    "continue": "続ける",
+    "skip": "スキップ",
+    "needsInput": "入力が必要です",
+    "skipNote": "スキップした項目はエージェントが決めます。",
+    "selectAll": "当てはまるものをすべて選択"
   },
   "appCreate": {
     "title": "アプリを作成",

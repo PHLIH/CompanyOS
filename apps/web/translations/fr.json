@@ -22461,10 +22461,10 @@
     "noPermissionDescription": "Garde les données de ce workspace dans l'UE. Seuls les propriétaires et admins du workspace peuvent modifier ce réglage.",
     "modelsNoticeTitle": "La frontière de données UE est activée",
     "enableTitle": "Activer la frontière de données UE ?",
-    "enableDescription": "Les sandboxes et les fichiers restent dans l'UE, et les connecteurs qui fonctionnent hors de l'UE sont désactivés pour tous dans ce workspace. Les modèles, les canaux, la recherche web, la dictée et les notifications de l'app mobile fonctionnent toujours, via des services hors de l'UE.",
+    "enableDescription": "Les sandboxes et les fichiers restent dans l'UE, et la recherche web fonctionne uniquement dans l'UE. Les connecteurs et la recherche d'images, qui fonctionnent hors de l'UE, sont désactivés pour tous dans ce workspace. Les modèles, les canaux, la dictée et les notifications de l'app mobile fonctionnent toujours, via des services hors de l'UE.",
     "enableConfirm": "Activer",
     "disableTitle": "Désactiver la frontière de données UE ?",
-    "disableDescription": "Tous les connecteurs fonctionnent de nouveau, et les sandboxes et fichiers créés ensuite peuvent se trouver hors de l'UE.",
+    "disableDescription": "Tous les connecteurs et la recherche d'images fonctionnent de nouveau, la recherche web repasse par des services aux États-Unis, et les sandboxes et fichiers créés ensuite peuvent se trouver hors de l'UE.",
     "disableConfirm": "Désactiver",
     "enabledToast": "Frontière de données UE activée",
     "disabledToast": "Frontière de données UE désactivée",
@@ -22528,7 +22528,9 @@
       },
       "web_search": {
         "name": "Recherche web",
-        "depends": "Les agents recherchent toujours sur le web et lisent des pages, via Tavily, Serper et Firecrawl aux États-Unis.",
+        "in_eu": "Les recherches passent par Staan, dans l'UE. Kortix lit lui-même les pages web, dans l'UE. La recherche d'images est désactivée.",
+        "blocked": "Les agents ne peuvent pas rechercher sur le web avant le {date}. Ensuite, les recherches passent par Staan, dans l'UE. Kortix lit lui-même les pages web, dans l'UE. La recherche d'images est désactivée.",
+        "blocked_no_service": "Les agents ne peuvent pas rechercher sur le web : aucun service de recherche dans l'UE n'est configuré sur ce déploiement. Kortix lit lui-même les pages web, dans l'UE. La recherche d'images est désactivée.",
         "open": "Tavily, Serper et Firecrawl s'en chargent, aux États-Unis."
       },
       "toolbox": {
@@ -28782,7 +28784,12 @@
     "askClarification": "Demander une précision",
     "clarificationFailed": "Impossible d’envoyer la demande de précision. Réessayez.",
     "discussionLabel": "Discuter de la question sans y répondre",
-    "sendClarification": "Envoyer la demande"
+    "sendClarification": "Envoyer la demande",
+    "continue": "Continuer",
+    "skip": "Passer",
+    "needsInput": "Attend votre réponse",
+    "skipNote": "L’agent décide de tout ce que vous passez.",
+    "selectAll": "Sélectionnez toutes les réponses pertinentes"
   },
   "appCreate": {
     "title": "Créer une application",

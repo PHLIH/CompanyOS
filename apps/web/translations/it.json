@@ -22461,10 +22461,10 @@
     "noPermissionDescription": "Mantiene i dati di questo workspace nell'UE. Solo i proprietari e gli admin del workspace possono modificarlo.",
     "modelsNoticeTitle": "Il confine dei dati UE è attivo",
     "enableTitle": "Attivare il confine dati UE?",
-    "enableDescription": "Sandbox e file restano nell'UE, e i connettori che funzionano fuori dall'UE si disattivano per tutti in questo workspace. Modelli, canali, ricerca web, dettatura e notifiche dell'app mobile continuano a funzionare tramite servizi fuori dall'UE.",
+    "enableDescription": "Sandbox e file restano nell'UE, e la ricerca web funziona solo nell'UE. I connettori e la ricerca di immagini, che funzionano fuori dall'UE, si disattivano per tutti in questo workspace. Modelli, canali, dettatura e notifiche dell'app mobile continuano a funzionare tramite servizi fuori dall'UE.",
     "enableConfirm": "Attiva",
     "disableTitle": "Disattivare il confine dati UE?",
-    "disableDescription": "Tutti i connettori tornano a funzionare, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
+    "disableDescription": "Tutti i connettori e la ricerca di immagini tornano a funzionare, la ricerca web torna a usare servizi negli Stati Uniti, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
     "disableConfirm": "Disattiva",
     "enabledToast": "Confine dati UE attivo",
     "disabledToast": "Confine dati UE disattivato",
@@ -22528,7 +22528,9 @@
       },
       "web_search": {
         "name": "Ricerca web",
-        "depends": "Gli agenti continuano a cercare sul web e a leggere pagine, tramite Tavily, Serper e Firecrawl negli Stati Uniti.",
+        "in_eu": "Le ricerche passano da Staan, nell'UE. Kortix legge da sé le pagine web, nell'UE. La ricerca di immagini è disattivata.",
+        "blocked": "Gli agenti non possono cercare sul web fino al {date}. Da allora, le ricerche passano da Staan, nell'UE. Kortix legge da sé le pagine web, nell'UE. La ricerca di immagini è disattivata.",
+        "blocked_no_service": "Gli agenti non possono cercare sul web: su questa installazione non è configurato alcun servizio di ricerca nell'UE. Kortix legge da sé le pagine web, nell'UE. La ricerca di immagini è disattivata.",
         "open": "Se ne occupano Tavily, Serper e Firecrawl, negli Stati Uniti."
       },
       "toolbox": {
@@ -28782,7 +28784,12 @@
     "askClarification": "Chiedi un chiarimento",
     "clarificationFailed": "Impossibile inviare la richiesta di chiarimento. Riprova.",
     "discussionLabel": "Discuti la domanda senza rispondere",
-    "sendClarification": "Invia chiarimento"
+    "sendClarification": "Invia chiarimento",
+    "continue": "Continua",
+    "skip": "Salta",
+    "needsInput": "Serve la tua risposta",
+    "skipNote": "L’agente decide ciò che salti.",
+    "selectAll": "Seleziona tutte le opzioni pertinenti"
   },
   "appCreate": {
     "title": "Crea un'app",

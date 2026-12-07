@@ -22461,10 +22461,10 @@
     "noPermissionDescription": "Hält die Daten dieses Workspace in der EU. Nur Workspace-Inhaber und Admins können das ändern.",
     "modelsNoticeTitle": "Die EU-Datengrenze ist an",
     "enableTitle": "EU-Datengrenze einschalten?",
-    "enableDescription": "Sandboxes und Dateien bleiben in der EU, und Connectoren, die außerhalb der EU laufen, werden für alle in diesem Workspace ausgeschaltet. Modelle, Kanäle, Websuche, Diktat und Benachrichtigungen der Mobile-App funktionieren weiter, über Dienste außerhalb der EU.",
+    "enableDescription": "Sandboxes und Dateien bleiben in der EU, und die Websuche läuft nur in der EU. Connectoren und die Bildersuche, die außerhalb der EU laufen, werden für alle in diesem Workspace ausgeschaltet. Modelle, Kanäle, Diktat und Benachrichtigungen der Mobile-App funktionieren weiter, über Dienste außerhalb der EU.",
     "enableConfirm": "Einschalten",
     "disableTitle": "EU-Datengrenze ausschalten?",
-    "disableDescription": "Alle Connectoren funktionieren wieder, und neue Sandboxes und Dateien können außerhalb der EU entstehen.",
+    "disableDescription": "Alle Connectoren und die Bildersuche funktionieren wieder, die Websuche läuft wieder über Dienste in den USA, und neue Sandboxes und Dateien können außerhalb der EU entstehen.",
     "disableConfirm": "Ausschalten",
     "enabledToast": "EU-Datengrenze an",
     "disabledToast": "EU-Datengrenze aus",
@@ -22528,7 +22528,9 @@
       },
       "web_search": {
         "name": "Websuche",
-        "depends": "Agenten suchen weiter im Web und lesen Seiten, über Tavily, Serper und Firecrawl in den USA.",
+        "in_eu": "Suchen laufen über Staan, in der EU. Kortix liest Webseiten selbst, in der EU. Die Bildersuche ist ausgeschaltet.",
+        "blocked": "Agenten können bis zum {date} nicht im Web suchen. Danach laufen Suchen über Staan, in der EU. Kortix liest Webseiten selbst, in der EU. Die Bildersuche ist ausgeschaltet.",
+        "blocked_no_service": "Agenten können nicht im Web suchen: Auf diesem Deployment ist kein Suchdienst in der EU eingerichtet. Kortix liest Webseiten selbst, in der EU. Die Bildersuche ist ausgeschaltet.",
         "open": "Tavily, Serper und Firecrawl übernehmen das, in den USA."
       },
       "toolbox": {
@@ -28782,7 +28784,12 @@
     "askClarification": "Nachfragen",
     "clarificationFailed": "Nachfrage konnte nicht gesendet werden. Versuche es erneut.",
     "discussionLabel": "Die Frage besprechen, ohne sie zu beantworten",
-    "sendClarification": "Nachfrage senden"
+    "sendClarification": "Nachfrage senden",
+    "continue": "Weiter",
+    "skip": "Überspringen",
+    "needsInput": "Braucht deine Eingabe",
+    "skipNote": "Was du überspringst, entscheidet der Agent.",
+    "selectAll": "Wähle alles Zutreffende"
   },
   "appCreate": {
     "title": "App erstellen",
