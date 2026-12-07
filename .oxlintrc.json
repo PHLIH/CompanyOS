@@ -137,6 +137,12 @@
           }
         ]
       }
+    },
+    {
+      "files": ["apps/web/**"],
+      "rules": {
+        "systomic/input-font-size": "off"
+      }
     }
   ],
   "ignorePatterns": [

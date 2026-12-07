@@ -1,5 +1,6 @@
 // systomic Stylelint companion: the CSS counterparts of the Oxlint rules in .oxlintrc.json.
 // Rollout: every rule reports a warning, so `pnpm lint:design` never fails on it yet.
+// Stylelint 18 needs Node ^22.22.2 || ^24.15.0 || >=26.
 // Scales match packages/ui/src/styles: --spacing 0.23rem (3.68px), radii from theme.css.
 export default {
   extends: ['systomic/configs/stylelint.mjs'],
