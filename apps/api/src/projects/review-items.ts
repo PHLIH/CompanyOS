@@ -29,12 +29,8 @@ import {
   changeRequestToReviewItem,
   connectorCallToReviewItem,
   decidedCallState,
-  type ChangeItemContext,
 } from './review-adapters';
 import { RISK_RULES_VERSION } from './change-request-risk';
-import { autoMergeRuleOfMetadata } from './review-auto-merge-eta';
-import type { ReviewPolicy } from './review-policy';
-import { projectsView } from '../workspaces/rows';
 import {
   type ApprovalCaller,
   type ApprovalResolvers,
@@ -323,10 +319,9 @@ function safeMap<T, R>(label: string, rows: T[], fn: (row: T) => R): R[] {
 export function changeRequestInboxItem(
   row: ChangeRequestRow,
   scheduleRisk: (crId: string) => void = scheduleChangeRequestRisk,
-  context: ChangeItemContext = {},
 ): ReturnType<typeof changeRequestToReviewItem> {
   if (riskNeedsCompute(row)) scheduleRisk(row.crId);
-  return changeRequestToReviewItem(row, context);
+  return changeRequestToReviewItem(row);
 }
 
 // `can_resolve` + `resolvers` are set on connector calls only.
@@ -355,8 +350,6 @@ export async function collectInboxItems(
     connectorCallVerdict?: (row: PendingConnectorCall) => ConnectorCallVerdict | undefined;
     /** Queues a change request's rating. Tests replace it. */
     scheduleRisk?: (crId: string) => void;
-    /** What change items add from outside their row (the auto-merge rule). */
-    changeContext?: ChangeItemContext;
   } = {},
 ): Promise<{ items: InboxItem[]; nextCursor: string | null }> {
   const limit = opts.limit ?? REVIEW_PAGE_DEFAULT_LIMIT;
@@ -385,7 +378,7 @@ export async function collectInboxItems(
     // A missing or stale rating is computed in the background; this page
     // shows the stored one and the next poll the new one.
     ...safeMap('change_requests', crRows, (row) =>
-      placed(changeRequestInboxItem(row, scheduleRisk, opts.changeContext), SOURCE_RANK.change_request, row.crId, row),
+      placed(changeRequestInboxItem(row, scheduleRisk), SOURCE_RANK.change_request, row.crId, row),
     ),
     ...safeMap('connector_calls', execRows, (row) =>
       placed(
@@ -575,7 +568,6 @@ export async function listInboxItems(
     {
       ...query,
       connectorCallVerdict: await connectorCallVerdicts(calls, resolveCaller),
-      changeContext: { autoMergeRule: await autoMergeRuleFor(projectId) },
     },
   );
 }
@@ -606,7 +598,7 @@ export async function getInboxItem(
       .where(and(eq(changeRequests.crId, rawId), eq(changeRequests.projectId, projectId)))
       .limit(1);
     if (!row || !(await view.allows({ sessionId: row.originSessionId, createdBy: row.createdBy }))) return null;
-    return changeRequestInboxItem(row, scheduleChangeRequestRisk, { autoMergeRule: await autoMergeRuleFor(projectId) });
+    return changeRequestInboxItem(row, scheduleChangeRequestRisk);
   }
   if (source === 'call') {
     const [call] = await pendingConnectorCalls(projectId, view, undefined, rawId);
@@ -881,17 +873,6 @@ export async function bulkActReview(
     results.push(outcome === 'resolved' ? { id, ok: true } : { id, ok: false, code: outcome });
   }
   return { rows, results };
-}
-
-/** The project's auto-merge rule when it is on (C10), else null. A failed read is null: no ETA. */
-async function autoMergeRuleFor(projectId: string): Promise<ReviewPolicy | null> {
-  try {
-    const [row] = await db.select({ metadata: projectsView.metadata }).from(projectsView).where(eq(projectsView.projectId, projectId)).limit(1);
-    return row ? autoMergeRuleOfMetadata(row.metadata) : null;
-  } catch (error) {
-    captureException(error, { reviewInboxSource: 'auto_merge_rule' });
-    return null;
-  }
 }
 
 /**

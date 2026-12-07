@@ -68,7 +68,6 @@ import { selectRange, toggleId } from '../../internal/selection/selection';
 import type {
   ChangeRequestDismissInput,
   ChangeRequestReplyInput,
-  ReviewRuleSuggestion,
   SessionAsk,
   ReviewVerdict,
 } from '@kortix/sdk';
@@ -116,9 +115,8 @@ import {
   reviewApprovalDetails,
 } from './approval-modal';
 import { ClosePaneButton, type PaneHandle, type ReviewActions, ReviewDetail } from './review-detail';
-import { RuleSuggestionCard } from './rule-suggestion-card';
 import type { SettableRisk } from './risk-menu';
-import { canReplyOn, changeChoices, isAutoMerged, isMergingSoon, minutesToNextAutoMerge } from './review-v2';
+import { canReplyOn, changeChoices, isAutoMerged } from './review-v2';
 import { ReviewSwipeDeck } from './review-swipe-deck';
 import {
   ROW_MERGED_GLYPH,
@@ -629,63 +627,6 @@ function useContainerWide(ref: React.RefObject<HTMLElement | null>, min: number)
   return wide;
 }
 
-/** The clock, read after mount and every `everyMs`: server and first client render agree (null). */
-function useNow(everyMs: number): number | null {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    const first = setTimeout(tick, 0);
-    const id = setInterval(tick, everyMs);
-    return () => {
-      clearTimeout(first);
-      clearInterval(id);
-    };
-  }, [everyMs]);
-  return now;
-}
-
-/**
- * "Merging soon · 4 · next in 38 min": the changes the workspace's auto-merge
- * rule will merge on its own, folded above the list. They wait on no one, so
- * Needs you does not count them. Stop turns the rule off (after a confirm).
- */
-function MergingSoonHeader({
-  count,
-  minutes,
-  open,
-  onToggle,
-  onStop,
-}: {
-  count: number;
-  minutes: number | null;
-  open: boolean;
-  onToggle: () => void;
-  onStop?: () => void;
-}) {
-  const t = useTranslations('hardcodedUi.reviewV2.mergingSoon');
-  return (
-    <div data-testid="merging-soon" className="flex h-9 items-center gap-2 px-2.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="hover:text-foreground focus-visible:ring-ring duration-fast text-muted-foreground flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
-      >
-        <span className="text-foreground shrink-0 font-medium">{t('title')}</span>
-        <CountBadge count={count} />
-        {minutes !== null ? (
-          <span className="truncate text-xs tabular-nums">{t('next', { minutes })}</span>
-        ) : null}
-      </button>
-      {onStop ? (
-        <Button size="xs" variant="ghost" className="text-muted-foreground shrink-0" onClick={onStop}>
-          {t('stop')}
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
 export type ReviewView = 'list' | 'cards';
 const REVIEW_VIEW_KEY = 'kortix.review.view';
 
@@ -745,34 +686,22 @@ export function ReviewCenter({
   lowRiskReadyTotal,
   listLowRiskReady,
   autoMergedToday = 0,
-  onStopAutoMerge,
   onReply,
   onSetRisk,
   onDismissChange,
-  onAcceptSuggestion,
 }: {
   /** Connected mode: every open low-risk change ready to merge, on every page (`low_risk_ready_total`). */
   lowRiskReadyTotal?: number;
   /** Connected mode: the ids Merge all merges, read through every page. Absent: the loaded rows. */
   listLowRiskReady?: () => Promise<string[]>;
-  /** Changes the auto-merge rule merged in the last 24 hours: the receipt line. */
+  /** Changes auto-merge merged in the last 24 hours: the receipt line. */
   autoMergedToday?: number;
-  /** Turn the workspace's auto-merge rule off (Merging soon's Stop). */
-  onStopAutoMerge?: () => Promise<unknown>;
   /** Send a reply to a change's origin session. Rejects with the API error. */
   onReply?: (id: string, input: ChangeRequestReplyInput) => Promise<unknown>;
   /** Set a change's risk level. Rejects with the API error. */
   onSetRisk?: (id: string, level: SettableRisk) => Promise<unknown>;
-  /**
-   * Dismiss a change with a reason; the host offers Undo. Resolves with the
-   * server's rule suggestion when it made one.
-   */
-  onDismissChange?: (
-    id: string,
-    input: ChangeRequestDismissInput,
-  ) => Promise<{ suggestion?: ReviewRuleSuggestion } | void>;
-  /** Save a suggested rule as the viewer's own. */
-  onAcceptSuggestion?: (suggestion: ReviewRuleSuggestion) => Promise<unknown>;
+  /** Dismiss a change with a reason; the host offers Undo. */
+  onDismissChange?: (id: string, input: ChangeRequestDismissInput) => Promise<unknown>;
   /** The `review_swipe` flag: Needs you may show as the swipe deck. Off, it is the list. */
   deckEnabled?: boolean;
   /**
@@ -960,10 +889,6 @@ export function ReviewCenter({
   // The Low risk section leads Needs you: low-risk changes that merge cleanly
   // now, ready for Merge all. Everything else keeps its order below it.
   const easyApplyOn = connected && !!onMergeLowRisk && segment === 'needs_you';
-  // Merging soon: changes the auto-merge rule merges on its own. Folded above
-  // the list, out of the Low risk section and out of Needs you's rows.
-  const mergingSoonOn = connected && segment === 'needs_you';
-  const [mergingSoonOpen, setMergingSoonOpen] = useState(false);
   // Done, narrowed to what auto-merge merged ("See them" on the receipt).
   const [autoMergedOnly, setAutoMergedOnly] = useState(false);
   if (autoMergedOnly && segment !== 'done') setAutoMergedOnly(false);
@@ -974,34 +899,18 @@ export function ReviewCenter({
       ),
     [items, segment, kindFilter, query, sessionFilter, riskFilter, autoMergedOnly],
   );
-  const mergingSoon = useMemo(
-    () => (mergingSoonOn ? matchingItems.filter(isMergingSoon) : []),
-    [matchingItems, mergingSoonOn],
-  );
   const visible = useMemo(() => {
-    const soonIds = new Set(mergingSoon.map((i) => i.id));
-    const rest = soonIds.size ? matchingItems.filter((i) => !soonIds.has(i.id)) : matchingItems;
-    const lead = mergingSoonOpen ? mergingSoon : [];
-    if (!easyApplyOn) return [...lead, ...rest];
-    const easy = rest.filter((i) => isEasyApply(i) && verdictAllowed(i, 'approve'));
+    if (!easyApplyOn) return matchingItems;
+    const easy = matchingItems.filter((i) => isEasyApply(i) && verdictAllowed(i, 'approve'));
     const ids = new Set(easy.map((i) => i.id));
-    return [...lead, ...easy, ...rest.filter((i) => !ids.has(i.id))];
-  }, [matchingItems, mergingSoon, mergingSoonOpen, easyApplyOn, verdictAllowed]);
-  const soonShown = mergingSoonOpen ? mergingSoon.length : 0;
+    return [...easy, ...matchingItems.filter((i) => !ids.has(i.id))];
+  }, [matchingItems, easyApplyOn, verdictAllowed]);
   const easyApply = useMemo(
-    () =>
-      easyApplyOn
-        ? visible.slice(soonShown).filter((i) => isEasyApply(i) && verdictAllowed(i, 'approve'))
-        : [],
-    [visible, soonShown, easyApplyOn, verdictAllowed],
+    () => (easyApplyOn ? visible.filter((i) => isEasyApply(i) && verdictAllowed(i, 'approve')) : []),
+    [visible, easyApplyOn, verdictAllowed],
   );
-  // "Low risk N" counts every page: the server's total, less what merges soon.
-  const lowRiskCount =
-    lowRiskReadyTotal != null ? Math.max(easyApply.length, lowRiskReadyTotal - mergingSoon.length) : easyApply.length;
-  const now = useNow(30_000);
-  const nextMergeMinutes = now === null ? null : minutesToNextAutoMerge(mergingSoon, now);
-  const [stopConfirm, setStopConfirm] = useState(false);
-  const [suggestion, setSuggestion] = useState<ReviewRuleSuggestion | null>(null);
+  // "Low risk N" counts every page: the server's total.
+  const lowRiskCount = lowRiskReadyTotal != null ? Math.max(easyApply.length, lowRiskReadyTotal) : easyApply.length;
   const paneRef = useRef<PaneHandle | null>(null);
   const tV2 = useTranslations('hardcodedUi.reviewV2');
 
@@ -1015,8 +924,7 @@ export function ReviewCenter({
     let targets: { id: string }[] = easyApply;
     if (listLowRiskReady) {
       try {
-        const soon = new Set(mergingSoon.map((i) => i.id));
-        targets = (await listLowRiskReady()).filter((id) => !soon.has(id)).map((id) => ({ id }));
+        targets = (await listLowRiskReady()).map((id) => ({ id }));
       } catch {
         // The walk failed: merge what is loaded.
       }
@@ -1371,12 +1279,8 @@ export function ReviewCenter({
             setStatus(items, item.id, 'dismissed'),
             tI18nComplete.raw('text5280b011dd29'),
             'info',
-            // The host shows Dismissed with Undo; a suggestion comes back with the close.
-            () =>
-              Promise.resolve(onDismissChange(item.id, input)).then((result) => {
-                if (result && result.suggestion) setSuggestion(result.suggestion);
-                return REVIEW_VERDICT_ANNOUNCED;
-              }),
+            // The host shows Dismissed with Undo.
+            () => Promise.resolve(onDismissChange(item.id, input)).then(() => REVIEW_VERDICT_ANNOUNCED),
             { id: item.id, status: 'dismissed' },
           );
         }
@@ -1920,26 +1824,10 @@ export function ReviewCenter({
       </div>
     ) : (
       <div {...listProps}>
-        {mergingSoon.length > 0 ? (
-          <section aria-label={tV2('mergingSoon.title')} className={cn('pb-1', mergingSoonOpen && 'pb-2')}>
-            <MergingSoonHeader
-              count={mergingSoon.length}
-              minutes={nextMergeMinutes}
-              open={mergingSoonOpen}
-              onToggle={() => setMergingSoonOpen((v) => !v)}
-              onStop={onStopAutoMerge ? () => setStopConfirm(true) : undefined}
-            />
-            {mergingSoonOpen ? (
-              <ul {...listboxProps} className={LIST_CLASS}>
-                {mergingSoon.map((item, idx) => renderRow(item, idx, false))}
-              </ul>
-            ) : null}
-          </section>
-        ) : null}
         {easyApply.length > 0 ? (
           <section
             aria-label={tRisk('sectionTitle')}
-            className={cn('pb-2', mergingSoon.length > 0 && 'border-t pt-1')}
+            className="pb-2"
           >
             <div className="flex h-9 items-center gap-2 px-2.5">
               <h2 className="text-foreground text-sm font-medium">{tRisk('sectionTitle')}</h2>
@@ -1965,17 +1853,17 @@ export function ReviewCenter({
               )}
             </div>
             <ul {...listboxProps} className={LIST_CLASS}>
-              {easyApply.map((item, idx) => renderRow(item, idx + soonShown, false))}
+              {easyApply.map((item, idx) => renderRow(item, idx, false))}
             </ul>
           </section>
         ) : null}
         <ul
           {...listboxProps}
-          className={cn(LIST_CLASS, (easyApply.length > 0 || mergingSoon.length > 0) && 'border-t pt-2')}
+          className={cn(LIST_CLASS, easyApply.length > 0 && 'border-t pt-2')}
         >
           {visible
-            .slice(soonShown + easyApply.length)
-            .map((item, idx) => renderRow(item, idx + soonShown + easyApply.length, false))}
+            .slice(easyApply.length)
+            .map((item, idx) => renderRow(item, idx + easyApply.length, false))}
         </ul>
       </div>
     );
@@ -2428,21 +2316,6 @@ export function ReviewCenter({
               </span>
             </Button>
           )) : null}
-          {!cards && !showQuestions && suggestion && onAcceptSuggestion ? (
-            <RuleSuggestionCard
-              suggestion={suggestion}
-              onTurnOn={() =>
-                onAcceptSuggestion(suggestion).then(
-                  () => {
-                    setSuggestion(null);
-                    successToast(tV2('suggestion.turnedOn'));
-                  },
-                  () => errorToast(tV2('suggestion.failed')),
-                )
-              }
-              onNotNow={() => setSuggestion(null)}
-            />
-          ) : null}
           {!cards && !showQuestions && segment === 'needs_you' && autoMergedToday > 0 ? (
             // One receipt for what auto-merge did today, never one row per merge.
             <p data-testid="auto-merge-receipt" className="text-muted-foreground flex h-8 items-center gap-1.5 px-2.5 text-xs">
@@ -2540,22 +2413,6 @@ export function ReviewCenter({
         confirmLabel={tRisk('confirmAction', { count: lowRiskCount })}
         confirmVariant="default"
         onConfirm={() => void runMergeAll()}
-      />
-
-      <ConfirmDialog
-        open={stopConfirm}
-        onOpenChange={setStopConfirm}
-        title={tV2('mergingSoon.stopTitle')}
-        description={tV2('mergingSoon.stopDescription')}
-        confirmLabel={tV2('mergingSoon.stopConfirm')}
-        confirmVariant="default"
-        onConfirm={() => {
-          setStopConfirm(false);
-          void Promise.resolve(onStopAutoMerge?.()).then(
-            () => successToast(tV2('mergingSoon.stopped')),
-            () => errorToast(tV2('mergingSoon.stopFailed')),
-          );
-        }}
       />
 
       <KeyboardHelp open={helpOpen} onClose={() => setHelpOpen(false)} />

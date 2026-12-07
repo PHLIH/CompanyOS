@@ -9,12 +9,10 @@
  * - `stale_dismiss_days`: dismiss an open change after this many days with no
  *   activity (`worker/jobs/review-stale-dismiss.ts`). The work is kept and
  *   Reopen brings it back. `null` turns it off. Default 7.
- * - `auto_merge` / `auto_merge_grace_minutes`: the low-risk auto-merge rule.
- *   Off by default. Only `enabled_by` (the person who turned it on) and
- *   `enabled_at` are recorded with it.
  *
  * Both jobs act only in a project whose `review_automation` flag is on.
- * Nothing in this policy ever merges a change because of its age.
+ * Nothing in this policy ever merges a change. Auto-merge is the project flag
+ * `change_request_automerge` (see `change-request-automerge.ts`).
  *
  * Writes are an atomic subtree merge (`metadataMergeSubtree`): two writers of
  * different keys never lose each other's change, and no other metadata key is
@@ -24,32 +22,21 @@ import { eq } from 'drizzle-orm';
 import { db } from '../shared/db';
 import { metadataMergeSubtree, projectsView, updateProjectRowsReturning } from '../workspaces/rows';
 
-export type ReviewAutoMerge = 'off' | 'low_risk';
-
 export interface ReviewPolicy {
   reminders: boolean;
   stale_dismiss_days: number | null;
-  auto_merge: ReviewAutoMerge;
-  auto_merge_grace_minutes: number;
-  /** The person who turned auto-merge on. Absent while it is off. */
-  enabled_by?: string;
-  /** When auto-merge was turned on (ISO). Absent while it is off. */
-  enabled_at?: string;
 }
 
-/** The keys a write may set. `enabled_by` / `enabled_at` follow `auto_merge`. */
-export type ReviewPolicyPatch = Partial<Pick<ReviewPolicy, 'reminders' | 'stale_dismiss_days' | 'auto_merge' | 'auto_merge_grace_minutes'>>;
+/** The keys a write may set. */
+export type ReviewPolicyPatch = Partial<ReviewPolicy>;
 
 export const DEFAULT_REVIEW_POLICY: Readonly<ReviewPolicy> = Object.freeze({
   reminders: true,
   stale_dismiss_days: 7,
-  auto_merge: 'off',
-  auto_merge_grace_minutes: 60,
 });
 
 /** Accepted ranges. Outside them a write is refused, and a stored value reads as the default. */
 export const STALE_DISMISS_DAYS_RANGE = { min: 1, max: 365 } as const;
-export const AUTO_MERGE_GRACE_MINUTES_RANGE = { min: 0, max: 10_080 } as const;
 
 const isIntIn = (value: unknown, range: { min: number; max: number }): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= range.min && value <= range.max;
@@ -69,15 +56,7 @@ export function parseReviewPolicy(stored: unknown): ReviewPolicy {
         : isIntIn(raw.stale_dismiss_days, STALE_DISMISS_DAYS_RANGE)
           ? raw.stale_dismiss_days
           : DEFAULT_REVIEW_POLICY.stale_dismiss_days,
-    auto_merge: raw.auto_merge === 'low_risk' ? 'low_risk' : 'off',
-    auto_merge_grace_minutes: isIntIn(raw.auto_merge_grace_minutes, AUTO_MERGE_GRACE_MINUTES_RANGE)
-      ? raw.auto_merge_grace_minutes
-      : DEFAULT_REVIEW_POLICY.auto_merge_grace_minutes,
   };
-  if (policy.auto_merge === 'low_risk') {
-    if (typeof raw.enabled_by === 'string' && raw.enabled_by) policy.enabled_by = raw.enabled_by;
-    if (typeof raw.enabled_at === 'string' && raw.enabled_at) policy.enabled_at = raw.enabled_at;
-  }
   return policy;
 }
 
@@ -103,38 +82,11 @@ export function parseReviewPolicyPatch(input: unknown): ReviewPolicyPatchResult 
         }
         patch.stale_dismiss_days = value as number | null;
         break;
-      case 'auto_merge':
-        if (value !== 'off' && value !== 'low_risk') return { ok: false, error: '`auto_merge` must be "off" or "low_risk".' };
-        patch.auto_merge = value;
-        break;
-      case 'auto_merge_grace_minutes':
-        if (!isIntIn(value, AUTO_MERGE_GRACE_MINUTES_RANGE)) {
-          return { ok: false, error: `\`auto_merge_grace_minutes\` must be a whole number from ${AUTO_MERGE_GRACE_MINUTES_RANGE.min} to ${AUTO_MERGE_GRACE_MINUTES_RANGE.max}.` };
-        }
-        patch.auto_merge_grace_minutes = value;
-        break;
       default:
         return { ok: false, error: `\`${key}\` is not a review policy setting.` };
     }
   }
   return { ok: true, patch };
-}
-
-/**
- * The stored subtree a validated patch writes. A write that names
- * `auto_merge` records who set it: `low_risk` stores the actor and the time,
- * `off` clears both (JSON null, read as absent). Pure.
- */
-export function reviewPolicyWriteSubtree(patch: ReviewPolicyPatch, actorUserId: string, now: Date): Record<string, unknown> {
-  const subtree: Record<string, unknown> = { ...patch };
-  if (patch.auto_merge === 'low_risk') {
-    subtree.enabled_by = actorUserId;
-    subtree.enabled_at = now.toISOString();
-  } else if (patch.auto_merge === 'off') {
-    subtree.enabled_by = null;
-    subtree.enabled_at = null;
-  }
-  return subtree;
 }
 
 /** The effective review policy of a project, or null when the project does not exist. */
@@ -153,13 +105,12 @@ export async function readReviewPolicy(projectId: string): Promise<ReviewPolicy 
  * the effective policy, or null when the project does not exist. Throws
  * `Error` with the validation sentence on an invalid patch: a route validates
  * with {@link parseReviewPolicyPatch} first and answers 400.
- * `actorUserId` is the person who writes (recorded as `enabled_by`).
  */
-export async function writeReviewPolicy(projectId: string, patch: unknown, actorUserId: string, now = new Date()): Promise<ReviewPolicy | null> {
+export async function writeReviewPolicy(projectId: string, patch: unknown): Promise<ReviewPolicy | null> {
   const parsed = parseReviewPolicyPatch(patch);
   if (!parsed.ok) throw new Error(parsed.error);
   const [row] = await updateProjectRowsReturning(eq(projectsView.projectId, projectId), {
-    metadata: metadataMergeSubtree('review_policy', reviewPolicyWriteSubtree(parsed.patch, actorUserId, now)),
+    metadata: metadataMergeSubtree('review_policy', { ...parsed.patch }),
   });
   if (!row) return null;
   return parseReviewPolicy((row.metadata as Record<string, unknown> | null)?.review_policy);

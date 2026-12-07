@@ -15,8 +15,6 @@ import type { serializeReviewItem } from './review-items';
 import type { ApprovalResolvers } from './lib/approval-authority';
 import { storedRiskOf } from './change-request-risk';
 import { validRiskOverride } from './change-request-risk-override';
-import { autoMergeAtOf } from './review-auto-merge-eta';
-import type { ReviewPolicy } from './review-policy';
 
 type ReviewItemDTO = ReturnType<typeof serializeReviewItem>;
 type ChangeRequestRow = typeof changeRequests.$inferSelect;
@@ -340,15 +338,8 @@ function crPeopleDetail(cr: ChangeRequestRow, meta: Record<string, unknown>): Re
   };
 }
 
-/** What the change item may add from outside its row. */
-export interface ChangeItemContext {
-  /** The workspace's auto-merge rule when it is on (`autoMergeRuleOfMetadata`); adds `auto_merge_at`. */
-  autoMergeRule?: ReviewPolicy | null;
-  now?: Date;
-}
-
 /** A Change Request, presented as a `change` review item. */
-export function changeRequestToReviewItem(cr: ChangeRequestRow, context: ChangeItemContext = {}): ReviewItemDTO {
+export function changeRequestToReviewItem(cr: ChangeRequestRow): ReviewItemDTO {
   const meta = isPlainRecord(cr.metadata) ? cr.metadata : {};
   const rc = meta.requested_changes;
   const requested = (Array.isArray(rc) ? rc : []) as Array<{ text?: string }>;
@@ -359,8 +350,6 @@ export function changeRequestToReviewItem(cr: ChangeRequestRow, context: ChangeI
   const risk = storedRiskOf(cr.metadata, null);
   // A person's level for this head (C9) wins over the computed one until the next push.
   const override = cr.status === 'open' ? validRiskOverride(meta, cr.headCommitSha) : null;
-  const autoMergeAt =
-    cr.status === 'open' && context.autoMergeRule ? autoMergeAtOf(cr, context.autoMergeRule, context.now ?? new Date()) : null;
   return {
     review_item_id: `${CR_ID_PREFIX}${cr.crId}`,
     account_id: cr.accountId,
@@ -401,7 +390,6 @@ export function changeRequestToReviewItem(cr: ChangeRequestRow, context: ChangeI
             computed_risk: risk?.level ?? null,
           }
         : {}),
-      ...(autoMergeAt ? { auto_merge_at: autoMergeAt } : {}),
     },
     agent: '',
     created_by: cr.createdBy,

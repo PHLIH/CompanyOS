@@ -246,30 +246,12 @@ export interface ChangeRequestDismissInput {
 }
 
 /**
- * A personal rule Kortix suggests after the same person dismissed 3 changes
- * to documents, tables or images in one folder as `agent_could_merge`. Never
- * for code, secrets, grants or kortix.yaml. Save it with `putMyReviewRule`.
- */
-export interface ReviewRuleSuggestion {
-  kind: 'auto_merge_path';
-  /** A folder, e.g. `docs/`. */
-  path_prefix: string;
-  /** File kinds, e.g. `['csv', 'md']`. */
-  file_kinds: string[];
-  /** How many dismissals it is based on. */
-  count: number;
-}
-
-/** The closed change request, plus `suggestion` when one applies. */
-export type ChangeRequestCloseResult = ChangeRequest & { suggestion?: ReviewRuleSuggestion };
-
-/**
  * Close (dismiss) a change request. `input.reason` and `input.note` are stored
  * with the close; a server older than review v2 ignores them.
  */
 export async function closeChangeRequest(projectId: string, crId: string, input?: ChangeRequestDismissInput) {
   return unwrap(
-    await backendApi.post<ChangeRequestCloseResult>(
+    await backendApi.post<ChangeRequest>(
       `/workspaces/${projectId}/change-requests/${crId}/close`,
       input ?? {},
     ),

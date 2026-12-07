@@ -34,12 +34,10 @@ import {
   listProjectSessions,
   listReviewItems,
   PROJECT_SESSION_NAME_LOOKUP_LIMIT,
-  putMyReviewRule,
   REVIEW_CONTROL_ACTIONS,
   replyToChangeRequest,
   reviewVerdictAllowed,
   setChangeRequestRisk,
-  updateReviewPolicy,
 } from '@kortix/sdk';
 import { clearStartStash, contract, qk, reviewItemsOf, useFeatureFlag, useSessionAsks } from '@kortix/sdk/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -71,7 +69,7 @@ import {
 } from '../../../workspace/review/merge-feedback';
 import { REVIEW_VERDICT_ANNOUNCED } from '../../../workspace/review/review-reducer';
 import { isEasyApply } from '../../../workspace/review/risk-copy';
-import { countAutoMergedSince, ruleIdFor } from '../../../workspace/review/review-v2';
+import { countAutoMergedSince } from '../../../workspace/review/review-v2';
 
 /** Pages Merge all reads at most (200 items each): a bound on a runaway walk. */
 const MERGE_ALL_MAX_PAGES = 20;
@@ -258,7 +256,7 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
   /**
    * Dismiss closes the change request, with the reason when the person gave
    * one. The work is kept, so Undo reopens it. Resolves with the server's
-   * answer (a rule suggestion may ride on it).
+   * answer.
    */
   async function closeWithUndo(crId: string, entity: { label: string } | undefined, input?: ChangeRequestDismissInput) {
     try {
@@ -533,11 +531,6 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
       lowRiskReadyTotal={lowRiskReadyTotal}
       listLowRiskReady={listLowRiskReady}
       autoMergedToday={autoMergedToday}
-      onStopAutoMerge={async () => {
-        const policy = await updateReviewPolicy(projectId, { auto_merge: 'off' });
-        qc.setQueryData(qk.project.reviewPolicy(projectId), policy);
-        refreshInbox();
-      }}
       onReply={async (id, input) => {
         const crId = crChangeRequestId(id);
         if (!crId) throw new Error('Not a change request');
@@ -555,16 +548,7 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
       onDismissChange={async (id, input) => {
         const crId = crChangeRequestId(id);
         if (!crId) throw new Error('Not a change request');
-        const result = await closeWithUndo(crId, entityOf(id), input);
-        return { suggestion: result.suggestion };
-      }}
-      onAcceptSuggestion={async (suggestion) => {
-        await putMyReviewRule(projectId, ruleIdFor(suggestion), {
-          path_prefix: suggestion.path_prefix,
-          file_kinds: suggestion.file_kinds,
-          source: 'suggested',
-        });
-        void qc.invalidateQueries({ queryKey: [...qk.project.reviewPolicy(projectId), 'me'] });
+        await closeWithUndo(crId, entityOf(id), input);
       }}
     />
     </>

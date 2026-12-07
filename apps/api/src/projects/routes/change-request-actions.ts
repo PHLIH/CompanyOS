@@ -11,7 +11,7 @@ import { projectsApp } from '../lib/app';
 import { normalizeString } from '../lib/serializers';
 import { readJsonObject } from '../../shared/http-body';
 import { workspaceIdParam } from '../../shared/route-params';
-import { DISMISS_REASONS, dismissalOf, parseDismissInput, suggestionAfterDismiss } from '../change-request-dismissal';
+import { DISMISS_REASONS, dismissalOf, parseDismissInput } from '../change-request-dismissal';
 
 export function registerChangeRequestActionsRoutes(): void {
   // POST /v1/projects/:projectId/change-requests/:crId/merge
@@ -120,7 +120,7 @@ export function registerChangeRequestActionsRoutes(): void {
       responses: {
         200: json(
           z.any(),
-          'The change request. With `reason: agent_could_merge`, after 3 such dismissals of document-only changes in one folder by the same person, it adds `suggestion: { kind: "auto_merge_path", path_prefix, file_kinds, count }`.',
+          'The change request. A `reason` or `note` is stored in `metadata.dismissal`.',
         ),
         ...errors(400, 404, 409),
       },
@@ -144,7 +144,7 @@ export function registerChangeRequestActionsRoutes(): void {
       }
 
       // The reason is stored with the close, in the same statement.
-      const dismissal = await dismissalOf(loaded.row, cr, dismiss, loaded.userId);
+      const dismissal = dismissalOf(dismiss, loaded.userId);
       // Bind the write to the resolved row's canonical id (see the merge route).
       const closed = await closeChangeRequest(cr.crId, loaded.userId, dismissal ? { dismissal } : undefined);
       if (!closed.applied) {
@@ -154,9 +154,7 @@ export function registerChangeRequestActionsRoutes(): void {
         if (now?.status === 'closed') return c.json(serializeChangeRequest(now));
         return c.json({ error: 'Cannot close a merged change request', code: 'CR_NOT_OPEN', status: now?.status ?? null }, 409);
       }
-      const row = closed.row;
-      const suggestion = dismissal ? await suggestionAfterDismiss(projectId, loaded.userId, dismissal) : null;
-      return c.json({ ...serializeChangeRequest(row), ...(suggestion ? { suggestion } : {}) });
+      return c.json(serializeChangeRequest(closed.row));
     },
   );
 

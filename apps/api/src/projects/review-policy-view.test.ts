@@ -1,24 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 import { REVIEW_POLICY_INVALID, isPersonCaller, reviewPolicyBodyResult } from './routes/review-policy';
-import { autoMergeStoppedOf, personDisplayName, personPolicyWriteSubtree } from './review-policy-view';
+import { personDisplayName } from './review-policy-view';
 
 const PERSON = '00000000-0000-4000-8000-0000000000aa';
-const NOW = new Date('2026-12-01T10:00:00.000Z');
 
 describe('PATCH /review-policy body', () => {
   test('a valid body passes through as the patch', () => {
-    expect(reviewPolicyBodyResult({ auto_merge: 'low_risk' })).toEqual({ ok: true, patch: { auto_merge: 'low_risk' } });
-    expect(reviewPolicyBodyResult({ auto_merge_grace_minutes: 30, reminders: false })).toEqual({
+    expect(reviewPolicyBodyResult({ reminders: false })).toEqual({ ok: true, patch: { reminders: false } });
+    expect(reviewPolicyBodyResult({ stale_dismiss_days: 14, reminders: true })).toEqual({
       ok: true,
-      patch: { auto_merge_grace_minutes: 30, reminders: false },
+      patch: { stale_dismiss_days: 14, reminders: true },
     });
   });
 
   test('a wrong value, an unknown key or an empty body is 400 REVIEW_POLICY_INVALID with a sentence that names the key', () => {
     const cases: [unknown, string][] = [
-      [{ auto_merge: 'always' }, '`auto_merge`'],
-      [{ auto_merge_grace_minutes: -1 }, '`auto_merge_grace_minutes`'],
-      [{ auto_merge_grace_minutes: 1.5 }, '`auto_merge_grace_minutes`'],
+      [{ auto_merge: 'low_risk' }, '`auto_merge`'],
+      [{ reminders: 'yes' }, '`reminders`'],
       [{ stale_dismiss_days: 0 }, '`stale_dismiss_days`'],
       [{ enabled_by: PERSON }, '`enabled_by`'],
       [{}, 'at least one'],
@@ -54,45 +52,8 @@ describe('person-only write', () => {
   });
 });
 
-describe('personPolicyWriteSubtree', () => {
-  test('turning the rule on records the person and the time, and clears a stop', () => {
-    expect(personPolicyWriteSubtree({ auto_merge: 'low_risk' }, { auto_merge: 'off' }, PERSON, NOW)).toEqual({
-      auto_merge: 'low_risk',
-      enabled_by: PERSON,
-      enabled_at: NOW.toISOString(),
-      auto_merge_stopped: null,
-    });
-  });
-
-  test('turning it on while it is on keeps its owner and start time', () => {
-    expect(personPolicyWriteSubtree({ auto_merge: 'low_risk', auto_merge_grace_minutes: 30 }, { auto_merge: 'low_risk' }, PERSON, NOW)).toEqual({
-      auto_merge_grace_minutes: 30,
-      auto_merge_stopped: null,
-    });
-  });
-
-  test('turning it off clears the owner; a write without auto_merge leaves owner and stop alone', () => {
-    expect(personPolicyWriteSubtree({ auto_merge: 'off' }, { auto_merge: 'low_risk' }, PERSON, NOW)).toEqual({
-      auto_merge: 'off',
-      enabled_by: null,
-      enabled_at: null,
-      auto_merge_stopped: null,
-    });
-    expect(personPolicyWriteSubtree({ reminders: false }, { auto_merge: 'low_risk' }, PERSON, NOW)).toEqual({ reminders: false });
-  });
-});
-
 describe('view helpers', () => {
-  test('the stop record reads only a complete shape', () => {
-    expect(autoMergeStoppedOf({ auto_merge_stopped: { reason: 'owner_cannot_merge', at: NOW.toISOString(), owner: PERSON } })).toEqual({
-      reason: 'owner_cannot_merge',
-      at: NOW.toISOString(),
-    });
-    expect(autoMergeStoppedOf({ auto_merge_stopped: null })).toBeNull();
-    expect(autoMergeStoppedOf(undefined)).toBeNull();
-  });
-
-  test('"rule set by {name}" uses the profile name, else the email before @', () => {
+  test('a display name uses the profile name, else the email before @', () => {
     expect(personDisplayName({ displayName: 'Ada Lovelace', email: 'ada@example.com' })).toBe('Ada Lovelace');
     expect(personDisplayName({ displayName: null, email: 'ada@example.com' })).toBe('ada');
     expect(personDisplayName({ displayName: '  ', email: null })).toBeNull();

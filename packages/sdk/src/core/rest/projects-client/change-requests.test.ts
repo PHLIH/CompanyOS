@@ -112,25 +112,22 @@ test('replyToChangeRequest throws CR_NO_SESSION when the change has no session',
   await expect(replyToChangeRequest('P1', 'cr-1', { mode: 'ask', text: 'Why?' })).rejects.toThrow('no session');
 });
 
-test('closeChangeRequest sends the dismiss reason and returns the rule suggestion', async () => {
-  nextResponse = {
-    status: 200,
-    body: { cr_id: 'cr-1', status: 'closed', suggestion: { kind: 'auto_merge_path', path_prefix: 'docs/', file_kinds: ['md'], count: 3 } },
-  };
+test('closeChangeRequest sends the dismiss reason and returns the closed change request', async () => {
+  nextResponse = { status: 200, body: { cr_id: 'cr-1', status: 'closed' } };
   const res = await closeChangeRequest('P1', 'cr-1', { reason: 'agent_could_merge', note: 'docs only' });
   expect(calls[0]).toEqual({
     url: 'http://test.local/workspaces/P1/change-requests/cr-1/close',
     method: 'POST',
     body: { reason: 'agent_could_merge', note: 'docs only' },
   });
-  expect(res.suggestion).toEqual({ kind: 'auto_merge_path', path_prefix: 'docs/', file_kinds: ['md'], count: 3 });
+  expect(res.status).toBe('closed');
 });
 
 test('closeChangeRequest without a reason still sends an empty body', async () => {
   nextResponse = { status: 200, body: { cr_id: 'cr-1', status: 'closed' } };
   const res = await closeChangeRequest('P1', 'cr-1');
   expect(calls[0]?.body).toEqual({});
-  expect(res.suggestion).toBeUndefined();
+  expect(res.cr_id).toBe('cr-1');
 });
 
 test('setChangeRequestRisk PATCHes /risk and throws the refusal', async () => {

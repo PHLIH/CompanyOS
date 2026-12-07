@@ -41,7 +41,6 @@ import { startProjectSnapshotWorker, stopProjectSnapshotWorker } from './project
 import { startProviderTransitionWorker, stopProviderTransitionWorker } from './provider-transition';
 import { startResidentialProxyBillingWorker, stopResidentialProxyBillingWorker } from './residential-proxy-billing';
 import { startRetentionErasureWorker, stopRetentionErasureWorker } from './retention-erasure';
-import { startReviewAutoMergeWorker, stopReviewAutoMergeWorker } from './review-auto-merge';
 import { startReviewRemindersWorker, stopReviewRemindersWorker } from './review-reminders';
 import { startReviewStaleDismissWorker, stopReviewStaleDismissWorker } from './review-stale-dismiss';
 import { startSessionLogPurgeWorker, stopSessionLogPurgeWorker } from './session-log-purge';
@@ -114,8 +113,6 @@ export const JOBS: readonly Job[] = [
   // and the dismissal of a change still waiting after `stale_dismiss_days`. Never merges.
   { ticks: { 'review-reminders': 45 * MIN }, start: startReviewRemindersWorker, stop: stopReviewRemindersWorker },
   { ticks: { 'review-stale-dismiss': 3 * HOUR }, start: startReviewStaleDismissWorker, stop: stopReviewStaleDismissWorker },
-  // Auto-merge of low-risk changes (`review_policy.auto_merge`): every 5 min; up to 10 merges of ~25 s each.
-  { ticks: { 'review-auto-merge': 20 * MIN }, start: startReviewAutoMergeWorker, stop: stopReviewAutoMergeWorker },
   { ticks: { 'oauth-sweep': 3 * HOUR }, start: startOAuthSweeper, stop: stopOAuthSweeper },
   // Expired shared Idempotency-Key model answers (KRTX-4612) leave the table.
   { ticks: { 'gateway-replay-sweep': 30 * MIN }, start: startReplaySweeper, stop: stopReplaySweeper },

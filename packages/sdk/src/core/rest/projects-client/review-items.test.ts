@@ -144,7 +144,7 @@ describe('mapApiReviewItem', () => {
     expect(detail.previewUrl).toBe('https://preview.example.test/pricing');
   });
 
-  test('carries the undo and auto-merge facts of a merged change', () => {
+  test('carries the revert and auto-merge facts of a merged change', () => {
     const detail = changeDetailOf(
       mapApiReviewItem({
         ...row,
@@ -154,19 +154,17 @@ describe('mapApiReviewItem', () => {
         detail: {
           cr_id: '46',
           reverted_at: '2026-12-01T10:00:00.000Z',
-          landed_via: 'cr-8',
-          landed_via_number: 8,
-          auto_merged_by_name: 'Sam',
+          merged_automatically: true,
+          auto_merge_agent: 'writer',
         },
       }),
     );
     expect(detail.revertedAt).toBe('2026-12-01T10:00:00.000Z');
-    expect(detail.landedViaCrId).toBe('cr-8');
-    expect(detail.landedViaNumber).toBe(8);
-    expect(detail.autoMergedByName).toBe('Sam');
+    expect(detail.mergedAutomatically).toBe(true);
+    expect(detail.autoMergeAgent).toBe('writer');
   });
 
-  test('carries review v2 facts: choices, risk override, auto-merge time, replies, dismissal', () => {
+  test('carries review v2 facts: choices, risk override, replies, dismissal', () => {
     const detail = changeDetailOf(
       mapApiReviewItem({
         ...row,
@@ -178,7 +176,6 @@ describe('mapApiReviewItem', () => {
           options: [{ label: 'Merge it', recommended: true }, { label: 'Shorter title', recommended: false }, { bad: 1 }],
           risk_override: { level: 'high', by: 'user-2', by_name: 'Sam', at: '2026-12-02T10:00:00.000Z', note: 'payroll' },
           computed_risk: 'low',
-          auto_merge_at: '2026-12-02T12:30:00.000Z',
           replies: [{ at: '2026-12-02T09:00:00.000Z', by: 'user-2', mode: 'changes' }],
           dismissal: { reason: 'duplicate', note: null, by: 'user-2', at: '2026-12-02T11:00:00.000Z' },
         },
@@ -189,7 +186,6 @@ describe('mapApiReviewItem', () => {
       { label: 'Shorter title', recommended: false },
     ]);
     expect(detail.riskOverride).toEqual({ level: 'high', byName: 'Sam', at: '2026-12-02T10:00:00.000Z', note: 'payroll', computedRisk: 'low' });
-    expect(detail.autoMergeAt).toBe('2026-12-02T12:30:00.000Z');
     expect(detail.replies).toEqual([{ at: '2026-12-02T09:00:00.000Z', mode: 'changes' }]);
     expect(detail.dismissal).toEqual({ reason: 'duplicate', at: '2026-12-02T11:00:00.000Z' });
   });
@@ -198,7 +194,6 @@ describe('mapApiReviewItem', () => {
     const detail = changeDetailOf(mapApiReviewItem({ ...row, kind: 'change', detail: { cr_id: '49' } }));
     expect(detail.options).toBeUndefined();
     expect(detail.riskOverride).toBeUndefined();
-    expect(detail.autoMergeAt).toBeUndefined();
     expect(detail.replies).toBeUndefined();
     expect(detail.dismissal).toBeUndefined();
   });
@@ -208,9 +203,8 @@ describe('mapApiReviewItem', () => {
     expect(detail.outcomeSummary).toBeUndefined();
     expect(detail.checked).toBeUndefined();
     expect(detail.revertedAt).toBeUndefined();
-    expect(detail.landedViaNumber).toBeUndefined();
-    expect(detail.landedViaCrId).toBeUndefined();
-    expect(detail.autoMergedByName).toBeUndefined();
+    expect(detail.mergedAutomatically).toBeUndefined();
+    expect(detail.autoMergeAgent).toBeUndefined();
   });
 
   test('a change not yet rated has no risk facts', () => {

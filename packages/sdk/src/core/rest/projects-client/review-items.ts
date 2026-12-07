@@ -59,14 +59,12 @@ export interface ReviewChangeDetail {
   outcomeSummary?: string;
   /** What the agent reports it checked. Absent when it reported nothing. */
   checked?: string[];
-  /** When a person undid the merge. Absent while the merge stands. */
+  /** When the merge was reverted. Absent while the merge stands. */
   revertedAt?: string;
-  /** `cr_id` of the change whose merge carried this one, when it did. */
-  landedViaCrId?: string;
-  /** Number of the change whose merge carried this one, when the server sends it. */
-  landedViaNumber?: number;
-  /** Name of the person whose auto-merge rule merged this change. */
-  autoMergedByName?: string;
+  /** True when auto-merge merged it without a person. */
+  mergedAutomatically?: boolean;
+  /** The agent whose session auto-merge merged it for, when known. */
+  autoMergeAgent?: string;
   /** Choices the agent offers, in order; at most one recommended. Absent when it offered none. */
   options?: { label: string; recommended: boolean }[];
   /**
@@ -75,8 +73,6 @@ export interface ReviewChangeDetail {
    * after the next push.
    */
   riskOverride?: { level: ReviewItemRisk; byName?: string; at?: string; note?: string; computedRisk?: ReviewItemRisk };
-  /** When the workspace's auto-merge rule will merge this change (ISO). Absent when it will not. */
-  autoMergeAt?: string;
   /** People's replies to the agent from Review, oldest first. */
   replies?: { at: string; mode: 'ask' | 'changes' }[];
   /** Why a person dismissed it (closed changes only). */
@@ -356,8 +352,6 @@ function reviewV2Facts(detail: AnyRecord): Partial<ReviewChangeDetail> {
       ...(asRisk(detail.computed_risk) ? { computedRisk: asRisk(detail.computed_risk) } : {}),
     };
   }
-  const autoMergeAt = asString(detail.auto_merge_at);
-  if (autoMergeAt) facts.autoMergeAt = autoMergeAt;
   const replies = (asArray<AnyRecord>(detail.replies) ?? [])
     .map(asRecord)
     .filter((reply) => asString(reply.at))
@@ -396,9 +390,8 @@ function changeDetail(detail: AnyRecord, row: ApiReviewItem): ReviewChangeDetail
     outcomeSummary: asString(detail.outcome_summary),
     checked: asArray<string>(detail.checked),
     revertedAt: asString(detail.reverted_at),
-    landedViaCrId: asString(detail.landed_via),
-    landedViaNumber: typeof detail.landed_via_number === 'number' ? detail.landed_via_number : undefined,
-    autoMergedByName: asString(detail.auto_merged_by_name),
+    mergedAutomatically: detail.merged_automatically === true ? true : undefined,
+    autoMergeAgent: asString(detail.auto_merge_agent),
     ...reviewV2Facts(detail),
     advanced: {
       headRef: asString(advanced.headRef) ?? asString(detail.head_ref) ?? '',

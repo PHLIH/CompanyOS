@@ -54,7 +54,6 @@ const WORKERS: Record<string, string> = {
   'approval-expiry': 'worker/jobs/approval-expiry.ts',
   'review-reminders': 'worker/jobs/review-reminders.ts',
   'review-stale-dismiss': 'worker/jobs/review-stale-dismiss.ts',
-  'review-auto-merge': 'worker/jobs/review-auto-merge.ts',
   'oauth-sweep': 'worker/jobs/oauth-sweep.ts',
   'gateway-replay-sweep': 'worker/jobs/replay-sweep.ts',
   'session-model-fallback': 'worker/jobs/session-model-fallback.ts',

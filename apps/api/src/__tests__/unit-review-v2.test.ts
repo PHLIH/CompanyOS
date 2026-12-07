@@ -1,22 +1,17 @@
 /**
  * Review v2 server rules (C5–C10), pure functions only: reply validation and
- * the prompt header, dismiss reasons and the rule suggestion, risk override,
- * personal rules, the auto-merge ETA, and the review item fields.
+ * the prompt header, dismiss reasons, risk override, and the review item fields.
  */
 import { describe, expect, test } from 'bun:test';
 import type { changeRequests } from '@kortix/db';
-import { RISK_RULES_VERSION, type ChangeRiskReason, type RiskFileChange, type StoredChangeRisk } from '../projects/change-request-risk';
+import { RISK_RULES_VERSION, type ChangeRiskReason, type StoredChangeRisk } from '../projects/change-request-risk';
 import { anchorPlace, formatReplyPrompt, parseReplyInput, replyRecord } from '../projects/change-request-reply';
-import { dismissalScope, parseDismissInput, ruleSuggestion, type DismissalScope } from '../projects/change-request-dismissal';
+import { parseDismissInput } from '../projects/change-request-dismissal';
 import { decideRiskOverride, parseRiskOverrideInput, validRiskOverride } from '../projects/change-request-risk-override';
-import { parsePersonalRuleInput, personalRulesOf } from '../projects/review-personal-rules';
-import { autoMergeAtOf, autoMergeRuleOfMetadata } from '../projects/review-auto-merge-eta';
 import { changeRequestToReviewItem } from '../projects/review-adapters';
-import type { ReviewPolicy } from '../projects/review-policy';
 
 type ChangeRequestRow = typeof changeRequests.$inferSelect;
 const HEAD = 'a'.repeat(40);
-const NOW = new Date('2026-12-02T12:00:00.000Z');
 
 function risk(over: Partial<StoredChangeRisk> = {}): StoredChangeRisk {
   return {
@@ -34,7 +29,6 @@ function risk(over: Partial<StoredChangeRisk> = {}): StoredChangeRisk {
   };
 }
 const reason = (code: ChangeRiskReason['code']): ChangeRiskReason => ({ code, count: 1, paths: [] });
-const file = (path: string, over: Partial<RiskFileChange> = {}): RiskFileChange => ({ path, status: 'A', oldMode: '000000', newMode: '100644', ...over });
 
 function cr(over: Partial<ChangeRequestRow> = {}): ChangeRequestRow {
   return {
@@ -139,44 +133,6 @@ describe('C7 dismiss reasons', () => {
     expect(parseDismissInput({ note: 'n'.repeat(501) }).ok).toBe(false);
   });
 
-  test('scope: one top folder of content files is content only', () => {
-    expect(dismissalScope([file('docs/a.md'), file('docs/sub/b.csv')], risk(), 'kortix.yaml')).toEqual({
-      top_folder: 'docs',
-      file_kinds: ['csv', 'md'],
-      content_only: true,
-    });
-  });
-
-  test('scope: never content for code, kortix.yaml, steering folders, secrets, grants or deletions', () => {
-    const notContent = (files: RiskFileChange[], rated: StoredChangeRisk | null = risk()) => dismissalScope(files, rated, 'kortix.yaml').content_only;
-    expect(notContent([file('docs/a.md'), file('docs/run.ts')])).toBe(false);
-    expect(notContent([file('kortix.yaml')])).toBe(false);
-    expect(notContent([file('docs/agents/writer.md')])).toBe(false);
-    expect(notContent([file('docs/a.md')], risk({ reasons: [reason('secret_found')] }))).toBe(false);
-    expect(notContent([file('docs/a.md')], risk({ reasons: [reason('grant_change')] }))).toBe(false);
-    expect(notContent([file('docs/a.md', { status: 'D' })])).toBe(false);
-    expect(notContent([file('docs/a.md')], null)).toBe(false);
-    expect(dismissalScope([file('a.md'), file('docs/b.md')], risk(), 'kortix.yaml').top_folder).toBeNull();
-  });
-
-  const docs: DismissalScope = { top_folder: 'docs', file_kinds: ['md'], content_only: true };
-  test('suggestion: from the 3rd content-only dismissal in one folder, not before', () => {
-    expect(ruleSuggestion(docs, [docs, docs])).toBeNull();
-    expect(ruleSuggestion(docs, [docs, docs, { ...docs, file_kinds: ['csv'] }])).toEqual({
-      kind: 'auto_merge_path',
-      path_prefix: 'docs/',
-      file_kinds: ['csv', 'md'],
-      count: 3,
-    });
-  });
-
-  test('suggestion: never for a change that is not content, another folder, or a folder a rule covers', () => {
-    const code: DismissalScope = { top_folder: 'docs', file_kinds: ['ts'], content_only: false };
-    expect(ruleSuggestion(code, [code, code, code])).toBeNull();
-    expect(ruleSuggestion(docs, [docs, code, code, { ...docs, top_folder: 'notes' }])).toBeNull();
-    expect(ruleSuggestion(docs, [docs, docs, docs], ['docs/'])).toBeNull();
-    expect(ruleSuggestion({ ...docs, top_folder: null }, [docs, docs, docs])).toBeNull();
-  });
 });
 
 describe('C9 risk override', () => {
@@ -232,101 +188,11 @@ describe('C9 risk override', () => {
   });
 });
 
-describe('C8 personal rules', () => {
-  test('a folder of document kinds is accepted and normalised', () => {
-    expect(parsePersonalRuleInput({ path_prefix: '/docs', file_kinds: ['.MD', 'csv', 'md'] })).toEqual({
-      ok: true,
-      rule: { kind: 'auto_merge_path', path_prefix: 'docs/', file_kinds: ['csv', 'md'], enabled: true, source: 'you' },
-    });
-    expect(parsePersonalRuleInput({ path_prefix: 'docs/', file_kinds: ['md'], enabled: false, source: 'suggested' })).toMatchObject({
-      ok: true,
-      rule: { enabled: false, source: 'suggested' },
-    });
-  });
-
-  test('never code, config, kortix.yaml or a folder that steers or runs', () => {
-    expect(parsePersonalRuleInput({ path_prefix: 'docs/', file_kinds: ['ts'] }).ok).toBe(false);
-    expect(parsePersonalRuleInput({ path_prefix: 'docs/', file_kinds: ['yaml'] }).ok).toBe(false);
-    expect(parsePersonalRuleInput({ path_prefix: 'agents/', file_kinds: ['md'] }).ok).toBe(false);
-    expect(parsePersonalRuleInput({ path_prefix: 'scripts/', file_kinds: ['md'] }).ok).toBe(false);
-    expect(parsePersonalRuleInput({ path_prefix: '.github/', file_kinds: ['md'] }).ok).toBe(false);
-    expect(parsePersonalRuleInput({ path_prefix: '../docs', file_kinds: ['md'] }).ok).toBe(false);
-    expect(parsePersonalRuleInput({ path_prefix: 'docs/', file_kinds: [] }).ok).toBe(false);
-  });
-
-  test('stored rules are read per person, malformed entries dropped, oldest first', () => {
-    const meta = {
-      review_policy: {
-        personal: {
-          'user-1': {
-            rules: [
-              { id: 'b', kind: 'auto_merge_path', path_prefix: 'notes/', file_kinds: ['md'], enabled: true, source: 'you', created_at: '2026-12-02T02:00:00Z' },
-              { id: 'a', kind: 'auto_merge_path', path_prefix: 'docs/', file_kinds: ['md'], enabled: false, source: 'learned', created_at: '2026-12-02T01:00:00Z' },
-              { id: 'x', kind: 'other' },
-            ],
-          },
-        },
-      },
-    };
-    expect(personalRulesOf(meta, 'user-1').map((rule) => rule.id)).toEqual(['a', 'b']);
-    expect(personalRulesOf(meta, 'user-2')).toEqual([]);
-  });
-});
-
-describe('C10 auto-merge ETA', () => {
-  const rule: ReviewPolicy = {
-    reminders: true,
-    stale_dismiss_days: 7,
-    auto_merge: 'low_risk',
-    auto_merge_grace_minutes: 60,
-    enabled_by: 'user-1',
-    enabled_at: '2026-12-01T00:00:00.000Z',
-  };
-  const seen = (iso: string) => ({ risk: risk(), auto_merge_clock: { head_sha: HEAD, seen_at: iso } });
-
-  test('the rule reads only with the flag on and an owner', () => {
-    expect(autoMergeRuleOfMetadata({ review_policy: { auto_merge: 'low_risk', enabled_by: 'u' } })).toBeNull();
-    expect(autoMergeRuleOfMetadata({ experimental: { review_automation: true }, review_policy: { auto_merge: 'low_risk', enabled_by: 'u' } })?.enabled_by).toBe('u');
-    expect(autoMergeRuleOfMetadata({ experimental: { review_automation: true }, review_policy: { auto_merge: 'off' } })).toBeNull();
-  });
-
-  test('grace end once the job saw the head; now + grace before; now once it passed', () => {
-    expect(autoMergeAtOf(cr({ metadata: seen('2026-12-02T11:30:00.000Z') }), rule, NOW)).toBe('2026-12-02T12:30:00.000Z');
-    expect(autoMergeAtOf(cr({ metadata: { risk: risk() } }), rule, NOW)).toBe('2026-12-02T13:00:00.000Z');
-    expect(autoMergeAtOf(cr({ metadata: seen('2026-12-02T09:00:00.000Z') }), rule, NOW)).toBe(NOW.toISOString());
-  });
-
-  test('none when the rule is off, the change is not low/ready, a person acted, replied or raised the risk', () => {
-    const meta = seen('2026-12-02T11:30:00.000Z');
-    expect(autoMergeAtOf(cr({ metadata: meta }), null, NOW)).toBeNull();
-    expect(autoMergeAtOf(cr({ metadata: { ...meta, risk: risk({ level: 'medium' }) } }), rule, NOW)).toBeNull();
-    expect(autoMergeAtOf(cr({ metadata: { ...meta, risk: risk({ ready: false }) } }), rule, NOW)).toBeNull();
-    expect(autoMergeAtOf(cr({ metadata: { ...meta, requested_changes: [{ text: 'x' }] } }), rule, NOW)).toBeNull();
-    expect(autoMergeAtOf(cr({ metadata: { ...meta, replies: [{ at: 'x', mode: 'ask' }] } }), rule, NOW)).toBeNull();
-    expect(
-      autoMergeAtOf(cr({ metadata: { ...meta, risk_override: { level: 'medium', by: 'u', at: 'x', head_sha: HEAD } } }), rule, NOW),
-    ).toBeNull();
-    expect(autoMergeAtOf(cr({ status: 'merged', metadata: meta }), rule, NOW)).toBeNull();
-  });
-
-  test('the ETA follows the job: a reply on an older head no longer blocks, one on this head does', () => {
-    const meta = seen('2026-12-02T11:30:00.000Z');
-    expect(autoMergeAtOf(cr({ metadata: { ...meta, replies: [{ at: 'x', mode: 'ask', head_sha: 'c'.repeat(40) }] } }), rule, NOW)).toBe('2026-12-02T12:30:00.000Z');
-    expect(autoMergeAtOf(cr({ metadata: { ...meta, replies: [{ at: 'x', mode: 'ask', head_sha: HEAD }] } }), rule, NOW)).toBeNull();
-  });
-
-  test('a reply records the head it was sent on, so a later push lets the change merge again', () => {
+describe('C5 reply: the record', () => {
+  test('a reply records the head it was sent on', () => {
     expect(replyRecord({ headCommitSha: HEAD }, 'user-1', { mode: 'changes', text: 'Shorter', anchors: [] }, '2026-12-02T10:00:00Z')).toEqual({
       at: '2026-12-02T10:00:00Z', by: 'user-1', mode: 'changes', chars: 7, anchors: 0, head_sha: HEAD,
     });
-  });
-
-  test('the review item carries auto_merge_at only with the rule', () => {
-    const row = cr({ metadata: seen('2026-12-02T11:30:00.000Z') });
-    expect((changeRequestToReviewItem(row).detail as Record<string, unknown>).auto_merge_at).toBeUndefined();
-    expect((changeRequestToReviewItem(row, { autoMergeRule: rule, now: NOW }).detail as Record<string, unknown>).auto_merge_at).toBe(
-      '2026-12-02T12:30:00.000Z',
-    );
   });
 });
 
