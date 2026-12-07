@@ -1101,6 +1101,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'POST /v1/projects/:workspaceId/sessions/:sessionId/peer-messages': { action: 'session.peer_message.send', title: 'Sent a message to another session' },
   'POST /v1/projects/:workspaceId/sessions/:sessionId/peer-messages/:messageId/approve': { action: 'session.peer_message.approve', title: 'Approved a held message from another session' },
   'POST /v1/projects/:workspaceId/sessions/:sessionId/peer-messages/:messageId/deny': { action: 'session.peer_message.deny', title: 'Denied a held message from another session' },
+  'POST /v1/projects/:workspaceId/sessions/:sessionId/task-notices': { action: 'session.task_notice.create', title: 'Posted a background task notice' },
   'PUT /v1/projects/:workspaceId/sessions/:sessionId/inbound': { action: 'session.inbound.update', title: 'Changed who may message a session' },
   'GET /v1/projects/:workspaceId/sessions/:sessionId/tasks': { action: 'session.task.list', title: 'Listed a team task list' },
   'GET /v1/projects/:workspaceId/sessions/:sessionId/tasks/:seq': { action: 'session.task.read', title: 'Viewed a team task' },

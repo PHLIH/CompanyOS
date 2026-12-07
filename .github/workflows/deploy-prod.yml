@@ -1142,7 +1142,9 @@ jobs:
     name: Attach desktop installers
     needs: [version, github-release, desktop-plan, build-desktop]
     if: always() && needs.github-release.result == 'success' && needs.desktop-plan.result == 'success'
-    runs-on: ${{ vars.CI_RUNNER_M_2204 || 'ubuntu-22.04' }}
+    # GitHub-hosted: this job pulls hundreds of MB of build artifacts from
+    # GitHub's storage, which a sandbox runner pulled at ~0.4 MB/s.
+    runs-on: ubuntu-latest
     # v0.18.2: a self-hosted runner pulled the artifacts at ~0.4 MB/s, so the
     # 480 MiB macOS one alone needed ~20 min and 15 min cancelled the job twice.
     # The release then had no latest*.yml and installed apps saw no update.
@@ -1215,7 +1217,9 @@ jobs:
     name: Attach Kortix Capture installers
     needs: [version, github-release, build-capture]
     if: always() && needs.github-release.result == 'success'
-    runs-on: ${{ vars.CI_RUNNER_M_2204 || 'ubuntu-22.04' }}
+    # GitHub-hosted: this job pulls hundreds of MB of build artifacts from
+    # GitHub's storage, which a sandbox runner pulled at ~0.4 MB/s.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write

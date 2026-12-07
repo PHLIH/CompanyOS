@@ -2337,7 +2337,7 @@ export async function createProjectSession(rawInput: {
     filed: requestedSpace.filed,
     configVersion,
     // Only a Platinum session box mounts it. An unrecorded open is deleted.
-    workspaceVolume: providerName === 'platinum' && !isMyKortixSandboxSlug(sandboxSlug) ? workspaceVolume : null,
+    workspaceVolume: providerName === 'platinum' ? workspaceVolume : null,
   });
 
   // The router (`chat_front`): server-side state alone makes this session a front, never the body.

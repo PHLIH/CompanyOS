@@ -1611,7 +1611,9 @@ jobs:
     name: Publish dev-latest prerelease
     needs: [detect-changes, build-cli]
     if: needs.detect-changes.outputs.cli == 'true' && needs.build-cli.result == 'success'
-    runs-on: ${{ vars.CI_RUNNER_M_2204 || 'ubuntu-22.04' }}
+    # GitHub-hosted: this job pulls hundreds of MB of build artifacts from
+    # GitHub's storage, which a sandbox runner pulled at ~0.4 MB/s.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write

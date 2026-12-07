@@ -56,7 +56,8 @@
     "./session/tool-row-text": "./src/session/tool-row-text.ts",
     "./session/session-starter": "./src/session/session-starter.ts",
     "./session/stop-refusal": "./src/session/stop-refusal.ts",
-    "./session-access": "./src/session-access.ts"
+    "./session-access": "./src/session-access.ts",
+    "./rollout-notice": "./src/rollout-notice.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsgo.tsbuildinfo",

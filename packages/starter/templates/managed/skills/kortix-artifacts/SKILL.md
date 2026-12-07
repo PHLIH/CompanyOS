@@ -35,15 +35,20 @@ Never publish a second copy (see `<update>`).
 </when>
 
 <method>
+Two steps, like Claude's Artifacts: write the file, then publish it.
+
+    kortix artifacts publish report.md        # prints the app link
+
 1. Choose doc for editable prose; a `file` for a deck (.pptx + .pdf, built with
    the `presentations` skill) or a spreadsheet (.xlsx with the `xlsx` skill,
    .csv for plain rows); HTML for a dashboard, a tool, a mockup or interaction.
-2. Gather verified content with units, dates and the user's terms; label unknowns.
-3. Read `references/design.md`. Outline a doc; for HTML write the token plan
-   in `:root`, then build. Lead with the answer. For diagrams load `references/diagrams.md`.
-4. Name, publish and verify using the sections below and design's “Check once”.
-5. Present the real app link with `show(url, title)`, followed by one short
-   sentence. Do not paste the full deliverable into chat.
+   For HTML or a diagram, read `references/design.md` (and `references/diagrams.md`) first.
+2. Write it with verified content (units, dates, the user's terms; unknowns labeled).
+   The title is the doc's `# heading` or the page's `<title>`: name it there.
+3. Publish it, then reply with the app link and one short sentence. Do not paste
+   the deliverable into chat.
+4. To change it, edit the same file and run the same `publish` again: it saves
+   into the same artifact, the link stays the same.
 </method>
 
 <naming>
@@ -119,8 +124,8 @@ Two ways, same result:
 
 A `.md` file is a doc; a `.pptx`, `.xlsx`, `.csv`, `.pdf` or `.docx` is a file;
 an `.html` file or a folder with `index.html` is a page. The command prints the artifact
-id, its path in Drive and its app link. Hand it over with `show` (the app link
-as `url`) and one line on what it shows. Never paste the content into the chat.
+id, its path in Drive and its app link. Hand it over: the app link (with `show`
+where you have it) and one line on what it shows. Never paste the content into the chat.
 
 A new artifact is **private**: the person who runs this session (and you) can
 see it. Share it only as far as the user asks. Named people mean `--with`.
@@ -139,15 +144,14 @@ secrets, tokens or customer data.
 </publish>
 
 <update>
-Change the artifact, never publish a second one. Edit its file in Drive, or:
-
-    kortix artifacts pull <id> ./work                       # prints the entry_version
-    # edit ./work/<file>
-    kortix artifacts publish ./work/<file> --id <id> --base-version <entry_version>
-
-`--base-version` refuses the save (exit 3, `version_conflict`) when someone
-saved after you pulled, for example a person editing the doc: pull again,
-merge, save. `kortix artifacts versions <id>` lists every save from the Drive
+Change the artifact, never publish a second one. Edit the file you published
+and run `kortix artifacts publish <file>` again: the same path saves into the
+same artifact. It refuses (exit 3, `version_conflict`) when someone saved a
+newer version since, for example a person editing the doc: pull it
+(`kortix artifacts pull <id> ./work`), merge, and publish `./work/<file>` with
+`--id <id> --base-version <entry_version>`. An artifact you did not publish
+from this computer works the same way: `pull`, edit, `publish --id`. `--new`
+publishes a second artifact on purpose. `kortix artifacts versions <id>` lists every save from the Drive
 history; `restore <id> <version-id>` writes one back as a new save.
 `kortix artifacts rm <id>` stops sharing; the files stay in Drive.
 If the request also asks to share, share the artifact you saved as far as the

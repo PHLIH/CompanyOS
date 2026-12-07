@@ -44,6 +44,14 @@ const allowFor = (routes: Array<[string, string]>, reason: string): AllowEntry[]
 
 export const uncoveredAllow: AllowEntry[] = [
     ...allowFor(DRIVE_SYNC_ROUTES, DRIVE_SYNC_REASON),
+  // A session's own box wakes its session (a background job finished, a
+  // Monitor saw an event): called only by the in-guest daemon with its session
+  // sandbox credential, the drive-sync case.
+  {
+    method: "POST",
+    path: "/v1/workspaces/:*/sessions/:*/task-notices",
+    reason: "task notices: called only by a session's own in-guest daemon with its session sandbox credential, to wake its own session. Not an end-user API route. Covered against the real route with real session PATs in apps/api/src/__tests__/integration-task-notices.test.ts.",
+  },
   // Sales reconciliation (#11610): a machine route behind its own bearer
   // (SALES_RECONCILIATION_TOKEN), not a user or PAT. Its paging, cursor and
   // auth are proven in apps/api/src/accounts/sales-outbox.integration.test.ts.

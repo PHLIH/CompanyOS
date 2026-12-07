@@ -8,8 +8,9 @@ project:
   name: "{{projectName}}"
   description: A Kortix workspace.
 
-# Built-in agents. My Kortix, the agent you talk to, routes each task to the
-# right agent below. Delete this key or set it to false to leave it out.
+# Built-in agents. My Kortix, the agent you talk to, does the work itself and
+# brings in the agents below for parallel work. Delete this key or set it to
+# false to leave it out.
 builtin_agents:
   my_kortix: true
 

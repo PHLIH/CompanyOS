@@ -1157,6 +1157,7 @@ async function postInSessionThread(
 const THREAD_FOLLOW_UP_SOURCES: ReadonlySet<string> = new Set([
   'system:subagent-finished',
   'system:peer-message',
+  'system:task',
   'system:connector-connected',
   'system:browser-request',
   'system:auto-recovery',

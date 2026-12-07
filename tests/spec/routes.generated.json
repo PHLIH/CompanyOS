@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 2041,
-  "aliases": 813,
+  "count": 2043,
+  "aliases": 814,
   "routes": [
     {
       "method": "GET",
@@ -5222,6 +5222,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/stop"
     },
     {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/task-notices",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/task-notices"
+    },
+    {
       "method": "GET",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/tasks",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/tasks"
@@ -8643,6 +8648,10 @@
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/stop"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/task-notices"
     },
     {
       "method": "GET",

@@ -80,6 +80,23 @@ describe('<Transcript/> turns', () => {
     renderer.destroy();
   });
 
+  test('a user message that holds only harness context (synthetic text) is not drawn at all', async () => {
+    const session = fakeSession({
+      messages: [
+        message('m1', 'user', [textPart('p1', 'run the tests')]),
+        message('m2', 'user', [{ ...textPart('p2', '[harness] turn 1 | context 10 tokens'), synthetic: true }]),
+        message('m3', 'assistant', [textPart('p3', 'All 3 pass.')], { agent: 'mykortix', parentID: 'm1' }),
+      ],
+    });
+    const { captureCharFrame, flush, renderer } = await render(session);
+    await settle(flush);
+    const frame = captureCharFrame();
+    expect(frame.split('❯ you').length - 1).toBe(1);
+    expect(frame).not.toContain('[harness]');
+    expect(frame).toContain('All 3 pass.');
+    renderer.destroy();
+  });
+
   test('a compaction is one line under a compaction header; its summary (model context) is not shown', async () => {
     const session = fakeSession({
       messages: [

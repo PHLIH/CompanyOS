@@ -714,7 +714,7 @@ describe('pi harness', () => {
     }
     expect(await r.user('/command').then((res) => res.json())).toEqual([])
     const tools = toolIds(r)
-    expect([...tools]).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'question', 'codemode', 'agent', 'task', 'workflow'])
+    expect([...tools]).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'question', 'codemode', 'monitor', 'agent', 'task', 'workflow'])
     expect((await r.user('/session/status').then((res) => res.json()))).toEqual({})
     expect((await r.user('/no/such/route')).status).toBe(404)
   })
@@ -731,8 +731,8 @@ describe('pi harness', () => {
     await waitFor(() => !r.service.runtime()!.busy())
     // Step 2 of 2 is the last: the model may not call another tool.
     expect(gateway.sampling.slice(before)).toEqual([
-      { temperature: 0.3, top_p: 0.8, tool_choice: undefined, tools: 16, toolNames: expect.arrayContaining(['bash', 'codemode']) },
-      { temperature: 0.3, top_p: 0.8, tool_choice: 'none', tools: 16, toolNames: expect.arrayContaining(['bash', 'codemode']) },
+      { temperature: 0.3, top_p: 0.8, tool_choice: undefined, tools: 17, toolNames: expect.arrayContaining(['bash', 'codemode', 'monitor']) },
+      { temperature: 0.3, top_p: 0.8, tool_choice: 'none', tools: 17, toolNames: expect.arrayContaining(['bash', 'codemode', 'monitor']) },
     ])
   })
 
@@ -757,6 +757,30 @@ describe('pi harness', () => {
     }
     // `medium` is not offered by this model, so the turn runs at the provider default.
     expect(gateway.sampling.slice(before).map((s) => s.reasoning_effort)).toEqual(['high', 'max', undefined])
+  })
+
+  test('every agent runs on the one harness: the short prompt, its own instructions, every tool, bash with a description, high effort', async () => {
+    const r = await boot({
+      script: [{ tool: 'bash', args: { command: 'echo hi', description: 'Say hi' } }, { text: 'Done.' }],
+      catalog: testModel({ reasoning: true, reasoning_options: [{ type: 'effort', values: ['low', 'high'] }] }),
+      env: { KORTIX_AGENT_NAME: 'coder', KORTIX_COMPILED_AGENT_CONFIG: JSON.stringify({ agent: { coder: { prompt: 'CODER-RULES: cite the ticket.' } } }) },
+    })
+    const root = r.service.runtime()!.rootId
+    const before = gateway.sampling.length
+    expect((await prompt(r, root, { parts: [{ type: 'text', text: 'go' }] })).status).toBe(204)
+    await waitFor(() => !r.service.runtime()!.busy())
+    const calls = gateway.sampling.slice(before)
+    // The full set: the file tools, bash and monitor, delegation, question and show; codemode beside them.
+    expect(calls[0]!.toolNames).toEqual(expect.arrayContaining(['bash', 'read', 'edit', 'write', 'glob', 'grep', 'monitor', 'agent', 'workflow', 'question', 'show', 'codemode']))
+    expect(calls.map((c) => c.reasoning_effort)).toEqual(['high', 'high'])
+    const system = systemSent(gateway.sent.at(-1)!)
+    expect(system).toStartWith('You are a Kortix agent, running in the cloud on Kortix.')
+    expect(system).toContain('\n\nCODER-RULES: cite the ticket.')
+    expect(system).toContain("Today's date")
+    // The person sees the bash call by its description.
+    const page = (await r.bearer(`/kortix/runtime/messages/${root}`).then((res) => res.json())) as { messages: Array<{ parts: Array<Record<string, any>> }> }
+    const bash = page.messages.flatMap((m) => m.parts).find((p) => p.type === 'tool' && p.tool === 'bash')!
+    expect(bash.state.title).toBe('Say hi')
   })
 
   test('a permission policy of ask pauses the tool until the product replies', async () => {
@@ -1707,7 +1731,7 @@ describe('project tools on pi', () => {
       env: { KORTIX_COMPILED_AGENT_CONFIG: compiled({ lookup_order: 'integrations/orders/lookup.ts' }) },
       prepare: (workspace) => write(workspace, 'integrations/orders/lookup.ts', LOOKUP),
     })
-    expect(await ids(r)).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'lookup_order', 'question', 'codemode', 'agent', 'task', 'workflow'])
+    expect(await ids(r)).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'lookup_order', 'question', 'codemode', 'monitor', 'agent', 'task', 'workflow'])
     await promptAndSettle(r, 'look up order 42')
     const part = toolParts(await page(r), 'lookup_order')[0]!
     expect(part.state.status).toBe('completed')
@@ -1736,7 +1760,7 @@ describe('project tools on pi', () => {
       script: [{ tool: 'show', args: { action: 'show', type: 'text', content: 'hi' } }, { tool: 'memory', args: { command: 'view', path: 'memory' } }, { text: 'done' }],
       env: { KORTIX_COMPILED_AGENT_CONFIG: JSON.stringify({ agent: { build: {} }, kortix_tools: ['web_search', 'image_search', 'scrape_webpage', 'memory'] }) },
     })
-    expect(await ids(r)).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'scrape_webpage', 'question', 'codemode', 'agent', 'task', 'workflow'])
+    expect(await ids(r)).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'scrape_webpage', 'question', 'codemode', 'monitor', 'agent', 'task', 'workflow'])
     await promptAndSettle(r, 'show hi, then view memory')
     const show = toolParts(await page(r), 'show')[0]!
     expect(show.state.status).toBe('error')
@@ -2819,7 +2843,7 @@ describe('pi subagents extension', () => {
     await promptAndSettle(r, 'Build the three prototypes.')
     const systems = gateway.sent.slice(sentBefore).map(systemSent)
     expect(systems.length).toBeGreaterThan(0)
-    expect(systems.every((system) => system.startsWith('You are a product designer and prototyper.'))).toBe(true)
+    expect(systems.every((system) => system.includes('You are a product designer and prototyper.'))).toBe(true)
     expect(systems.some((system) => system.includes('You code.'))).toBe(false)
   })
 
@@ -3250,14 +3274,14 @@ describe('pi subagents extension', () => {
     const compiled = (tools?: Record<string, boolean>) => JSON.stringify({ agent: { build: { tools } } })
     const r = await boot({ script: [{ text: 'ok' }], env: { KORTIX_COMPILED_AGENT_CONFIG: compiled({ bash: false }) } })
     const ids = async () => toolIds(r)
-    expect(await ids()).toEqual(['read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'question', 'codemode', 'agent', 'task', 'workflow'])
+    expect(await ids()).toEqual(['read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'question', 'codemode', 'monitor', 'agent', 'task', 'workflow'])
     const runtime = r.service.runtime()! as unknown as { env: NodeJS.ProcessEnv; reconfigure: () => Promise<unknown> }
     runtime.env.KORTIX_COMPILED_AGENT_CONFIG = compiled()
     await runtime.reconfigure()
-    expect(await ids()).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'question', 'codemode', 'agent', 'task', 'workflow'])
+    expect(await ids()).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'question', 'codemode', 'monitor', 'agent', 'task', 'workflow'])
     runtime.env.KORTIX_COMPILED_AGENT_CONFIG = compiled({ grep: false })
     await runtime.reconfigure()
-    expect(await ids()).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'question', 'codemode', 'agent', 'task', 'workflow'])
+    expect(await ids()).toEqual(['bash', 'read', 'write', 'edit', 'glob', 'web_search', 'image_search', 'image_gen', 'scrape_webpage', 'show', 'question', 'codemode', 'monitor', 'agent', 'task', 'workflow'])
   })
 
   test('several task calls in one message run their subagents concurrently', async () => {
@@ -5153,7 +5177,7 @@ describe('pi session-log export (P2.5)', () => {
       'user:turn', 'assistant:turn', 'assistant:turn',
       'user:turn', 'assistant:turn',
     ])
-    expect((thread!.messages[0]!.blocks[0] as { text: string }).text).toContain('You are a coding agent')
+    expect((thread!.messages[0]!.blocks[0] as { text: string }).text).toContain('You are a Kortix agent, running in the cloud on Kortix.')
     const image = thread!.messages.find((m) => m.message_id === imageId)!
     expect(image.blocks.map((b) => b.type)).toEqual(['text', 'attachment'])
     expect(image.blocks[1]).toMatchObject({ mime: 'image/png', name: 'shot.png', ref: expect.stringMatching(/^blob:[0-9a-f]{64}$/) })

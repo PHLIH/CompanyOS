@@ -29,7 +29,7 @@
  * this session as a new message when it finishes, so the parent keeps working
  * or ends its turn meanwhile, and the person keeps talking to it. Default:
  * true for a separate session started from depth 0 (a session a person
- * started, My Kortix included), as Claude Code's main conversation does;
+ * started, My Kortix included), so the person keeps talking to it;
  * false deeper, and for every workflow `agent()` (the workflow waits itself).
  * `task_stop` stops a child by its `task_id` or its name; a follow-up is
  * `agent` with the `task_id`.
@@ -38,8 +38,8 @@
  * it, and `list_agents` lists it (metadata `agent_handle`, unique among this
  * session's children that still work). A `name` that an earlier child of this
  * session holds and that child finished its turn is a FOLLOW-UP to that child,
- * the same as its `task_id` (`cloud-subagent.ts`): reuse first, as Claude Code
- * continues an agent instead of starting a second one. `team: true` (with a
+ * the same as its `task_id` (`cloud-subagent.ts`): reuse first, continuing an
+ * agent instead of starting a second one. `team: true` (with a
  * name, flag `agent_teams`, depth 0 only) starts a TEAMMATE: metadata
  * `team_lead` = this session, always in the background, told about
  * `send_message` and the shared task list (`team-tasks.ts`), and told to claim
@@ -439,10 +439,12 @@ interface InlineAgent {
 function describe(types: Map<string, SubagentType>, anyProjectAgent = false, top = false, teams = false, otherAgents = false): string {
   return [
     'Launch a subagent to handle a complex, multi-step task on its own, with a fresh context. The subagent returns one final report.',
+    'When to use: independent work to run in parallel, a long job that should keep running after your turn, or work that needs an agent with access or a computer you lack. ' +
+      'Do the work yourself when it is a handful of tool calls, a file you can read or edit, or a command you can run: a subagent knows only what you put in the prompt, and you see only its summary. When in doubt, do not spawn.',
     anyProjectAgent || types.size > 0 ? 'Pick a named agent type below, or define an inline ephemeral agent in the call.' : 'Define an inline ephemeral agent in the call.',
     '',
     ...(anyProjectAgent
-      ? ["Agent types: any agent of this project, by its name (kortix_agents `list` shows them). It runs in its own new session as that agent, with that agent's instructions and access."]
+      ? ["Agent types: any agent of this project, by its name (`kortix agents ls` shows them). It runs in its own new session as that agent, with that agent's instructions and access."]
       : types.size > 0
         ? ['Available agent types:', ...[...types].map(([name, type]) => `- ${name}: ${type.description}`)]
         : otherAgents
@@ -476,7 +478,7 @@ function describe(types: Map<string, SubagentType>, anyProjectAgent = false, top
     '',
     'Names and forks:',
     '- name (for example "auditor") makes the subagent addressable by send_message and task_stop. Give one to every subagent you may want to talk to later. Calling agent again with the name of a finished subagent continues it; a name that still works is refused.',
-    '- fork: true starts the subagent from a copy of this conversation, so it knows everything you know; a short prompt is enough. It also gets a copy of your /workspace files as they are now (not on My Kortix, whose files are in Drive), so its edits never touch yours. A fork runs as your own agent.',
+    '- fork: true starts the subagent from a copy of this conversation, so it knows everything you know; a short prompt is enough. It also gets a copy of your /workspace files as they are now, so its edits never touch yours. A fork runs as your own agent.',
     ...(teams
       ? [
           '',
@@ -620,7 +622,7 @@ const stopParameters = Type.Object({
   name: Type.Optional(Type.String({ description: 'The name you started the subagent with.' })),
 })
 
-/** `task_stop`: Claude Code's TaskStop for separate-session subagents. Returns at once; it waits on nothing. */
+/** `task_stop`: stops a separate-session subagent. Returns at once; it waits on nothing. */
 function stopTool(host: KortixHost) {
   return {
     name: TASK_STOP_TOOL,

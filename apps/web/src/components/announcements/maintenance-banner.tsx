@@ -4,6 +4,7 @@ import { useTranslations } from '@/i18n/use-translations';
 
 import type { MaintenanceConfig, MaintenanceLevel } from '@/lib/maintenance-store';
 import { normalizeAppPathname } from '@kortix/sdk';
+import { isRolloutNotice } from '@kortix/shared/rollout-notice';
 import { cn } from '@kortix/ui';
 import { Button } from '@kortix/ui/button';
 import { useAdminRole } from '@kortix/ui/internal/hooks/admin/use-admin-role';
@@ -82,8 +83,7 @@ export function MaintenanceBanner({ config }: MaintenanceBannerProps) {
 
   // Admins can always dismiss/bypass any banner — including the normally
   // non-dismissible `critical` level — so a system notice never traps them.
-  // CI identifies its critical rollout notice by this title (ci-maintenance-banner.sh).
-  const isRollout = level === 'critical' && config.title === 'Release in progress';
+  const isRollout = isRolloutNotice(config);
   const canDismiss = (lc?.dismissible ?? false) || isAdmin || isRollout;
 
   const dismissKey = `maintenance-dismissed-${config.updatedAt}`;

@@ -1,9 +1,11 @@
 // `kortix artifacts` publish, add, versions and restore: upload files and save
 // or restore versions.
-import { readFile, readdir, stat } from 'node:fs/promises';
-import { basename, join, relative, sep } from 'node:path';
+import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import {
   createArtifact,
+  getArtifact,
   listArtifactVersions,
   restoreArtifactVersion,
   saveArtifact,
@@ -81,6 +83,27 @@ async function fileInput(path: string): Promise<ArtifactFileInput> {
 }
 
 
+/**
+ * What this machine published, by workspace and local path: `publish` of the same path saves into the same
+ * artifact with the version it last saved as `base_version`, as Claude republishes an Artifact by its
+ * file path. A save someone made since is refused (`version_conflict`), never overwritten.
+ */
+const PUBLISHED = () => join(process.env.KORTIX_STATE_DIR || join(homedir(), '.kortix', 'state'), 'published-artifacts.json');
+type Published = Record<string, { id: string; version: string | null }>;
+async function readPublished(): Promise<Published> {
+  try {
+    return JSON.parse(await readFile(PUBLISHED(), 'utf8')) as Published;
+  } catch {
+    return {};
+  }
+}
+async function remember(key: string, id: string, version: string | null): Promise<void> {
+  const all = await readPublished();
+  all[key] = { id, version };
+  await mkdir(dirname(PUBLISHED()), { recursive: true });
+  await writeFile(PUBLISHED(), JSON.stringify(all, null, 1));
+}
+
 export async function artifactsPublish(sub: string, { pid, f, a0, a1, meta, resolve, out, shared }: ArtifactsRun): Promise<number> {
   switch (sub) {
     case 'publish': {
@@ -98,26 +121,39 @@ export async function artifactsPublish(sub: string, { pid, f, a0, a1, meta, reso
       const entry = f.entry?.replace(/^\.?\/+/, '');
       if (entry !== undefined && !files[entry]) return fail(`--entry ${entry} is not in ${a0}.`);
       const [first, ...rest] = batches(files, entry);
-      let a: Artifact;
-      if (f.id) {
-        const id = await resolve(f.id);
-        if (!id) return 1;
-        a = await saveArtifact(pid, id, {
+      const key = `${pid}:${await realpath(a0)}`;
+      // The same path again: the artifact it published, unless --id or --new says otherwise.
+      const before = f.id || f.new ? undefined : (await readPublished())[key];
+      const save = (id: string, baseVersion: string | null | undefined) =>
+        saveArtifact(pid, id, {
           files: first,
           ...(f.title ? { title: f.title } : {}),
           ...(f.description ? { description: f.description } : {}),
           ...(meta.kind ? { kind: meta.kind } : {}),
-          ...(f.baseVersion ? { base_version: f.baseVersion } : {}),
+          ...(baseVersion ? { base_version: baseVersion } : {}),
+        });
+      const create = () => createArtifact(pid, { files: first, ...meta, ...(entry ? { entry } : {}) });
+      let a: Artifact;
+      if (f.id) {
+        const id = await resolve(f.id);
+        if (!id) return 1;
+        a = await save(id, f.baseVersion);
+      } else if (before) {
+        // An artifact deleted since it was published here: publish this path anew.
+        a = await save(before.id, f.baseVersion ?? before.version).catch((err: { status?: number }) => {
+          if (err?.status === 404) return create();
+          throw err;
         });
       } else {
-        a = await createArtifact(pid, { files: first, ...meta, ...(entry ? { entry } : {}) });
+        a = await create();
       }
       // The entry went first; the rest of a large folder follows as plain saves.
       for (const [i, batch] of rest.entries()) {
         if (!f.json) process.stderr.write(`${C.dim}uploading ${i + 2} of ${rest.length + 1}${C.reset}\n`);
         a = await saveArtifact(pid, a.artifact_id, { files: batch });
       }
-      return shared(a, f.id ? 'Saved' : 'Published');
+      await remember(key, a.artifact_id, (await getArtifact(pid, a.artifact_id).catch(() => null))?.entry_version ?? null);
+      return shared(a, f.id || before ? 'Saved' : 'Published');
     }
     case 'add': {
       if (!a0) return missing('a path in Files');

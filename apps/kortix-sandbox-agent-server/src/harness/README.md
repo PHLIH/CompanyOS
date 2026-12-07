@@ -1235,6 +1235,32 @@ the hidden `kortix-turn`, which adds a prompt's `system` field for that turn (an
 `ultracode` line),
 the hidden `kortix-nested-calls` gate and `codemode`.
 
+### The harness (`pi/kortix-harness/`)
+
+Every session's agent runs on one harness, cloud-first. Only a
+space's watcher and a router keep their own prompts (`kortixHarness`).
+
+- **Prompt** (`kortix-harness/prompt.ts`): identity, `# Harness`,
+  `# Your computer` (the cloud sandbox, bash and monitor, the `kortix` CLI, agents and workflows,
+  the dev-environment note when /workspace is a volume), outward-facing actions and faithful
+  reporting, privacy, `# Skills` (one line per skill the agent may read, `name (dir/SKILL.md):
+  description`; read on demand, never inlined), `# Memory` (only the memory skills the agent has),
+  `# Context management` — then the agent's own kortix.yaml prompt. The session sections (ids,
+  temporary computer, who writes) and the turn's date and `system` text follow as before; the old
+  behavior sections (runtime capabilities, how you write, act before you ask) are not sent.
+- **Tools:** every tool the agent's grant allows, codemode beside them by default. `bash` keeps
+  pi's schema plus an optional plain-language `description`, which is the call's title in every
+  client, and a 120 s default timeout (`createHarnessBash`, sequential like pi's). `monitor` runs a
+  background command and posts its lines into the session as platform notices
+  (`kortix-harness/monitor.ts`, the API's `/task-notices` route). The platform is the `kortix` CLI
+  through bash: the API lists no `kortix_*` platform tool except My Kortix's `kortix_memory`, which
+  has no CLI command.
+- **Effort and context:** `high` reasoning effort when the model offers it and neither the agent
+  nor the prompt picks a variant; threshold compaction.
+
+My Kortix is one agent on this harness like any other: its prompt is `MY_KORTIX_PROMPT`
+(apps/api), and its long guide is the managed skill `kortix-my-kortix`.
+
 ### codemode
 
 pi-coding-agent's `createCodemodeExtension()` (`pi/codemode.ts`): one tool, `codemode`, whose
@@ -1651,8 +1677,7 @@ in the closed `harness` block ("Health and capabilities" above).
 
 ## Agents working together (`session.messaging`, `session.team_tasks`)
 
-Kortix's version of Claude Code's subagents, agent teams, cross-session
-messaging and dynamic workflows. The wire contract is
+Subagents, agent teams, cross-session messaging and dynamic workflows. The wire contract is
 `@kortix/api-contract/multi-agent`; the tools reach the API with the session's
 own token (`pi/extensions/control-plane.ts`), so every call acts as this
 session for its person. No tool waits on another session: each call is one
@@ -1764,10 +1789,9 @@ bundled ones are listed; a saved workflow still runs by name from the API's proj
   within 60 s is dropped, a held message expires after 5 minutes, at most 100
   held, a `notify_when_idle` watch lapses after 12 hours.
 
-Kortix differs from Claude Code's design on purpose: separate children nest
-2 levels deep (not 3), a workflow runs 8 agents at once (not 16), every
-session and teammate is a cloud session on its own computer, and teams have
-no plan-approval step and no hooks.
+By design, separate children nest 2 levels deep, a workflow runs 8 agents at
+once, every session and teammate is a cloud session on its own computer, and
+teams have no plan-approval step and no hooks.
 
 ## Hosted tools
 

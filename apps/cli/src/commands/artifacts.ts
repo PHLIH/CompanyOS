@@ -51,7 +51,11 @@ Subcommands:
                              and the folder's other files (the deck's .pdf
                              copy) are its downloads. Everything in the folder
                              is uploaded with it; a folder over 12 MB goes up
-                             in several saves. Prints the link.
+                             in several saves. Prints the link. Publishing
+                             the same file or folder again saves it into the
+                             same artifact (same link), refused (exit 3) when
+                             someone saved a newer version; --new makes a
+                             second artifact instead.
                              --title "<title>" (default: the doc's # heading or
                              the page's <title>), --description "<sentence>",
                              --visibility private|workspace|public (default private),
@@ -256,6 +260,7 @@ function parseFlags(rest: string[]): ArtifactsFlags {
     shared: takeFlagBool(rest, ['--shared']),
     pinned: takeFlagBool(rest, ['--pinned']),
     starter: takeFlagBool(rest, ['--starter']),
+    new: takeFlagBool(rest, ['--new']),
     space: takeFlagValue(rest, ['--space']),
     agent: takeFlagValue(rest, ['--agent']),
     clear: takeFlagBool(rest, ['--clear']),

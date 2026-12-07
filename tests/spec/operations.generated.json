@@ -12953,6 +12953,18 @@
   },
   {
     "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/task-notices",
+    "typed": true,
+    "operation_id": "sessions.task_notices.create",
+    "action": "none",
+    "exposure": "internal",
+    "summary": "Wake a session from its own box with a task notice",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
     "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/tasks",
     "typed": true,
     "operation_id": "sessions.tasks.create",

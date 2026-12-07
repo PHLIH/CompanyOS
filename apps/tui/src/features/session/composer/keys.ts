@@ -33,6 +33,12 @@ function chord(key: string, modifiers: Omit<Chord, 'key'> = {}): Chord {
 
 export const COMPOSER_KEYMAP: readonly Binding[] = [
   {
+    id: 'composer.recall',
+    scope: 'composer',
+    chords: [chord('up')],
+    description: 'Recall the last user prompt when the draft is empty.',
+  },
+  {
     id: 'composer.send',
     scope: 'composer',
     chords: [chord('return')],

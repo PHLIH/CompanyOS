@@ -895,11 +895,11 @@ async function prepareAttemptVolumes(ctx: SessionProvisionContext, state: Sessio
     state.workspaceVolume = await (early ?? resolveWorkspaceVolume(sandbox.sandboxId));
     if (state.workspaceVolume) ctx.tl.mark('workspace-volume');
   }
-  if (state.workspaceVolume && (providerName !== 'platinum' || isMyKortixSandboxSlug(slug))) {
+  if (state.workspaceVolume && providerName !== 'platinum') {
     // A box anywhere else would boot without the session's files.
     throw new Error('[workspace] This session’s files are on a Platinum volume, and this box would not mount it, so the session did not start.');
   }
-  if (providerName !== 'platinum' || (isMyKortixSandboxSlug(slug) && !myKortixSpaceDrives)) {
+  if (providerName !== 'platinum' || (isMyKortixSandboxSlug(slug) && !myKortixSpaceDrives && !state.workspaceVolume)) {
     providerCreateInput.volumes = undefined;
     return;
   }

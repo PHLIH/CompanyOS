@@ -101,6 +101,7 @@ import { registerSessionListStateRoutes } from './routes/session-list-state';
 import { registerSessionParticipantsRoutes } from './routes/session-participants';
 import { registerSessionPromptsRoutes } from './routes/session-prompts';
 import { registerPeerMessagesRoutes } from './routes/peer-messages';
+import { registerTaskNoticesRoutes } from './routes/task-notices';
 import { registerTeamTasksRoutes } from './routes/team-tasks';
 import { registerArtifactRoutes } from './routes/artifacts';
 import { registerLinkPreviewRoutes } from './routes/link-preview';
@@ -224,6 +225,7 @@ export function registerAllProjectRoutes(): void {
   registerSessionParticipantsRoutes();
   registerSessionPromptsRoutes();
   registerPeerMessagesRoutes();
+  registerTaskNoticesRoutes();
   registerTeamTasksRoutes();
   registerArtifactRoutes();
   registerLinkPreviewRoutes();

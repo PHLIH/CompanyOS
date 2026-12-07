@@ -74,6 +74,8 @@ export interface PromptInputProps {
   /** Host keys that run before the input's own (the Alt pickers). True = handled. */
   onKey?(key: KeyEvent): boolean;
   onMetrics?(metrics: PromptInputMetrics): void;
+  /** The last user prompt in this session, including reopened history. */
+  lastPrompt?: string;
   /** The draft as it changes. */
   onDraft?(text: string): void;
   /** Replace the draft. A new `seq` applies it again (e.g. `/rename ` prefill). */
@@ -159,6 +161,7 @@ export function PromptInput({
   onKey,
   onMetrics,
   onDraft,
+  lastPrompt,
   seed = null,
   insert = null,
   footer,
@@ -171,6 +174,11 @@ export function PromptInput({
   const [selected, setSelected] = useState(0);
   useEffect(() => onDraft?.(draft), [draft, onDraft]);
   const escRef = useRef<EscCounter>(ESC_IDLE);
+
+  const lastSubmitted = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    lastSubmitted.current = lastPrompt;
+  }, [lastPrompt]);
 
   const setText = useCallback((value: string) => {
     draftRef.current = value;
@@ -295,6 +303,7 @@ export function PromptInput({
     if (decision.kind === 'empty') return;
     if (decision.kind === 'refuse') return void onToast?.(decision.message, 'error');
     if (decision.kind === 'command') return runEntry(decision.entry, decision.args);
+    lastSubmitted.current = decision.text;
     setText('');
     onSubmit(decision.text);
   }, [draft, entries, selected, context, runtimeCommands, runEntry, onToast, onSubmit, setText]);
@@ -333,6 +342,16 @@ export function PromptInput({
         const step = key.name === 'up' || key.name === 'p' ? -1 : 1;
         const count = entries.length;
         if (count > 0) setSelected((current) => (current + step + count) % count);
+        return;
+      }
+
+      if (
+        matchesComposerBinding(key, 'composer.recall') &&
+        (textareaRef.current?.plainText ?? draftRef.current) === '' &&
+        lastSubmitted.current
+      ) {
+        key.preventDefault();
+        setText(lastSubmitted.current);
         return;
       }
 

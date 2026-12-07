@@ -152,8 +152,7 @@ An automation is a trigger that starts a colleague's session on each event
 that matters: each new support email, each new issue, each form submission.
 Set it up so a run never starts for noise, a follow-up reaches the session
 that already knows the thing, and a run with nothing to say says nothing.
-My Kortix does this with `kortix_schedules` `automate`; any agent can do it
-with the CLI:
+Every agent, My Kortix included, does it with the CLI:
 
 ```bash
 kortix triggers events --connector github --event GITHUB_ISSUE_OPENED   # fields + config

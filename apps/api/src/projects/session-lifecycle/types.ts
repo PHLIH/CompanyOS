@@ -41,6 +41,8 @@ export type SessionInvocationSource =
   | 'system:subagent-finished'
   /** A cross-session message (`send_message`) or its idle notice (`projects/peer-messages`). */
   | 'system:peer-message'
+  /** The session's own box: a background job it started finished, or a Monitor saw an event (`projects/task-notice.ts`). */
+  | 'system:task'
   /** The continuation of a turn a provider-originated `runtime_gone` cut short
    *  when no `continue_session` row took the turn over — the session's own
    *  initial prompt, or an unattended session's row that could not be requeued

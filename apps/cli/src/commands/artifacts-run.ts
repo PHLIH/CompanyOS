@@ -8,6 +8,8 @@ export interface ArtifactsFlags {
   visibility?: string; id?: string; baseVersion?: string; version?: string; search?: string;
   with: string[]; mine: boolean; shared: boolean; pinned: boolean; starter: boolean;
   space?: string; agent?: string; clear: boolean; kind?: string; entry?: string;
+  /** publish: a new artifact even when this path was published before. */
+  new: boolean;
 }
 
 export interface ArtifactsRun {

@@ -579,6 +579,12 @@ export function Composer({
       ) : null}
 
       <PromptInput
+        key={sessionId}
+        lastPrompt={messages
+          .findLast((message) => message.role === 'user' && message.kind === 'turn')
+          ?.blocks.filter((block) => block.type === 'text' && !block.synthetic)
+          .map((block) => (block.type === 'text' ? block.text : ''))
+          .join('\n\n')}
         onDraft={onDraft}
         focused={focused && !blocked && stripIndex === null}
         width={width}

@@ -9,6 +9,7 @@ import {
   DEFAULT_MAINTENANCE,
   MaintenanceSchema,
   maintenanceSetting,
+  readMaintenance,
   type MaintenanceConfigValue,
 } from '../platform/services/maintenance-setting';
 // Statically imported (NOT await import() in the handlers): on a long-running
@@ -79,7 +80,7 @@ app.openapi(
   // a long `stale-while-revalidate` (which would let a flip keep serving the
   // OLD state for minutes) stays deliberately out.
   async (c: any) => {
-    const payload = maintenanceSetting.read();
+    const payload = readMaintenance();
     const etag = computeEtag(payload);
     c.header('Cache-Control', 'public, max-age=5, must-revalidate');
     c.header('ETag', etag);
