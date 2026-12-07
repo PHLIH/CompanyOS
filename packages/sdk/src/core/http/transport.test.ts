@@ -70,6 +70,27 @@ test('bodyless success returns null without consuming a binary body', async () =
   expect(await binary.data.arrayBuffer()).toEqual(new Uint8Array([42]).buffer);
 });
 
+test.each([undefined, 'application/json', 'text/plain', 'application/octet-stream'])(
+  'a zero-byte 202 stream with content type %s returns null',
+  async (contentType) => {
+    const response = new Response(new ReadableStream({ start: (controller) => controller.close() }), {
+      status: 202,
+      headers: contentType ? { 'content-type': contentType } : undefined,
+    });
+    expect(response.body).not.toBeNull();
+    expect(response.headers.get('content-length')).toBeNull();
+    configureKortix({
+      backendUrl: 'http://backend.test/v1',
+      getToken: async () => 'test-token',
+      fetch: async () => response,
+    });
+    expect(await backendApi.delete('/bodyless', { showErrors: false })).toMatchObject({
+      success: true,
+      data: null,
+    });
+  },
+);
+
 afterEach(() => {
   setAdminBypass(false);
   clearImpersonationSession();

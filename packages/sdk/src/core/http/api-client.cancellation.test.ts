@@ -78,7 +78,7 @@ test('caller abort interrupts response parsing after headers arrive', async () =
     getToken: async () => 'token',
     fetch: async () => {
       const response = Response.json({});
-      response.json = () => {
+      response.arrayBuffer = () => {
         parsing();
         return new Promise(() => {});
       };
@@ -98,9 +98,9 @@ test('a default request stops its deadline at the headers; a slow body still res
     getToken: async () => 'token',
     fetch: async () => {
       const response = Response.json({ ok: true });
-      const body = response.json.bind(response);
+      const body = response.arrayBuffer.bind(response);
       // The body finishes 40 ms after headers, past the 10 ms request deadline.
-      response.json = () => new Promise((resolve) => setTimeout(() => resolve(body()), 40));
+      response.arrayBuffer = () => new Promise((resolve) => setTimeout(() => resolve(body()), 40));
       return response;
     },
   });
@@ -116,7 +116,7 @@ test('deadlineCoversBody bounds a stalled body by the request deadline', async (
     getToken: async () => 'token',
     fetch: async () => {
       const response = Response.json({});
-      response.json = () => new Promise(() => {});
+      response.arrayBuffer = () => new Promise(() => {});
       return response;
     },
   });

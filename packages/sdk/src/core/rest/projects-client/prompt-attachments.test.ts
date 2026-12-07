@@ -736,7 +736,7 @@ for (const status of [200, 503]) {
         requests++;
         if (requests > 1) return Response.json(metadata);
         const response = Response.json({}, { status });
-        response.json = () => {
+        response.json = response.arrayBuffer = () => {
           bodyReads++;
           return new Promise(() => {});
         };

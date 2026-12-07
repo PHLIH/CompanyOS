@@ -131,15 +131,19 @@ async function executeRequest<T>(
 
     let data: T;
     const contentType = response.headers.get('content-type');
+    const signal = state.activeController.signal;
 
-    if (response.body === null) {
-      data = null as T;
-    } else if (contentType?.includes('application/json')) {
-      data = await abortable(response.json(), state.activeController.signal);
-    } else if (contentType?.includes('text/')) {
-      data = (await abortable(response.text(), state.activeController.signal)) as T;
+    if (contentType?.includes('application/json') || contentType?.includes('text/')) {
+      const bytes = await abortable(response.arrayBuffer(), signal);
+      if (bytes.byteLength === 0) {
+        data = null as T;
+      } else {
+        const text = new TextDecoder().decode(bytes);
+        data = contentType.includes('application/json') ? JSON.parse(text) : text as T;
+      }
     } else {
-      data = (await abortable(response.blob(), state.activeController.signal)) as T;
+      const blob = await abortable(response.blob(), signal);
+      data = (blob.size === 0 ? null : blob) as T;
     }
 
     return {
