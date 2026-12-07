@@ -18,4 +18,6 @@ export default {
     ],
     'systomic/hit-slop': [true, { severity: 'warning', spacing: 3.68 }],
   },
+  // apps/web sets maximumScale: 1, so iOS does not zoom into its 14px fields.
+  overrides: [{ files: ['apps/web/**/*.css'], rules: { 'systomic/input-font-size': null } }],
 };
