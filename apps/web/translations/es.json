@@ -22155,7 +22155,6 @@
     },
     "reviewUndo": {
       "undoMerge": "Deshacer fusión",
-      "undoing": "Deshaciendo…",
       "confirmTitle": "¿Deshacer la fusión de #{number}?",
       "confirmTitleUnnumbered": "¿Deshacer esta fusión?",
       "confirmDescription": "Deshacer restaura los archivos. No revierte un disparador que ya se ejecutó.",

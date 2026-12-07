@@ -938,6 +938,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     description:
       'People hear about proposed changes that wait for review: on the 2nd working day the person who started the session, on the 5th also the people who can merge. About a week after the last activity, and a day after the last reminder, a change still waiting is dismissed; its work is kept, and Reopen brings it back and starts the wait over. Nothing is ever merged because of its age.',
     stability: 'experimental',
+    wip: true,
     available: () => true,
     platformDefault: () => false,
     enforcement: 'behavioral',

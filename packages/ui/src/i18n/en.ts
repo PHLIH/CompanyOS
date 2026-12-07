@@ -6987,7 +6987,6 @@ const catalog = {
     },
     "reviewUndo": {
       "undoMerge": "Undo merge",
-      "undoing": "Undoing…",
       "confirmTitle": "Undo the merge of #{number}?",
       "confirmTitleUnnumbered": "Undo this merge?",
       "confirmDescription": "Undo restores the files. It cannot take back a trigger that already ran.",

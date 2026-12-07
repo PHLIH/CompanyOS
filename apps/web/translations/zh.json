@@ -22155,7 +22155,6 @@
     },
     "reviewUndo": {
       "undoMerge": "撤销合并",
-      "undoing": "正在撤销…",
       "confirmTitle": "撤销 #{number} 的合并？",
       "confirmTitleUnnumbered": "撤销此合并？",
       "confirmDescription": "撤销会恢复文件，但无法收回已运行的触发器。",

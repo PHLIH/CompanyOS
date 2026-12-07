@@ -72,7 +72,7 @@ import { Hint } from '../../primitives/hint';
 import { formatItemAgeLong } from './review-actions';
 import { PROPERTY, RiskSummary } from './risk-badge';
 import { riskBlockerLine, riskReasonLines } from './risk-copy';
-import { mergeNote } from './undo-copy';
+import { changeRequestMergeFacts, mergeNote } from './undo-copy';
 import { readMergeError } from './merge-failure';
 import { DismissReasonPopover } from './dismiss-reason-popover';
 import { useOutputComments } from './output-comments';
@@ -1733,9 +1733,10 @@ export function ReviewDetail({
       />
     ) : null;
   const secondaryLabel = item.secondaryAction;
+  // The item's facts, or the request's own (`revert`, `merge_mode`) once it is read.
   const merged =
     item.kind === 'change' && item.status === 'approved'
-      ? mergeNote(item.detail, (key, values) => tChange(key as never, values as never))
+      ? mergeNote(record ? changeRequestMergeFacts(record) : item.detail, (key, values) => tChange(key as never, values as never))
       : null;
 
   const change = item.kind === 'change' ? item : null;

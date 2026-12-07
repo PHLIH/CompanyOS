@@ -22155,7 +22155,6 @@
     },
     "reviewUndo": {
       "undoMerge": "Annuler la fusion",
-      "undoing": "Annulation…",
       "confirmTitle": "Annuler la fusion de #{number} ?",
       "confirmTitleUnnumbered": "Annuler cette fusion ?",
       "confirmDescription": "L’annulation restaure les fichiers. Elle ne revient pas sur un déclencheur déjà exécuté.",

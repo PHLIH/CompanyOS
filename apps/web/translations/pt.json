@@ -22155,7 +22155,6 @@
     },
     "reviewUndo": {
       "undoMerge": "Desfazer mesclagem",
-      "undoing": "Desfazendo…",
       "confirmTitle": "Desfazer a mesclagem de #{number}?",
       "confirmTitleUnnumbered": "Desfazer esta mesclagem?",
       "confirmDescription": "Desfazer restaura os arquivos. Não reverte um gatilho que já foi executado.",

@@ -22155,7 +22155,6 @@
     },
     "reviewUndo": {
       "undoMerge": "Опозови спајање",
-      "undoing": "Опозивање…",
       "confirmTitle": "Опозвати спајање #{number}?",
       "confirmTitleUnnumbered": "Опозвати ово спајање?",
       "confirmDescription": "Опозивање враћа датотеке. Не може да поништи окидач који је већ покренут.",

@@ -22155,7 +22155,6 @@
     },
     "reviewUndo": {
       "undoMerge": "Annulla unione",
-      "undoing": "Annullamento…",
       "confirmTitle": "Annullare l’unione di #{number}?",
       "confirmTitleUnnumbered": "Annullare questa unione?",
       "confirmDescription": "Annullare ripristina i file. Non può revocare un trigger già eseguito.",

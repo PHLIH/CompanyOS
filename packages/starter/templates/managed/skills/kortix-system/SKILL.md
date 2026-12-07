@@ -63,9 +63,7 @@ A change request (CR) is the only way to the default branch. Do every step:
 1. Sync: `git fetch origin && git rebase origin/main` (`main` or the default branch `kortix workspaces info` names). Resolve conflicts now.
 2. Commit small, working commits. Run `kortix validate` after a `kortix.yaml` change. Keep big files out of Git (`<machine>`).
 3. Push: `git push origin HEAD`. Rejected because the remote branch moved? `git fetch origin && git push --force-with-lease origin HEAD`. Force only your own session branch.
-4. Open: `kortix cr open --title "<imperative summary>" --description "<what, why, how you tested, risks>"` (head: `$KORTIX_BRANCH_NAME`),
-   plus what the person reads in Review: `--summary` (one sentence), `--changed` and `--checked` (one line each, up to 8),
-   `--preview-url`; when the person must decide, end with choices: `--option "<label>"` (up to 3) and `--recommend <n>`.
+4. Open: `kortix cr open --title "<imperative summary>" --description "<what, why, how you tested, risks>"` (head: `$KORTIX_BRANCH_NAME`), plus Review's `--summary` (one sentence), `--changed` and `--checked` (one line each, up to 8) and `--preview-url`; when the person must decide, add choices: `--option "<label>"` (up to 3) and `--recommend <n>`.
    On `422 CR_HEAD_NOT_AHEAD`, your push did not land. On `422 MANIFEST_INVALID`, fix the kortix.yaml issues it lists.
    On `409 MERGE_CONFLICT`, merge the base branch into yours and resolve the files it lists. After each fix: push, open again.
    `Updated CR #<n>` instead of `Opened`: your open request from this branch took the new title and commits. It is still one request.

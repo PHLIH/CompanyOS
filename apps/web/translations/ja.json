@@ -22155,7 +22155,6 @@
     },
     "reviewUndo": {
       "undoMerge": "マージを元に戻す",
-      "undoing": "元に戻しています…",
       "confirmTitle": "#{number} のマージを元に戻しますか？",
       "confirmTitleUnnumbered": "このマージを元に戻しますか？",
       "confirmDescription": "元に戻すとファイルが復元されます。すでに実行されたトリガーは取り消せません。",

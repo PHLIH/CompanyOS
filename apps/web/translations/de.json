@@ -22155,7 +22155,6 @@
     },
     "reviewUndo": {
       "undoMerge": "Zusammenführen rückgängig machen",
-      "undoing": "Wird rückgängig gemacht…",
       "confirmTitle": "Zusammenführen von #{number} rückgängig machen?",
       "confirmTitleUnnumbered": "Dieses Zusammenführen rückgängig machen?",
       "confirmDescription": "Rückgängig stellt die Dateien wieder her. Einen Trigger, der schon gelaufen ist, nimmt es nicht zurück.",
