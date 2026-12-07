@@ -48,7 +48,8 @@ mock.module('./git', () => ({ ...realGit,
   resolveProjectUpstream: async (...[project, scope]: Parameters<typeof resolveProjectUpstream>): ReturnType<typeof resolveProjectUpstream> =>
     project.repoUrl === managedUrl ? { url: local(managedUrl), headers: {} } : resolveProjectUpstream(project, scope),
   resolveGitHubImportWithPat: async ({ repoUrl }: { repoUrl: string }) => {
-    const name = new URL(repoUrl).pathname.split('/')[2]!.replace(/\.git$/, '');
+    const name = /^\/example-org\/([^/]+?)(?:\.git)?$/.exec(new URL(repoUrl).pathname)?.[1];
+    if (!name) throw new Error(`unexpected repository URL ${repoUrl}`);
     const repo: GitHubRepo = { id: name.length, name, full_name: `example-org/${name}`, private: true,
       html_url: `https://github.com/example-org/${name}`, clone_url: repoUrl, ssh_url: `git@github.com:example-org/${name}.git`,
       default_branch: 'trunk', description: null };
