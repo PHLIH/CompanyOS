@@ -321,8 +321,8 @@ export function CommentRail({
           </ol>
         )}
       </div>
-      {/* Progressive: Send appears once there is something to send. */}
-      {comments.length > 0 ? (
+      {/* Progressive: Send appears once a draft has a note to send. */}
+      {ready.length > 0 ? (
         <div className="shrink-0 border-t p-3">
           <Button
             type="button"

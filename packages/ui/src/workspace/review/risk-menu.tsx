@@ -27,12 +27,10 @@ const LEVELS: SettableRisk[] = ['low', 'medium', 'high'];
 export function RiskMenu({
   item,
   onSetRisk,
-  busy = false,
 }: {
   item: Change;
   /** Absent: the property is plain text (the viewer may not merge, or the change is settled). */
   onSetRisk?: (level: SettableRisk) => void;
-  busy?: boolean;
 }) {
   const t = useTranslations('hardcodedUi.reviewV2.risk');
   const tRisk = useTranslations('hardcodedUi.reviewRisk');
@@ -49,10 +47,9 @@ export function RiskMenu({
           type="button"
           data-testid="risk-menu"
           aria-label={t('label')}
-          disabled={busy}
           className={cn(
             'hover:text-foreground focus-visible:ring-ring duration-fast -mx-1 inline-flex items-center rounded-sm px-1 transition-colors focus-visible:ring-2 focus-visible:outline-none',
-            '[&_[data-testid=risk-badge]]:hover:text-foreground disabled:opacity-50',
+            '[&_[data-testid=risk-badge]]:hover:text-foreground',
           )}
         >
           {badge}

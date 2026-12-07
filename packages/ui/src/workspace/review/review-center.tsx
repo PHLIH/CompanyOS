@@ -454,8 +454,9 @@ function ItemRow({
           </span>
         </Hint>
       )}
-      <span className="text-muted-foreground flex items-center gap-1 text-xs">
-        {highRisk ? (
+      <span className="text-muted-foreground flex items-center gap-1 text-xs tabular-nums">
+        {/* A change says high risk once, with its leading red square. */}
+        {highRisk && item.kind !== 'change' ? (
           <Hint label={tBulk('riskHigh')}>
             <WarningIcon
               weight="fill"
