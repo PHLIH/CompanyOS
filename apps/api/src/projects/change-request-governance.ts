@@ -124,8 +124,10 @@ export async function classifyCommits(
     // git-only: the landed git commit (or the head commit) of the same merge.
     readManifestFromRepo(project, candidates, manifestRef, { strictRef: true }),
     scanSecrets(repoPath, { baseRef: cr.baseRef, baseSha, headSha, landed }),
-    runGit(['diff', '--name-only', '--no-renames', mergeBase ?? baseSha, manifestRef], repoPath, false)
-      .then((r) => r.stdout.split('\n').filter(Boolean))
+    // `-z`: raw paths, NUL-separated. Without it git C-quotes a path with
+    // unusual bytes (`"skills/\303\251/SKILL.md"`), which no registry matches.
+    runGit(['diff', '--name-only', '-z', '--no-renames', mergeBase ?? baseSha, manifestRef], repoPath, false)
+      .then((r) => r.stdout.split('\0').filter(Boolean))
       .catch(() => null),
   ]);
   const baseText = before?.content ?? null;

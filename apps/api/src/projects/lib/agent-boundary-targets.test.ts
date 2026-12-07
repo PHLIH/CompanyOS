@@ -3,7 +3,7 @@
  * agent boundary refuses a change that reaches another agent.
  */
 import { describe, expect, test } from 'bun:test';
-import { AGENT_BOUNDARY_OPERATIONS, holdsSkill, skillOfFolder } from './agent-boundary-targets';
+import { AGENT_BOUNDARY_OPERATIONS, holdsSkill, runtimeTargetAgent, skillOfFolder } from './agent-boundary-targets';
 
 describe('holdsSkill', () => {
   test('`*` and `all` hold every skill, a new one included', () => {
@@ -46,4 +46,14 @@ test('every agent-config write an agent may call names whose config it changes',
     .filter((id) => !AGENT_BOUNDARY_OPERATIONS.has(id));
   expect([...new Set(missing)]).toEqual([]);
   expect(AGENT_BOUNDARY_OPERATIONS.has('files.content.set')).toBe(true);
+});
+
+test('a runtime trigger target: an App route runs no agent, an agent runs that agent, any other shape is every agent', async () => {
+  const noProject = async () => null;
+  expect(await runtimeTargetAgent({ app: 'billing' }, noProject)).toEqual([]);
+  expect(await runtimeTargetAgent({ agent: 'sales' }, noProject)).toEqual(['sales']);
+  expect(await runtimeTargetAgent({ agent: 'sales', app: 'x', session_id: 'y' }, noProject)).toEqual(['*']);
+  expect(await runtimeTargetAgent(undefined, noProject)).toEqual(['*']);
+  // A session target names that session's agent; a session it cannot read is every agent.
+  expect(await runtimeTargetAgent({ session_id: 'not-a-session' }, noProject)).toEqual(['*']);
 });

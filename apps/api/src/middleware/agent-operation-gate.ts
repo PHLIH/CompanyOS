@@ -43,32 +43,36 @@ function isAgentRequest(c: Context): boolean {
 const isJson = (c: Context) => (c.req.header('content-type') ?? '').toLowerCase().includes('application/json');
 
 /**
- * The request's arguments for rules with conditions: the JSON body's keys, then
+ * The request's arguments for rules with conditions: the body's keys, then
  * the query and path parameters, which win (a body key never stands in for a
- * parameter). The same view as the gateway's `kortixRuleArgs`.
+ * parameter). The same view as the gateway's `kortixRuleArgs`. The body is
+ * read whatever its content type says; null when one is there but is not a
+ * JSON object, so a conditional rule applies as if it matched.
  */
-async function requestArgs(c: Context, routePath: string): Promise<Record<string, unknown>> {
-  let body: Record<string, unknown> = {};
-  if (isJson(c)) {
-    // Hono caches the parsed body, so the handler reads the same value.
-    const parsed = await c.req.json().catch(() => null);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
-  }
+async function requestArgs(c: Context, routePath: string): Promise<Record<string, unknown> | null> {
+  const body = await boundaryArgs(c, routePath);
+  if (body === null) return null;
   return { ...body, ...c.req.query(), ...pathParams(routePath, c.req.path) };
 }
 
 /**
- * What the handler reads, for the boundary: the JSON body and the path
+ * What the handler reads, for the boundary: the body and the path
  * parameters, which win. Never the query string: a `?agent=` the handler
- * ignores must not name whose config the write changes.
+ * ignores must not name whose config the write changes. The body is read
+ * whatever its content type says (a handler may parse a `text/plain` body as
+ * JSON). null: a body that is there but is not a JSON object, which the
+ * boundary reads as configuring any agent.
  */
-async function boundaryArgs(c: Context, routePath: string): Promise<Record<string, unknown>> {
-  let body: Record<string, unknown> = {};
-  if (isJson(c)) {
-    const parsed = await c.req.json().catch(() => null);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
-  }
-  return { ...body, ...pathParams(routePath, c.req.path) };
+async function boundaryArgs(c: Context, routePath: string): Promise<Record<string, unknown> | null> {
+  const params = pathParams(routePath, c.req.path);
+  const method = c.req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD') return params;
+  const length = c.req.header('content-length');
+  const hasBody = (length !== undefined && length !== '0') || c.req.header('transfer-encoding') !== undefined;
+  if (!hasBody) return params;
+  const parsed = await c.req.json().catch(() => undefined);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  return { ...(parsed as Record<string, unknown>), ...params };
 }
 
 /** The same request as `kortix` connector tool arguments: its parameters, and its JSON body as `body`. */
@@ -259,7 +263,8 @@ async function askThroughGateway(c: Context, operation: Operation, routePath: st
 async function boundaryOf(operationId: string, caller: string, c: Context, path: string, projectId: string | null) {
   const { AGENT_BOUNDARY_OPERATIONS, agentBoundaryTargets } = await import('../projects/surface');
   if (!AGENT_BOUNDARY_OPERATIONS.has(operationId)) return undefined;
-  const targets = await agentBoundaryTargets(operationId, await boundaryArgs(c, path), projectId);
+  const args = await boundaryArgs(c, path);
+  const targets = args ? await agentBoundaryTargets(operationId, args, projectId) : ['*'];
   return targets ? { caller, targets } : undefined;
 }
 
@@ -310,7 +315,10 @@ export async function gateAgentOperation(c: Context): Promise<Response | undefin
     connectorPolicies: own.connectorPolicies,
     trust,
     ...(boundary ? { boundary } : {}),
-    ...(conditional ? { args: await requestArgs(c, path), argsAvailable: true } : {}),
+    ...(conditional ? await (async () => {
+      const args = await requestArgs(c, path);
+      return args ? { args, argsAvailable: true } : { argsAvailable: false };
+    })() : {}),
   });
   c.set('operation', operation);
   if (decision.action === 'always_run') return undefined;

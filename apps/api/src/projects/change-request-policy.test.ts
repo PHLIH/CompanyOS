@@ -421,4 +421,10 @@ agents:
     // A code repository's own folders are not config.
     expect(agentsChangedByConfig(registries, registries, ['src/tools/x.ts', 'README.md'])).toEqual([]);
   });
+
+  test('a change to any rule, a connector\'s or the workspace\'s, is every agent\'s config', () => {
+    const withRules = registries + "connectors:\n  kortix: { policies: [] }\npolicies: []\n";
+    expect(agentsChangedByConfig(withRules, withRules.replace('kortix: { policies: [] }', "kortix: { policies: [{ match: '@agents', action: always_run }] }"), [])).toEqual(['*']);
+    expect(agentsChangedByConfig(withRules, withRules.replace('\npolicies: []', "\npolicies: [{ match: 'kortix.@agents', action: block }]"), [])).toEqual(['*']);
+  });
 });

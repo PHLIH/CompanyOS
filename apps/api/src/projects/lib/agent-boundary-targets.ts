@@ -33,26 +33,61 @@ async function triggerAgent(value: unknown, project: () => Promise<ProjectRow | 
   return [await resolveHandlerAgent(row, 'default')];
 }
 
-/** The agent a kortix.yaml trigger runs, read from the manifest. */
+/**
+ * The agent a kortix.yaml trigger runs, read from the manifest. A trigger it
+ * cannot find may be any agent's: every agent (`*`), so an unresolved target
+ * fails closed (the route answers 404 for a missing one anyway).
+ */
 async function manifestTriggerAgent(slug: unknown, project: () => Promise<ProjectRow | null>): Promise<string[]> {
-  if (typeof slug !== 'string') return [];
+  if (typeof slug !== 'string') return ['*'];
   const row = await project();
-  if (!row) return [];
+  if (!row) return ['*'];
   const [{ readManifest, extractTriggers }, { withProjectGitAuth }] = await Promise.all([import('../triggers'), import('./git')]);
   const manifest = await readManifest(await withProjectGitAuth(row));
   const spec = manifest ? extractTriggers(manifest).specs.find((s) => s.slug === slug) : undefined;
-  return spec ? triggerAgent(spec.agent, project) : [];
+  return spec ? triggerAgent(spec.agent, project) : ['*'];
 }
 
-/** The agent a runtime trigger runs, read from its row. */
-async function runtimeTriggerAgent(id: unknown, project: () => Promise<ProjectRow | null>): Promise<string[]> {
-  if (typeof id !== 'string') return [];
+/** The agent a session runs, or `*` when the session is not this workspace's. */
+async function sessionAgent(sessionId: unknown, project: () => Promise<ProjectRow | null>): Promise<string[]> {
   const row = await project();
-  if (!row) return [];
-  const { loadRuntimeTrigger } = await import('./runtime-triggers');
+  if (typeof sessionId !== 'string' || !row) return ['*'];
+  const [{ db }, { projectSessions }, { and, eq }] = await Promise.all([import('../../shared/db'), import('@kortix/db'), import('drizzle-orm')]);
+  const [session] = await db
+    .select({ agentName: projectSessions.agentName })
+    .from(projectSessions)
+    .where(and(eq(projectSessions.sessionId, sessionId), eq(projectSessions.projectId, row.projectId)))
+    .limit(1);
+  return session ? triggerAgent(session.agentName, project) : ['*'];
+}
+
+/**
+ * The agent a runtime trigger's `target` runs: `{ agent }`, the agent of
+ * `{ session_id }`, none for `{ app }` (an App route, no agent). Any other
+ * shape: every agent.
+ */
+export async function runtimeTargetAgent(target: unknown, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  if (!target || typeof target !== 'object' || Array.isArray(target)) return ['*'];
+  const t = target as Record<string, unknown>;
+  if (typeof t.app === 'string' && t.agent === undefined && t.session_id === undefined) return [];
+  if (typeof t.agent === 'string' && t.session_id === undefined) return triggerAgent(t.agent, project);
+  if (typeof t.session_id === 'string' && t.agent === undefined) return sessionAgent(t.session_id, project);
+  return ['*'];
+}
+
+/** The agent a runtime trigger runs, read from its row; `*` when it is not found. */
+async function runtimeTriggerAgent(id: unknown, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  if (typeof id !== 'string') return ['*'];
+  const row = await project();
+  if (!row) return ['*'];
+  const { loadRuntimeTrigger, triggerTargetOf } = await import('./runtime-triggers');
   const trigger = await loadRuntimeTrigger(row.projectId, id);
-  const spec = trigger?.scheduleSpec as { agent?: unknown } | null | undefined;
-  return spec ? triggerAgent(spec.agent, project) : [];
+  const spec = trigger?.scheduleSpec as Parameters<typeof triggerTargetOf>[0] | null | undefined;
+  if (!spec) return ['*'];
+  const target = triggerTargetOf(spec);
+  if (target.kind === 'app') return [];
+  if (target.kind === 'session') return sessionAgent(target.session_id, project);
+  return triggerAgent(target.agent, project);
 }
 
 /** The default branch's manifest, or null. */
@@ -110,11 +145,11 @@ const RESOLVERS: Record<string, Resolver> = {
   'agent_directory.pause.set': async (args) => named(args.name),
   'secrets.grant': async (args) => named(args.agent),
   'triggers.create': async (args, project) => triggerAgent(args.agent, project),
-  'triggers.runtime.create': async (args, project) => triggerAgent(args.agent, project),
+  'triggers.runtime.create': async (args, project) => runtimeTargetAgent(args.target, project),
   // A change may also move the trigger to another agent: both are configured.
   'triggers.update': async (args, project) => [...(await manifestTriggerAgent(args.slug, project)), ...named(args.agent)],
   'triggers.delete': async (args, project) => manifestTriggerAgent(args.slug, project),
-  'triggers.runtime.update': async (args, project) => [...(await runtimeTriggerAgent(args.id, project)), ...named(args.agent)],
+  'triggers.runtime.update': async (args, project) => runtimeTriggerAgent(args.id, project),
   'triggers.runtime.delete': async (args, project) => runtimeTriggerAgent(args.id, project),
   // A new skill lands in every agent that holds all skills; a removed one leaves each holder.
   'skills.create': async (args, project) => skillHolders(typeof args.name === 'string' ? args.name.trim() : '', project),

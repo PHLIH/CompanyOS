@@ -277,6 +277,10 @@ export function agentsChangedByConfig(baseText: string | null, headText: string 
     for (const agent of [agentOf(triggersWere.get(key)?.json, before), agentOf(triggersNow.get(key)?.json, after)]) if (agent) changed.add(agent);
   }
   if (defaultAgent(before) !== defaultAgent(after)) changed.add('*');
+  // Rules decide what every agent may do, the agent boundary included (the
+  // Kortix connector's `@agents`): a change to any connector's rules or rule
+  // sets, or to the workspace's, is a person's.
+  if (canonicalJson(rulesOf(before)) !== canonicalJson(rulesOf(after))) changed.add('*');
   // Skills, tools, extensions and commands run in each agent that holds them:
   // a change to one configures each holder, as a direct write does
   // (projects/lib/agent-boundary-targets.ts).
@@ -306,6 +310,22 @@ export function agentsChangedByConfig(baseText: string | null, headText: string 
   }
   if ([...paths].some((path) => !attributed.has(path) && CONFIG_FOLDER.test(path))) changed.add('*');
   return [...changed].sort();
+}
+
+/** Every rule in a manifest: the workspace's `policies`/`policy`, and each connector's `policies` and `policy_sets`, by slug. */
+function rulesOf(raw: Record<string, unknown>): unknown {
+  const connectors: Record<string, unknown> = {};
+  const list = raw.connectors;
+  const entries: [string, unknown][] = Array.isArray(list)
+    ? list.map((entry, index) => [typeof (entry as Record<string, unknown> | null)?.slug === 'string' ? ((entry as Record<string, unknown>).slug as string) : `#${index}`, entry])
+    : list && typeof list === 'object'
+      ? Object.entries(list as Record<string, unknown>)
+      : [];
+  for (const [slug, entry] of entries) {
+    const spec = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+    connectors[slug] = { policies: spec.policies ?? null, policy_sets: spec.policy_sets ?? null };
+  }
+  return { policies: raw.policies ?? null, policy: raw.policy ?? null, connectors };
 }
 
 /** The registries whose entries run inside the agents that hold them: [registry, agent grant key, absent grant holds all]. */
