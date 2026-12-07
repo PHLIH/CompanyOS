@@ -30,6 +30,8 @@
     "verifyAgain": "GitHub erneut überprüfen",
     "verify": "GitHub-Zugriff überprüfen",
     "noInstallation": "Für diesen Repository-Eigentümer ist keine Kortix-App-Installation verfügbar. Fügen Sie das Repository in GitHub zur App-Installation hinzu und überprüfen Sie es erneut.",
+    "enterRepositoryUrl": "Gib die Repository-URL ein, um die App-Installation zu wählen.",
+    "installApp": "Kortix-App auf GitHub installieren",
     "installation": "GitHub-App-Installation",
     "selectInstallation": "Installation auswählen",
     "manifestRequirement": "Das neue Repository benötigt {manifest} auf seinem Standard-Branch. Beenden Sie zuerst aktive Sitzungen und schließen Sie offene Änderungsanfragen.",
@@ -361,7 +363,7 @@
       "repositoryLabel": "Repository",
       "loadingOptions": "Repository-Optionen werden geladen …",
       "managedUnavailable": "Von Kortix verwaltete Repositories sind auf dieser Instanz nicht verfügbar. Ein Plattform-Administrator richtet das in der Admin-Konsole ein.",
-      "githubAfterCreate": "Um dein eigenes GitHub für weitere Workspaces zu nutzen, verbinde es unter Workspace-Einstellungen › Git, sobald dieser Workspace existiert.",
+      "githubAfterCreate": "Um dein eigenes GitHub zu nutzen, öffne Workspace-Einstellungen › Git › Repository migrieren, sobald dieser Workspace existiert.",
       "installationUnreachable": "Diese GitHub-Verbindung funktioniert nicht mehr. Stellen Sie sie wieder her, um Repositories aufzulisten.",
       "reconnect": "In den Git-Einstellungen neu verbinden",
       "managedImportLabel": "Ein vorhandenes verwaltetes Repository importieren",
@@ -1100,10 +1102,6 @@
         "description": "Dies entfernt die Vorlage aus dem Workspace. Bereits verwendende Sitzungen bleiben unverändert.",
         "confirm": "Löschen"
       },
-      "provider": {
-        "legacy": "Legacy",
-        "legacyNote": "Daytona ist ein Legacy-Fallback-Provider. Seine Entfernung ist geplant. Bestehende Daytona-Sitzungen funktionieren vorerst weiter, aber Daytona erhält keine neuen Funktionen und keine Support-Garantie. Verwenden Sie Platinum."
-      },
       "loadFailed": "Sandbox-Vorlagen konnten nicht geladen werden:",
       "retry": "Erneut versuchen",
       "descriptionStart": "Jede Sitzung startet aus einer Sandbox-Vorlage — einer vorbereiteten Maschine mit Ihrem Repository unter",
@@ -1406,6 +1404,10 @@
           "name": "Automatisches Zusammenführen von Änderungsanfragen",
           "description": "Eine Änderungsanfrage eines Agents mit der Berechtigung `project.config.automerge` wird von selbst zusammengeführt, statt auf eine Prüfung zu warten. Kortix schaltet es ein, Workspace für Workspace."
         },
+        "untrusted_sessions": {
+          "name": "Nicht vertrauenswürdige Sitzungen",
+          "description": "Eine Sitzung, die eine Nachricht von außerhalb des Workspace gelesen hat (eine E-Mail, eine Telegram- oder Discord-Nachricht, ein Chat-Nutzer ohne Kortix-Identität), fragt vor jedem Schreibvorgang eine Person und erreicht keine Secrets, Schlüssel, Mitglieder oder Abrechnung. Die Nachricht könnte den Agenten kapern wollen. Aus: Sitzungen werden weiter markiert, nichts wird angehalten."
+        },
         "change_request_lifecycle": {
           "name": "Lebenszyklus von Änderungsanfragen",
           "description": "Kortix lehnt eine Änderungsanfrage eines Agenten ab, wenn ihre kortix.yaml nicht gültig ist oder ihr Branch mit dem Basis-Branch in Konflikt steht. Eine Agentensitzung behält eine offene Änderungsanfrage: Erneutes Öffnen aktualisiert sie, und Kortix schließt sie nach 7 Tagen ohne Aktivität. Kortix schaltet es ein, Workspace für Workspace."
@@ -1423,8 +1425,8 @@
           "description": "Zahlungskarten für Agenten: Eine Person gibt einem Agenten eine Karte mit einer Notiz, was er damit kaufen darf, so wie man sie einem Kollegen schickt, und der Agent bezahlt damit an Kassen. In Arbeit: Die Karte wird vollständig gespeichert, inklusive CVC."
         },
         "platinum_browser": {
-          "name": "Platinum-Browser",
-          "description": "Agenten surfen in einem Platinum-Browser, den du live ansehen und übernehmen kannst, und können deine gespeicherten Website-Konten nutzen, ohne Passwörter zu sehen."
+          "name": "Agent-Browser",
+          "description": "Agenten surfen im Agent-Browser, den du live ansehen und übernehmen kannst, und können deine gespeicherten Website-Konten nutzen, ohne Passwörter zu sehen."
         },
         "phone_channel": {
           "name": "Telefonkanal",
@@ -11058,7 +11060,6 @@
       "text05cc7bb328c6": "git commit -am \"Describe your change\"",
       "text05da7af7e394": "Der Widerruf der Testversion ist fehlgeschlagen",
       "text05dcf5ae7043": "Ausgabe-SHA-256",
-      "text888237b5222c": "Sitzungen teilen niemals ein Dateisystem, eine Prozesstabelle oder einen Netzwerk-Namespace. Auf Platinum, Kortix’ eigenem Compute und dem Referenz-Provider, ist die Grenze eine Cloud-Hypervisor-MicroVM. Daytona bleibt ein Legacy-Fallback, und wir teilen Ihnen mit, welches System Sie verwenden.",
       "text05e7bb1645cd": "Der Hin- und Rückweg",
       "text05fa2e3b0a10": "Seitennummer",
       "text05fb96e3f84d": "Anwendungseinstellungsseite mit ausgewählter Registerkarte „Sign On“",
@@ -11689,7 +11690,6 @@
       "text192173c3beda": "über deine eigenen Provider-Schlüssel abgerechnet",
       "text19229283a276": "kortix triggers",
       "text1931491100e0": "Word-Dokument",
-      "text9c282c968d5e": "Die Sandbox-Rechenleistung läuft auf Platinum. Daytona bleibt ein Legacy-Fallback, dessen Entfernung geplant ist. Vollständig isolierte Topologien stimmen wir mit Ihnen ab, statt sie als Self-Service anzubieten.",
       "text19466f874498": "Mehr über Trigger erfahren",
       "text194e9fe656a1": "Header",
       "text1955194aaa79": "Ein übertragener Benutzer erscheint unter Members (bis zur ersten Anmeldung als ausstehende Einladung).",
@@ -15276,7 +15276,6 @@
       "text83536ce31c42": "gmail.send_email",
       "text8353713597b6": "Problem zuerst",
       "text83622a3d7d8e": "Als wen die Verbindung handelt",
-      "text4752074ca727": "Auf Platinum, Kortix’ eigenem Compute und dem Referenz-Provider, ist eine Sandbox eine Cloud-Hypervisor-MicroVM. Daytona bleibt ein Legacy-Fallback, dessen Entfernung geplant ist. Wir sagen Ihnen, auf welchem System Sie laufen, statt beides zu vermischen.",
       "text836cd8e8a791": "Anweisungen und Skripte, die dieser Agent in eine Sitzung laden kann. Klicken Sie auf eine Fertigkeit, um sie zu lesen.",
       "text837988d39c32": "Legt fest, in welcher Sitzung ein Auslösen landet.",
       "text838198290fbc": "App zuweisen: Users → Benutzer öffnen → „Applications“ → „+“ → „Kortix“ hinzufügen (oder die App einer Rolle zuweisen, damit alle Personen in dieser Rolle bereitgestellt werden).",
@@ -20049,7 +20048,6 @@
       "text2f117e01e356": "Jährliche Guthabenrotation ausgeführt",
       "text83ab3fb9b2a2": "Audit-Ereignisse der Sitzung ratenbegrenzt",
       "text689b17c24936": "Abonnement reaktiviert",
-      "text9cb53a5e9417": "Daytona-Sandbox-Lebenszyklusereignis empfangen",
       "text16fc1646649f": "Platinum-Sandbox-Lebenszyklusereignis empfangen",
       "text195566b17137": "Slack-Ereignis empfangen",
       "text3d6839e05f1c": "Slack-Interaktion empfangen",
@@ -22532,13 +22530,18 @@
         "depends": "Agenten suchen weiter im Web und lesen Seiten, über Tavily, Serper und Firecrawl in den USA.",
         "open": "Tavily, Serper und Firecrawl übernehmen das, in den USA."
       },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "Agenten nutzen weiter die kostenpflichtigen Datentools der Toolbox, über Treg und den Anbieter des jeweiligen Tools in den USA.",
+        "open": "Treg und der Anbieter des jeweiligen Tools führen die kostenpflichtigen Datentools aus, in den USA."
+      },
       "push_notifications": {
         "name": "Push-Benachrichtigungen",
         "depends": "Benachrichtigungen an die Kortix-Mobile-App. Die Benachrichtigungen jeder App erreichen iPhones über Apple und Android-Telefone über Google. Unsere kommen über Expo dorthin, in den USA. Browser-Benachrichtigungen sind verschlüsselt: Nur dein Browser kann sie lesen.",
         "open": "Benachrichtigungen an die Kortix-Mobile-App. Die Benachrichtigungen jeder App erreichen iPhones über Apple und Android-Telefone über Google. Unsere kommen über Expo dorthin, in den USA. Browser-Benachrichtigungen sind verschlüsselt: Nur dein Browser kann sie lesen."
       },
       "browser_accounts": {
-        "name": "Browser-Connector",
+        "name": "Agent-Browser",
         "in_eu": "Browser-Konten erreichen ihre Websites nur aus EU-Ländern. Andere Länder werden abgelehnt.",
         "open": "Jedes Browser-Konto erreicht seine Website aus dem dafür gewählten Land."
       }
@@ -22917,6 +22920,8 @@
     "toolsChanged": "Geändert",
     "statusNeedsAccount": "Konto nötig",
     "toolsLockedByProject": "Eine Workspace-Regel legt dieses Tool bereits fest. Ändere sie unter Freigaberegeln.",
+    "toolsDecisionAlwaysAsks": "fragt immer",
+    "toolsAlwaysAsks": "Ein Agent braucht dafür immer die Freigabe einer Person. Du kannst es blockieren, aber nicht erlauben.",
     "toolsProjectLockedBody": "Workspace-Regeln gelten zuerst für jeden Connector, daher lassen sich diese Tools hier nicht ändern.",
     "toolsOpenRules": "Regeln öffnen",
     "scopeConnectors": "Connectors",
@@ -23106,7 +23111,7 @@
     "browserAccountsNotConnected": "Nicht verbunden",
     "browserAccountsUsage": "{minutes} Min. · {megabytes} MB Proxy",
     "browserAccountsAddTitle": "Browser-Konto hinzufügen",
-    "browserAccountsAddDescription": "Ein Cloud-Browserprofil, das bei einer Website angemeldet bleibt. Du meldest dich einmal an; Agenten nutzen die Website als dieses Konto.",
+    "browserAccountsAddDescription": "Ein Agent-Browser-Profil, das bei einer Website angemeldet bleibt. Du meldest dich einmal an; Agenten nutzen die Website als dieses Konto.",
     "browserAccountsSignInTitle": "Bei {site} anmelden",
     "browserAccountsSignInDescription": "Melde dich bei {site} mit dem Konto an, das Agenten nutzen sollen, mit dem Code, falls die Website einen verlangt. Drücke dann Fertig.",
     "browserAccountsSite": "Anmeldeseite",
@@ -23156,7 +23161,7 @@
     "browserAccountsRegionDefault": "Standardregion",
     "browserAccountsIdle": "Bei Inaktivität pausieren (Minuten)",
     "browserAccountsMax": "Längste Agentennutzung (Minuten)",
-    "browserAccountsIdleHint": "Ein inaktiver Agenten-Browser pausiert nach diesen Minuten (0: nie) und wacht bei der nächsten Aktion des Agenten auf.",
+    "browserAccountsIdleHint": "Ein inaktiver Agent-Browser pausiert nach diesen Minuten (0: nie) und wacht bei der nächsten Aktion des Agenten auf.",
     "browserAccountsSettings": "Einstellungen",
     "browserAccountsSettingsTitle": "Einstellungen für {label}",
     "browserAccountsSettingsDescription": "Änderungen gelten beim nächsten Öffnen des Browsers dieses Kontos.",
@@ -23484,7 +23489,7 @@
     "needsReconnectHint": "Dieser Computer wurde von Kortix getrennt. Verbinde ihn erneut, um ihn zu nutzen.",
     "actionFailed": "Etwas ist schiefgelaufen. Versuche es erneut.",
     "alsoShareWith": "Auch mit {project} teilen",
-    "approvedEverywhere": "Dein Computer ist verbunden. Du kannst ihn in jedem Workspace in deinen privaten Sitzungen nutzen. Du kannst diesen Tab schließen.",
+    "approvedEverywhere": "Dein Computer ist verbunden. Deine privaten Sitzungen in jedem Workspace können jetzt seine Dateien öffnen. Du kannst diesen Tab schließen.",
     "approvedShared": "Dein Computer ist verbunden und mit {project} geteilt. Du kannst diesen Tab schließen.",
     "access": {
       "title": "Zugriff",
@@ -23520,11 +23525,11 @@
     "capabilitiesHint": "Schalte jeden Zugriff jederzeit ein oder aus. Die nächste Anfrage folgt der Einstellung.",
     "capability": {
       "filesystem": "Dateien",
-      "filesystemDescription": "Dein Benutzerordner",
+      "filesystemDescription": "Jeder Pfad auf diesem Computer funktioniert in deinen privaten Sitzungen. Nie Schlüssel oder Logins.",
       "shell": "Terminal",
       "shellDescription": "Befehle ausführen",
       "desktop": "Bildschirm & Tastatur",
-      "desktopDescription": "Deine Apps sehen und bedienen",
+      "desktopDescription": "Deine Apps sehen und bedienen, dazu Zwischenablage und Links aus deinem Sitzungsterminal.",
       "allowed": "Erlaubt",
       "notAllowed": "Nicht erlaubt",
       "needsSetup": "Einrichtung nötig",
@@ -23568,7 +23573,13 @@
       "confirmTitle": "Alle älteren Verbindungen entfernen?",
       "confirmDescription": "Kortix entfernt sie und ihre Konten aus allen Workspaces. Ein Computer, der noch eine davon nutzt, kann sich erneut verbinden."
     },
-    "capabilitiesSaved": "Zugriff aktualisiert"
+    "capabilitiesSaved": "Zugriff aktualisiert",
+    "ready": {
+      "title": "{name} ist verbunden",
+      "description": "Deine privaten Sitzungen können jetzt Dateien auf {name} öffnen.",
+      "tryIt": "Probier es in einer privaten Sitzung aus",
+      "pasteHint": "Füge einen Pfad von {name} in eine private Sitzung ein. Er öffnet sich unverändert."
+    }
   },
   "messageFrom": {
     "from": "Von",
@@ -27230,7 +27241,7 @@
     "escape": "Esc"
   },
   "sessionCloudBrowser": {
-    "title": "Cloud-Browser",
+    "title": "Agent-Browser",
     "account": "Konto: {name}",
     "residential": "Residential, {country}",
     "customProxy": "Eigener Proxy",
@@ -27240,35 +27251,49 @@
     "returnControl": "Steuerung zurückgeben",
     "takeOver": "Steuerung übernehmen",
     "openTab": "In neuem Tab öffnen",
-    "none": "Noch kein Cloud-Browser.",
+    "none": "Noch kein Agent-Browser.",
     "noneHint": "Er startet, sobald der Agent eine Seite öffnet.",
-    "starting": "Cloud-Browser wird gestartet…",
-    "startingIn": "Der Cloud-Browser startet… (~{seconds} s)",
+    "starting": "Agent-Browser wird gestartet…",
+    "startingIn": "Der Agent-Browser startet… (~{seconds} s)",
     "startingHint": "Ein Kaltstart kann bis zu einer Minute dauern.",
-    "stopped": "Der Cloud-Browser wurde beendet.",
+    "stopped": "Der Agent-Browser wurde beendet.",
     "stoppedHint": "Er war inaktiv oder wurde geschlossen. Er startet wieder, sobald der Agent eine Seite öffnet.",
     "requested": "Wartet auf dich: {reason}",
     "done": "Fertig",
     "captchaAuto": "Captcha: automatisch · {solved} gelöst",
-    "captchaAsk": "Captcha: du wirst gefragt"
+    "captchaAsk": "Captcha: du wirst gefragt",
+    "captchaSolving": "Captcha wird gelöst…",
+    "captchaSolved": "Captcha gelöst",
+    "captchaFailed": "Captcha braucht dich",
+    "onPage": "Auf {host}"
+  },
+  "browserLive": {
+    "title": "Live",
+    "artifact": "Artefakt",
+    "port": "Port {port}",
+    "desktop": "Agent-Desktop",
+    "notRunning": "Läuft nicht",
+    "browserIdle": "Startet, wenn der Agent eine Seite öffnet",
+    "browserStopped": "Gestoppt",
+    "watching": "Live"
   },
   "browserRequest": {
-    "waiting": "Kortix braucht dich im Browser",
-    "finished": "An Kortix zurückgegeben",
+    "waiting": "Du bist dran",
+    "finished": "Fertig: zurück an Kortix",
     "fallbackReason": "Ein Schritt, den nur du machen kannst",
     "subtitleWaiting": "Übernimm, erledige diesen Schritt und drücke dann Fertig.",
-    "subtitleHolding": "Du hast die Steuerung. Drücke Fertig im Browser-Panel, wenn du fertig bist.",
+    "subtitleHolding": "Du hast die Steuerung. Drücke Fertig im Agent-Browser-Panel, wenn du fertig bist.",
     "subtitleDone": "Kortix macht auf derselben Seite weiter.",
     "takeOver": "Übernehmen",
     "preparing": "Wird vorbereitet…"
   },
   "browserDefaults": {
-    "title": "Cloud-Browser",
-    "description": "Wie der Cloud-Browser jeder Sitzung ist: Netzwerk, Anzeige, Fingerabdruck und Zeitlimits. Eine Sitzung mit einem Browser-Konto nutzt dessen Einstellungen. Änderungen gelten für Browser, die nach dem Speichern starten.",
+    "title": "Agent-Browser",
+    "description": "Wie der Agent-Browser jeder Sitzung ist: Netzwerk, Anzeige, Fingerabdruck und Zeitlimits. Eine Sitzung mit einem Browser-Konto nutzt dessen Einstellungen. Änderungen gelten für Browser, die nach dem Speichern starten.",
     "headlessHint": "Eine Sitzung, die niemand beobachtet (Trigger, Zeitplan, Kanal), läuft immer headless. Gleiche Größe, gleicher Preis.",
     "save": "Speichern",
     "saving": "Wird gespeichert…",
-    "saved": "Cloud-Browser-Standards gespeichert"
+    "saved": "Agent-Browser-Standards gespeichert"
   },
   "voiceCall": {
     "title": "Sprachanruf",
@@ -28109,7 +28134,12 @@
     "doneFailedDescription": "Starte die Anmeldung erneut in Kortix. Wenn sie wieder fehlschlägt, sende den Code unten an den Support.",
     "doneErrorCode": "Fehlercode: {code}",
     "doneOpenKortix": "Kortix öffnen",
-    "doneFallbackApp": "die App"
+    "doneFallbackApp": "die App",
+    "launchTitle": "Anmeldung wird geöffnet",
+    "launchForbiddenTitle": "Diese Anmeldung gehört einer anderen Person",
+    "launchForbiddenDescription": "Melde dich bei Kortix als die Person an, die sie gestartet hat, oder starte eine neue Anmeldung in Kortix.",
+    "launchFailedTitle": "Die Anmeldung konnte nicht gestartet werden",
+    "launchFailedDescription": "Starte die Anmeldung erneut in Kortix."
   },
   "evals": {
     "title": "Evals",

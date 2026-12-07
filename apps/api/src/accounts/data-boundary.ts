@@ -26,8 +26,8 @@
  *   bedrockProfilePrefixes), and a new session prefers an EU Bedrock model
  *   when the workspace has one (llm-gateway/resolution/default-model.ts).
  * - Channels (Slack, Teams, Telegram, Discord, the email inbox, phone
- *   numbers), web search and page fetch, dictation and push notifications to
- *   the mobile app.
+ *   numbers), web search and page fetch, Kortix Toolbox's paid data tools
+ *   (Treg), dictation and push notifications to the mobile app.
  *
  * Two parts cannot be enforced per account; the status names them as open
  * until they move (`dataBoundaryStatus`):
@@ -76,7 +76,7 @@ export const DATA_BOUNDARY_MODELS_NOTICE =
 export type DataBoundaryPartState = 'in_eu' | 'blocked' | 'open' | 'depends';
 
 export interface DataBoundaryPart {
-  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'dictation' | 'connectors' | 'channels' | 'web_search' | 'push_notifications' | 'browser_accounts';
+  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'dictation' | 'connectors' | 'channels' | 'web_search' | 'toolbox' | 'push_notifications' | 'browser_accounts';
   name: string;
   /**
    * in_eu: runs in the EU. blocked: refused while on. open: outside the EU
@@ -370,6 +370,14 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
       detail: (off ? '' : 'Still work. ') + 'Tavily, Serper and Firecrawl run them, in the United States.',
     },
     {
+      // Kortix Toolbox (connectors/kortix-agent/toolbox.ts): an agent calls a
+      // paid data tool, and treg (treg.ts) runs it with the tool's provider.
+      id: 'toolbox',
+      name: 'Kortix Toolbox',
+      state: usState,
+      detail: (off ? '' : 'Still works. ') + 'Its paid data tools run through Treg and each tool\'s provider, in the United States.',
+    },
+    {
       id: 'push_notifications',
       name: 'Push notifications',
       state: usState,
@@ -383,7 +391,7 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
       // a residential exit in the account's country. With the boundary on, a
       // country outside the EU is refused when the account is added.
       id: 'browser_accounts',
-      name: 'Browser connector',
+      name: 'Agent browser',
       state: off ? 'open' : isPlatinumConfigured() ? 'in_eu' : 'open',
       detail: off
         ? 'Each Browser account reaches its site from the country picked for it.'

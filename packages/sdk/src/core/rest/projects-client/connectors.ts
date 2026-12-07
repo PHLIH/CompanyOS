@@ -1034,6 +1034,11 @@ export async function registerConnectionOAuth2Client(
   );
 }
 
+/**
+ * Start an Authorization Code + PKCE sign-in. `authorization_url` is the web
+ * app's sign-in launch page, not the provider: open it in the browser that
+ * should finish the sign-in. That page calls `launchConnectionOAuth2Authorization`.
+ */
 export async function startConnectionOAuth2Authorization(
   projectId: string,
   connectionId: string,
@@ -1043,6 +1048,28 @@ export async function startConnectionOAuth2Authorization(
     await backendApi.post<OAuth2AuthorizationStartResult>(
       connectionOAuth2Path(projectId, connectionId, 'authorize'),
       input,
+    ),
+  );
+}
+
+/**
+ * Launch a sign-in in this browser from the `ticket` of its launch URL. The
+ * API sets an HttpOnly browser-binding cookie on this response and answers the
+ * provider URL; the OAuth callback completes only in a browser that holds the
+ * cookie. Browser hosts only: the caller must be signed in as the person who
+ * asked for the sign-in, or as one who may manage the connection.
+ */
+export async function launchConnectionOAuth2Authorization(
+  projectId: string,
+  connectionId: string,
+  ticket: string,
+) {
+  return unwrap(
+    // The launch page shows the refusal itself: no global toast.
+    await backendApi.post<OAuth2AuthorizationStartResult>(
+      connectionOAuth2Path(projectId, connectionId, 'launch'),
+      { ticket },
+      { showErrors: false, credentials: 'include' },
     ),
   );
 }
@@ -1360,7 +1387,9 @@ export type ConnectorPolicySource =
   | 'policy_set'
   | 'connector'
   | 'risk_default'
-  | 'allow_all';
+  | 'allow_all'
+  /** A `kortix` operation an agent always needs a person for. Newer servers only. */
+  | 'always_ask';
 
 export interface ConnectorEffectivePolicy {
   /** Connector-relative tool path, e.g. `send_email`. */
@@ -1371,6 +1400,8 @@ export interface ConnectorEffectivePolicy {
   risk?: ConnectorAction['risk'];
   /** The rule that decided; absent when the default did. Older servers omit it. */
   rule?: ConnectorPolicyRule;
+  /** A `kortix` operation an agent always needs a person for: a rule can block it, never allow it. Older servers omit it. */
+  always_asks?: boolean;
 }
 
 /** Selects one policy set on a connector. Absent, empty or `base` = the base rules. */

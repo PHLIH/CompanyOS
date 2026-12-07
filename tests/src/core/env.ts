@@ -166,6 +166,9 @@ export function loadEnv(): Env {
   const databaseUrl = pick('KE2E_DATABASE_URL', 'E2E_DATABASE_URL');
   const ownerEmail = pick('KE2E_OWNER_EMAIL', 'E2E_OWNER_EMAIL');
   const ownerPassword = pick('KE2E_OWNER_PASSWORD', 'E2E_OWNER_PASSWORD');
+  // A platform admin's Supabase access token from a session that passed TOTP
+  // (`aal2`). Admin routes refuse an aal1 token or a PAT with 403
+  // `admin_mfa_required` (ADM-27).
   const adminToken = pick('KE2E_ADMIN_TOKEN', 'E2E_ADMIN_TOKEN', 'ADMIN_TOKEN');
   const internalServiceKey = pick('KE2E_INTERNAL_SERVICE_KEY');
   const stripeSecretKey = pick('KE2E_STRIPE_SECRET_KEY');

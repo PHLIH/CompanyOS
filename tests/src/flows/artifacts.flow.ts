@@ -385,6 +385,15 @@ flow(
         docPath = out.path;
       });
 
+      await ctx.step('list ?session_id=<the session> → its two publishes; ?session_id=<another> → none', async () => {
+        const mine = (await ctx.client.as(ctx.P.OWNER).get(LIST, { params: { projectId: project.id }, query: { session_id: sessionId } })).status(200)
+          .json<{ artifacts: Detail[] }>().artifacts.map((x) => x.artifact_id).sort();
+        if (JSON.stringify(mine) !== JSON.stringify([page, doc].sort())) throw new Error(`session list ${JSON.stringify(mine)}`);
+        const other = (await ctx.client.as(ctx.P.OWNER).get(LIST, { params: { projectId: project.id }, query: { session_id: crypto.randomUUID() } })).status(200)
+          .json<{ artifacts: Detail[] }>().artifacts;
+        if (other.length !== 0) throw new Error(`another session lists ${other.length}`);
+      });
+
       await ctx.step('`pull` + edit + `publish --id --base-version` saves; the same save again exits 3; `cat` and `versions` show the new state', async () => {
         const pulled = JSON.parse(ok(await run(['artifacts', 'pull', doc, 'work', '--json']), 'pull').stdout);
         const md = sandbox.readFile('work/index.md');

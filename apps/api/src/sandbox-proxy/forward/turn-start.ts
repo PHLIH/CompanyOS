@@ -378,7 +378,24 @@ async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Pr
   // Once per request: a retry attempt keeps the body the first attempt built.
   if (state.memoryLayersChecked || !isMemoryTurnRoute(req.method, req.remainingPath)) return;
   state.memoryLayersChecked = true;
-  state.requestBody = withoutClientSystem(state.requestBody);
+  state.requestBody = await withTurnStartLayers(req, state.requestBody);
+}
+
+/** What the turn-start layers read of a request: the proxy's, or the boot claim's (boot-claim.ts). */
+export interface TurnLayerRequest {
+  record: Pick<SandboxRecord, 'projectId' | 'sessionId' | 'agentName'>;
+  userId: string;
+  sandboxAuthored: boolean;
+  promptAuthor?: string | null;
+}
+
+/**
+ * The body with the API's own turn-start layers (see `addMemoryTurnLayers`).
+ * The proxy runs it on every Kortix prompt; the boot claim runs it on a
+ * composer's first prompt, so the box admits the body the proxy would forward.
+ */
+export async function withTurnStartLayers(req: TurnLayerRequest, input: ArrayBuffer | undefined): Promise<ArrayBuffer | undefined> {
+  const state = { requestBody: withoutClientSystem(input) };
   // Who wrote the prompt, from the API's own delivery only (KRTX-5121).
   if (req.promptAuthor) state.requestBody = withPromptAuthor(state.requestBody, req.promptAuthor);
   const sessionId = req.record.sessionId;
@@ -422,19 +439,22 @@ async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Pr
       ]);
       // The board before the memory list: the end is what gets cut.
       put([board, memory?.system]);
-      return;
+      return state.requestBody;
     }
     const board = myKortix ? await chatThreadBoardTurn(req.record.projectId, sessionId, req.userId) : null;
     // Flags off (`chat`, and `kortix_bot` for a Bot session): the memory and drives services are never loaded on this path.
-    if (!(await memoryChannelsOn(req.record.projectId)) && !(await botMemoryOn(req.record.projectId))) return put([board]);
+    if (!(await memoryChannelsOn(req.record.projectId)) && !(await botMemoryOn(req.record.projectId))) {
+      put([board]);
+      return state.requestBody;
+    }
     const { memoryTurnContext } = await import('../../memory/turn-context');
     // The prompter decides whether the thread's personal layer is listed (its owner only).
     const turn = await memoryTurnContext(req.record.projectId, sessionId, req.userId);
     put([board, turn?.system]);
-    if (!turn) return;
+    if (!turn) return state.requestBody;
     // "Used memory" is the first turn's list, recorded only when the list went out.
     // ponytail: recorded before delivery; a refused prompt or a daemon older than the `system` field still records it.
-    if (!turn.firstTurn || turn.system.length > MEMORY_TURN_SYSTEM_MAX_CHARS) return;
+    if (!turn.firstTurn || turn.system.length > MEMORY_TURN_SYSTEM_MAX_CHARS) return state.requestBody;
     // Off the turn's path: a lost record only hides the "Used memory" chip.
     void import('../../memory/thread-loads').then(({ recordThreadLoad }) => recordThreadLoad(sessionId, turn.loaded)).catch((error: unknown) =>
       logger.warn('[memory] the thread load was not recorded', {
@@ -449,6 +469,7 @@ async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Pr
       error: error instanceof Error ? error.message : String(error),
     });
   }
+  return state.requestBody;
 }
 
 /**
@@ -486,7 +507,7 @@ export async function markMessageForPeople(input: {
 }
 
 /** The people a person's message @mentions get a notification (`notifyMessageMentions`); `chat` off: nothing. Never throws. */
-async function notifyPersonMentions(req: ForwardRequest, body: ArrayBuffer | undefined): Promise<void> {
+async function notifyPersonMentions(req: TurnLayerRequest, body: ArrayBuffer | undefined): Promise<void> {
   try {
     if (!(await memoryChannelsOn(req.record.projectId))) return;
     const { personMessageOf } = await import('../../memory/thread-files');
@@ -509,7 +530,7 @@ async function notifyPersonMentions(req: ForwardRequest, body: ArrayBuffer | und
 
 /** The thread-files turn of a session in a space (`memory/thread-files.ts`), or null: `chat` off, no space, any failure. */
 /** The thread's unseen reactions as `system` lines; null when the flag is off, there are none, or the read fails. */
-async function threadReactionsForTurn(req: ForwardRequest, sessionId: string): Promise<string | null> {
+async function threadReactionsForTurn(req: TurnLayerRequest, sessionId: string): Promise<string | null> {
   try {
     if (!(await channelsFlagOn(req.record.projectId))) return null;
     return await reactionsTurnContext(sessionId);
@@ -522,7 +543,7 @@ async function threadReactionsForTurn(req: ForwardRequest, sessionId: string): P
   }
 }
 
-async function threadFilesForTurn(req: ForwardRequest) {
+async function threadFilesForTurn(req: TurnLayerRequest) {
   try {
     if (!(await memoryChannelsOn(req.record.projectId))) return null;
     const { threadFilesTurn } = await import('../../memory/thread-files');

@@ -41,6 +41,9 @@ export function registerTurnStreamRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/turn-stream',
+      operationId: 'turn_stream.relay',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'internal',
       tags: ['projects'],
       summary: 'Run a turn and stream the reply',
       ...auth,
@@ -168,6 +171,7 @@ export function registerTurnStreamRoutes(): void {
           origin: projectSessions.origin,
           metadata: projectSessions.metadata,
           runtimeSessionId: projectSessions.runtimeSessionId,
+          agentName: projectSessions.agentName,
         })
         .from(projectSessions)
         .where(
@@ -208,6 +212,13 @@ export function registerTurnStreamRoutes(): void {
             authenticatedSandboxMetadata,
             turnStreamMetadata,
             turnStreamSession.runtimeSessionId ?? null,
+            {
+              sessionId,
+              projectId,
+              accountId: turnStreamSession.accountId,
+              agentName: turnStreamSession.agentName ?? null,
+              promptBody: body.prompt_body === true,
+            },
           );
         case 'turn_abandoned':
           return abandonTurn(c, body, authenticatedSandboxId);

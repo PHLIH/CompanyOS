@@ -387,11 +387,13 @@ describe('handleCall — policy layer', () => {
       return 'approved';
     };
     const res = await handleCall(deps, baseInput);
+    // In a session the approval card is where a person decides: no link to repost.
     expect(res).toEqual({
       status: 'pending_approval',
       reason: 'policy_require_approval',
       executionId: 'exec-new',
       retryable: false,
+      approvalInstructions: expect.stringContaining('A person approves or denies it on the approval card in this session.'),
     });
     expect(fetchCalls).toHaveLength(0);
     expect(polled).toBe(false);
@@ -417,11 +419,13 @@ describe('handleCall — policy layer', () => {
       ...baseInput,
       approvalExecutionId: 'exec-existing',
     });
+    // In a session the approval card is where a person decides: no link to repost.
     expect(res).toEqual({
       status: 'pending_approval',
       reason: 'policy_require_approval',
       executionId: 'exec-existing',
       retryable: false,
+      approvalInstructions: expect.stringContaining('A person approves or denies it on the approval card in this session.'),
     });
     expect(waitedOn).toBeUndefined();
     expect(matched).toMatchObject({

@@ -39,7 +39,8 @@ import { withProjectGitAuth } from '../lib/git';
 import { addedManifestErrors, readManifest, manifestWrites, synthesizeBlankManifest } from '../manifest-io';
 import { resolveBranchTip } from '../git/commits';
 import { refreshMirror } from '../git/mirror';
-import { invalidateProjectResourceConfig } from '../lib/project-resources';
+import { hiddenResourcesForWrite, invalidateProjectResourceConfig, skillId } from '../lib/project-resources';
+import { isRecord } from '@kortix/shared/guards';
 import { assertConfigWriteAllowed } from '../lib/config-volume-head';
 import { planSkillRemoval } from '../lib/skill-removal';
 import { logger } from '../../lib/logger';
@@ -105,6 +106,9 @@ function hasCause(error: unknown, predicate: (candidate: unknown) => boolean): b
 export function registerProjectSkillsRoutes(): void {
   projectsApp.openapi(createRoute({
     method: 'post', path: '/{workspaceId}/skills/remove', tags: ['projects'],
+    operationId: 'skills.remove',
+    'x-kortix-action': PROJECT_ACTIONS.PROJECT_SKILL_WRITE,
+    'x-kortix-exposure': 'agent',
     summary: 'Remove a selected project skill folder, including edits', ...auth,
     request: {
       params: z.object({ workspaceId: z.string() }),
@@ -138,10 +142,16 @@ export function registerProjectSkillsRoutes(): void {
       if (!manifest || manifest.commit !== commit || manifest.revision === undefined) {
         return c.json({ error: 'A readable committed manifest is required; refresh and retry' }, 409);
       }
+      // A skill outside the caller's scope is not removed: its folder answers as one no skill registers. The plan reads an
+      // empty registry then, so it throws the unknown-folder error and nothing is written.
+      const folder = body.data.folder;
+      const hidden = await hiddenResourcesForWrite({ actor: loaded.actor, projectId, row: loaded.row }, manifest);
+      const registry = isRecord(manifest.raw.skills) ? manifest.raw.skills : {};
+      const hiddenFolder = !!hidden && Object.entries(registry).some(([name, path]) => path === folder && hidden.skill(skillId({ name, path: `${folder}/SKILL.md` })));
       let plan;
       try {
         // git-only: the files of the git commit this removal deletes from.
-        plan = planSkillRemoval(manifest.raw, (await listRepoFiles(project, commit)).map((file) => file.path), body.data.folder);
+        plan = planSkillRemoval(hiddenFolder ? { ...manifest.raw, skills: {} } : manifest.raw, (await listRepoFiles(project, commit)).map((file) => file.path), folder);
       } catch (error) {
         rethrowDatabaseError(error);
         return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
@@ -182,6 +192,9 @@ export function registerProjectSkillsRoutes(): void {
   createRoute({
     method: 'post',
     path: '/{workspaceId}/skills',
+    operationId: 'skills.create',
+    'x-kortix-action': PROJECT_ACTIONS.PROJECT_SKILL_WRITE,
+    'x-kortix-exposure': 'agent',
     tags: ['projects'],
     summary: 'Create a skill on the default branch',
     ...auth,

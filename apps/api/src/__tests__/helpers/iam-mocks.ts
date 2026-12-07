@@ -194,8 +194,8 @@ export function mockIamEngineAllowAll(
       rec.accountMfaRequired && !tokenId && mfaAal !== 'aal2',
     // Allow-all: every caller holds the top workspace role.
     workspaceRoleFor: async () => 'owner',
-    // Allow-all: the actor sees every agent and skill, every grant reaches, no SSO is required.
-    actorSeesEveryObject: async () => true,
+    // Allow-all: the actor may use every agent and skill, every grant reaches, no SSO is required.
+    objectRuleFor: async () => ({ usable: () => true, everyUsable: true }),
     objectGrantReaches: () => true,
     ssoRequiredFor: async () => false,
   }));

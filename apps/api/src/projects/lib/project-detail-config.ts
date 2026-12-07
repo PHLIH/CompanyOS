@@ -18,7 +18,7 @@ import { MANIFEST_SYNTAX_ISSUE_PATH } from '@kortix/manifest-schema';
 import { addMyKortixAgent, projectBuiltinAgents } from './my-kortix-agent';
 import { featureFlagsEnvValue } from './feature-flag-env';
 import { managedSkillFeatureFlag } from '../../skills/catalog';
-import { denierFromConfig, filterConfigResourcesForUser } from './project-resources';
+import { filterConfigResourcesForUser, headFileDenier } from './project-resources';
 import type { AppEnv } from '../../types';
 import { errorMessage } from '../../shared/error-message';
 
@@ -78,14 +78,9 @@ export async function loadProjectDetailConfig(
     if (reader) files = await listLive(reader);
     rawConfig = reader ? await loadProjectConfig(loaded.row, files, ref, reader) : disconnectedProjectConfig();
   }
-  // Per-resource scoping: hide agents/skills this member isn't granted (owner/
-  // admins/SAs see everything). No-op when the project has no resource grants.
-  const denierCtx = {
-    userId: loaded.userId,
-    accountId: loaded.row.accountId,
-    projectId,
-    actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
-  };
+  // Per-resource scoping: hide the agents/skills IAM closes to this caller
+  // (owner/admins/SAs see everything), with the request's own actor.
+  const denierCtx = { actor: loaded.actor, projectId };
   const filteredConfig = await filterConfigResourcesForUser(rawConfig, denierCtx);
   // My Kortix (slug `mykortix`) is listed first when kortix.yaml sets
   // `builtin_agents.my_kortix: true`. Off: the config is exactly the
@@ -105,14 +100,19 @@ export async function loadProjectDetailConfig(
   const enabledFlags = new Set(featureFlagsEnvValue(loaded.row.metadata).split(','));
   const config = {
     ...withAgents,
+    // Server-side only: the OpenCode folder a legacy manifest names.
+    legacy_opencode_dir: undefined,
     skills: withAgents.skills.filter((skill) => {
       const flag = managedSkillFeatureFlag(skill.name);
       return !flag || enabledFlags.has(flag);
     }),
   };
   // …and hide the raw FILES of those resources from the file list (visibility
-  // isolation). Reuses the config already loaded — no extra git round-trip.
-  const denier = await denierFromConfig(rawConfig, denierCtx);
+  // isolation). Reuses the config already loaded — no extra git round-trip. A
+  // config that cannot decide the scope (its manifest read failed or was read
+  // in part) hides every file but the root manifest from a caller the scope
+  // applies to, as the file routes do.
+  const denier = await headFileDenier(rawConfig, denierCtx, loaded.row.manifestPath);
   const visibleFiles = denier ? files.filter((f) => !denier.isDenied(f.path)) : files;
   // Per-CAPABILITY filtering (distinct from the per-resource grants above): the
   // /detail bundle serves several read surfaces behind ONE project.read floor, so

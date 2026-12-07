@@ -12,7 +12,6 @@ import { loadVisibleSession, assertProjectCapability, sessionIsTombstoned } from
 import { AnyObject, projectsApp } from '../lib/app';
 import { readJsonObject } from '../../shared/http-body';
 import { callerKortixSessionId } from '../../middleware/caller-session';
-import { assertAgentScope } from '../../iam/agent-scope';
 import { mayChangeSessionModel } from '../lib/session-model-change';
 import { resolveDesiredRelease } from '../../config-releases/desired';
 import { ownerMayUseAgent } from '../../config-releases/repoint';
@@ -114,6 +113,9 @@ export function registerSessionConfigRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sessions/{sessionId}/config',
+      operationId: 'sessions.config.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: "Whether a session's agent config is the latest",
       ...auth,
@@ -285,6 +287,9 @@ export function registerSessionConfigRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/reload',
+      operationId: 'sessions.reload',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_STOP,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: "Reload a running session's agent config from git",
       ...auth,
@@ -307,7 +312,6 @@ export function registerSessionConfigRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_SESSION_STOP,
       );
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_STOP);
       const visible = await loadVisibleSession(loaded, sessionId, callerKortixSessionId(c), callerKortixSessionId(c));
       if (!visible || sessionIsTombstoned(visible.row)) return c.json({ error: 'Not found' }, 404);
       // Same gate as re-scoping and changing the model: seeing a session is not
@@ -365,6 +369,9 @@ export function registerSessionConfigRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/reload-stream',
+      operationId: 'sessions.reload_stream',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_STOP,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: "Reload a running session's agent config with live progress",
       ...auth,
@@ -393,7 +400,6 @@ export function registerSessionConfigRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_SESSION_STOP,
       );
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_STOP);
       const visible = await loadVisibleSession(loaded, sessionId, callerKortixSessionId(c), callerKortixSessionId(c));
       if (!visible || sessionIsTombstoned(visible.row)) return c.json({ error: 'Not found' }, 404);
       if (!mayChangeSessionModel(visible)) {

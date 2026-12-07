@@ -76,7 +76,7 @@ test('registering a catalogue app without dynamic registration saves Kortix’s 
   });
   expect(saved?.application.scopes).not.toContain('https://mail.google.com/');
 
-  const started = await createAuthorizationCodeSession({ connectionId: gmail.connectionId, initiatedBy: USER, callbackUrl: CALLBACK });
+  const started = await createAuthorizationCodeSession({ connectionId: gmail.connectionId, initiatedBy: USER, callbackUrl: CALLBACK, browserBinding: 'gmail-browser' });
   const url = new URL(started.authorizationUrl);
   expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
   expect(url.searchParams.get('client_id')).toBe('kortix-google-client');
@@ -162,7 +162,7 @@ test('X: start, callback, stored credential and refresh with Kortix’s X client
     scopes: ['tweet.read', 'tweet.write', 'users.read', 'offline.access'],
   });
 
-  const started = await createAuthorizationCodeSession({ connectionId: x.connectionId, initiatedBy: USER, callbackUrl: CALLBACK });
+  const started = await createAuthorizationCodeSession({ connectionId: x.connectionId, initiatedBy: USER, callbackUrl: CALLBACK, browserBinding: 'x-browser' });
   const authorize = new URL(started.authorizationUrl);
   expect(authorize.origin + authorize.pathname).toBe('https://x.com/i/oauth2/authorize');
   expect(authorize.searchParams.get('scope')).toBe('tweet.read tweet.write users.read offline.access');
@@ -196,8 +196,22 @@ test('X: start, callback, stored credential and refresh with Kortix’s X client
     return realFetch(input, init);
   }) as typeof fetch;
   try {
+    // Another browser (no binding cookie, or another one) cannot complete it,
+    // and redeems nothing: the session stays open for the browser that started it.
+    for (const browserBinding of [undefined, 'another-browser']) {
+      const refused = await completeAuthorizationCodeSession({
+        stateHash: createHash('sha256').update(state).digest('hex'),
+        browserBinding,
+        code: 'stolen-code',
+        callbackUrl: CALLBACK,
+        issuer: 'https://api.x.com',
+      });
+      expect(refused).toEqual({ redirectUri: null, ok: false, errorCode: 'invalid_state' });
+    }
+    expect(grants).toHaveLength(0);
     const done = await completeAuthorizationCodeSession({
       stateHash: createHash('sha256').update(state).digest('hex'),
+      browserBinding: 'x-browser',
       code: 'x-code',
       callbackUrl: CALLBACK,
       issuer: 'https://api.x.com',

@@ -42,6 +42,15 @@ export const JOURNEY_EVENTS = [
    * `location`: page path. The CLI's `setup_started` is the next step of the funnel.
    */
   'setup_prompt_copied',
+  /**
+   * The demo form was stored (`/api/demo-request` answered 2xx). `source`: the button that
+   * opened it (`story-<slug>-end`, `stories-bar`, `pricing`). `qualified`: the company size
+   * qualifies for a call, so the calendar shows next. `location`: page path. The row in
+   * `kortix.contact_forms` is the count; this event splits requests by first-touch campaign.
+   */
+  'demo_requested',
+  /** A call was booked in the demo form's calendar (Cal.com). `source`, `location` as above. */
+  'demo_booked',
 ] as const;
 
 /** How fast the app shows its data, by country (PostHog adds it). See lib/analytics/screen-timing.ts. */

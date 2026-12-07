@@ -91,7 +91,6 @@ const emptyQuotaGcPass = async () => ({
   dryRun: false,
 });
 mock.module('../snapshots/quota-gc', () => ({
-  reconcileSnapshotQuota: emptyQuotaGcPass,
   reconcilePlatinumTemplateQuota: emptyQuotaGcPass,
 }));
 // Controllable per-test: the first call can be made to hang forever (to
@@ -231,11 +230,11 @@ describe('maintenance sweeps run with bounded concurrency', () => {
   });
 });
 
-// Regression coverage for the 2026-07-02 incident: an unbounded Daytona SDK
-// call inside a maintenance cycle left `maintenanceRunning` stuck `true`
-// forever (its `finally` never ran), silently killing the idle-sandbox
-// reaper for hours and accumulating $39k+ in unbilled-idle compute across
-// prod. Per-call timeouts (platform/providers/daytona.ts, shared/platinum.ts)
+// Regression coverage for the 2026-07-02 incident: an unbounded provider SDK
+// call (Daytona, since removed) inside a maintenance cycle left
+// `maintenanceRunning` stuck `true` forever (its `finally` never ran),
+// silently killing the idle-sandbox reaper for hours and accumulating $39k+
+// in unbilled-idle compute across prod. Per-call timeouts (shared/platinum.ts)
 // fix the known cause; this watchdog is the independent backstop against an
 // unknown future one — a held lock past the threshold must be force-reset,
 // not trusted forever.

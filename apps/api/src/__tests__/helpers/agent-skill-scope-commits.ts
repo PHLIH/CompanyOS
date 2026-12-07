@@ -6,7 +6,8 @@
  * skill at `skills/notes/`, and the first Kortix skill (K) at `tools/<K>/`.
  * Each commit holds exactly the files its test names, as a branch off its
  * parent (the head when it names none). IN is granted `writer`, `notes` and
- * K; OUT none of them. Both are project managers, as is the owner.
+ * K; OUT none of them. Both are project managers, as is the owner. IAM lets IN
+ * and the owner use every agent and skill, so the scope does not apply to them.
  */
 import { expect } from 'bun:test';
 import { execFileSync } from 'node:child_process';
@@ -41,6 +42,9 @@ export const OLD_FILES: Record<string, string> = {
   'docs/guide.md': 'A guide.\n',
 };
 
+/** The manifest files at the repository root: a scope that fails closed still serves them. */
+const ROOT_MANIFESTS = ['kortix.yaml', 'kortix.yml', 'kortix.toml'];
+
 /** One commit: exactly its files, and the commit before it (the head when absent). A parent is listed before its child. */
 export interface CommitSpec {
   files: Record<string, string>;
@@ -50,6 +54,16 @@ export interface CommitSpec {
 export interface ScopedCommits {
   /** OUT gets 404 for `path` at `commit`; IN and the owner get the file. OUT still reads `docs/guide.md` there. */
   expectHidden(commit: string, path: string): Promise<void>;
+  /**
+   * The config at `commit` cannot decide the scope: OUT gets 404 for every
+   * file of the commit but a root manifest file, which OUT reads. IN and the
+   * owner read every file.
+   */
+  expectNoFile(commit: string): Promise<void>;
+  /** Each named commit's SHA. */
+  shas: Record<string, string>;
+  /** `GET files/content` of `path` at `commit`, as `who`. */
+  read(who: Who, path: string, commit: string): Promise<{ status: number; body: any }>;
   /** Deletes the project, its account and tokens, and the upstream. */
   remove(): Promise<void>;
 }
@@ -77,6 +91,8 @@ export async function scopedCommits(label: string, commits: Record<string, Commi
   const project = await scopedProject(label, upstream.repoUrl, [['agent', 'writer'], ['skill', 'notes'], ['skill', K]]);
   const read = (who: Who, path: string, commit: string) => project.jsonAs(who, `/files/content?path=${path}&ref=${shas[commit]}`);
   return {
+    shas,
+    read,
     async expectHidden(commit, path) {
       expect([commit, path, await read('OUT', path, commit)]).toEqual([commit, path, { status: 404, body: { error: 'File not found' } }]);
       for (const who of ['IN', 'OWNER'] as const) {
@@ -84,6 +100,17 @@ export async function scopedCommits(label: string, commits: Record<string, Commi
         expect([commit, path, who, res.status, res.body.content]).toEqual([commit, path, who, 200, commits[commit]!.files[path]]);
       }
       expect([commit, (await read('OUT', 'docs/guide.md', commit)).status]).toEqual([commit, 200]);
+    },
+    async expectNoFile(commit) {
+      for (const [path, content] of Object.entries(commits[commit]!.files)) {
+        const manifest = ROOT_MANIFESTS.includes(path);
+        const out = await read('OUT', path, commit);
+        expect([commit, path, out.status, manifest ? out.body.content : out.body]).toEqual([commit, path, manifest ? 200 : 404, manifest ? content : { error: 'File not found' }]);
+        for (const who of ['IN', 'OWNER'] as const) {
+          const res = await read(who, path, commit);
+          expect([commit, path, who, res.status, res.body.content]).toEqual([commit, path, who, 200, content]);
+        }
+      }
     },
     async remove() {
       await project.remove();

@@ -65,6 +65,7 @@ import type { AppEnv } from '../../types';
 import { loadProjectAgents } from '../agents';
 import { assertProjectCapability, loadProjectForUser } from '../lib/access';
 import { AnyObject, projectsApp } from '../lib/app';
+import { assertMayRunAgent } from '../lib/http-agent-access';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 
 type LoadedProject = NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>;
@@ -77,6 +78,9 @@ export function registerChannelPhoneRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/channels/phone/available',
+      operationId: 'channels.phone.available.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Search phone numbers that can be bought',
       ...auth,
@@ -119,6 +123,9 @@ export function registerChannelPhoneRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/channels/phone/numbers',
+      operationId: 'channels.phone.numbers.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'List the phone numbers (accounts of the phone connector)',
       ...auth,
@@ -147,6 +154,9 @@ export function registerChannelPhoneRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/channels/phone/numbers',
+      operationId: 'channels.phone.numbers.create',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Buy a phone number (a new account of the phone connector)',
       ...auth,
@@ -167,6 +177,9 @@ export function registerChannelPhoneRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/channels/phone/numbers/{connectionId}',
+      operationId: 'channels.phone.numbers.update',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Update a phone number: its agent, who reaches it, what a call does, how the agent sounds on a call, who it may contact first',
       ...auth,
@@ -185,7 +198,7 @@ export function registerChannelPhoneRoutes(): void {
       } catch {
         return c.json({ error: 'Invalid JSON body' }, 400);
       }
-      const patch = await parsePatch(target.loaded, body);
+      const patch = await parsePatch(c, target.loaded, body);
       if ('error' in patch) return c.json({ error: patch.error, code: patch.code }, 400);
       const updated = await updatePhoneNumberAccount(target.account, patch);
       if (!updated) return c.json({ error: 'Number not found', code: 'phone_number_not_found' }, 404);
@@ -197,6 +210,9 @@ export function registerChannelPhoneRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/channels/phone/numbers/{connectionId}',
+      operationId: 'channels.phone.numbers.delete',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: 'Remove a phone number. One Kortix bought goes back to the carrier and cannot be recovered; one from the workspace\'s own Telnyx account stays there, unrouted',
       ...auth,
@@ -258,7 +274,7 @@ async function addPhoneNumber(c: Context<AppEnv>): Promise<{ response: Response 
   if (share === 'project' || !ownKey) {
     await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE);
   }
-  const agent = await checkAgent(loaded, body.agent_name);
+  const agent = await checkAgent(c, loaded, body.agent_name);
   if ('error' in agent) return { response: c.json(agent, 400) };
   if (!ownKey) {
     const refusal = await assertPhoneSpendAllowed(projectId);
@@ -391,10 +407,10 @@ async function addPhoneNumber(c: Context<AppEnv>): Promise<{ response: Response 
   return { account };
 }
 
-async function parsePatch(loaded: LoadedProject, body: Record<string, unknown>): Promise<PhoneNumberPatch | { error: string; code: string }> {
+async function parsePatch(c: Context<AppEnv>, loaded: LoadedProject, body: Record<string, unknown>): Promise<PhoneNumberPatch | { error: string; code: string }> {
   const patch: PhoneNumberPatch = {};
   if (body.agent_name !== undefined) {
-    const agent = await checkAgent(loaded, body.agent_name);
+    const agent = await checkAgent(c, loaded, body.agent_name);
     if ('error' in agent) return agent;
     patch.agentName = agent.agentName;
   }
@@ -465,7 +481,7 @@ async function manageableNumber(
   return { loaded, account };
 }
 
-async function checkAgent(loaded: LoadedProject, requested: unknown): Promise<{ agentName: string | null } | { error: string; code: string }> {
+async function checkAgent(c: Context<AppEnv>, loaded: LoadedProject, requested: unknown): Promise<{ agentName: string | null } | { error: string; code: string }> {
   if (requested === null || requested === undefined) return { agentName: null };
   const agentName = typeof requested === 'string' && requested.trim() ? requested.trim() : null;
   if (!agentName) return { error: 'agent_name cannot be blank', code: 'invalid_agent' };
@@ -473,6 +489,8 @@ async function checkAgent(loaded: LoadedProject, requested: unknown): Promise<{ 
   if (!agents.specs.some((agent) => agent.enabled && agent.name === agentName)) {
     return { error: `Agent "${agentName}" is not declared or is disabled`, code: 'invalid_agent' };
   }
+  // A call to the number starts this agent, so the caller must be one who may run it, as for a channel binding.
+  await assertMayRunAgent(c, loaded.row.accountId, loaded.row.projectId, agentName, PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE);
   return { agentName };
 }
 

@@ -402,12 +402,10 @@ export async function getCostSummary(
 
 // ── CSV export ────────────────────────────────────────────────────────────
 // `GET /usage/cost-by-project` and `GET /usage/session-costs` (format=csv)
-// both require a Bearer token — combinedAuth has no query-token fallback for
-// these routes (see `apps/api/src/middleware/auth.ts`: the ?token= fallback
-// is reserved for the legacy /provision-stream EventSource path only, with an
-// explicit warning against extending it — it "leaks bearer material into
-// URLs, logs, history, and Referer headers"). So a bare `<a href>` or
-// `window.open()` against a `costExportUrl()` result 401s.
+// both require a Bearer token — combinedAuth reads no token from a query
+// parameter on any route (`apps/api/src/middleware/auth-combined.ts`): a token
+// in a URL leaks into logs, history and Referer headers. So a bare `<a href>`
+// or `window.open()` against a `costExportUrl()` result 401s.
 //
 // `fetchCostExportCsv` below owns the whole authenticated flow — attach the
 // token, fetch, return a Blob — the same pattern `fetchProjectArchive` in

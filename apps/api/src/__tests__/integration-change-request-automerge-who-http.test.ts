@@ -44,6 +44,8 @@ const permissionsOf = (agent: string) => manifestOnMain().agents[agent]?.kortix_
 beforeAll(async () => {
   world = await createAutomergeWorld('cr-automerge-who');
   await world.setFlag(true);
+  // EDITOR and MANAGER save the agents' configs: each needs a grant on them (`grantAgents`).
+  await world.grantAgents([world.EDITOR, world.MANAGER]);
 });
 
 afterAll(async () => {

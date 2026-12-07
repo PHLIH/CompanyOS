@@ -124,12 +124,14 @@ export async function startSession(
   client: Client,
   projectId: string,
   prompt: string,
+  /** The agent the session runs. Default: the workspace's default agent. */
+  agentName?: string,
 ): Promise<string> {
   const text = prompt.trim();
-  const created = await client.projects.createSession(
-    projectId,
-    text ? { initial_prompt: text } : {},
-  );
+  const created = await client.projects.createSession(projectId, {
+    ...(text ? { initial_prompt: text } : {}),
+    ...(agentName ? { agent_name: agentName } : {}),
+  });
   return created.session_id;
 }
 

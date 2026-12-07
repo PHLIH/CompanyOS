@@ -223,6 +223,11 @@ export function AdvancedFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionsLoading]);
 
+  // Kortix managed is the only git account and nothing can be added here (no
+  // account to connect GitHub to yet): a statement, never a one-row dropdown.
+  const managedOnly =
+    !accountId && ownGitProviders.length === 0 && options.length === 1 && options[0]?.kind === 'managed';
+
   // A personal account creates on the user's own GitHub authorization, so the
   // submit opens one popup the first time (`github-user-authorization.ts`).
   // Said here rather than discovered when the window appears.
@@ -252,7 +257,7 @@ export function AdvancedFields({
     <>
       {choiceShown ? (
         <div className="flex flex-col space-y-3">
-          <Label htmlFor="workspace-source">{t('repository.gitAccountLabel')}</Label>
+          <Label htmlFor={managedOnly ? undefined : 'workspace-source'}>{t('repository.gitAccountLabel')}</Label>
           {optionsLoading ? (
             // The trigger's own shape (md: `h-10`, the field radius), so the
             // Select lands in exactly the box that was holding its place — no
@@ -262,6 +267,14 @@ export function AdvancedFields({
               aria-label={t('repository.loadingOptions')}
               className="bg-muted h-10 w-full rounded-md motion-safe:animate-pulse"
             />
+          ) : managedOnly ? (
+            <div className="space-y-1">
+              <p className="text-sm">{t('repository.sources.managed.label')}</p>
+              <p className="text-muted-foreground text-xs">
+                {t('repository.sources.managed.description')}
+                {noGitHubSourceAccount ? <> {t('repository.githubAfterCreate')}</> : null}
+              </p>
+            </div>
           ) : options.length === 0 && ownGitProviders.length === 0 ? (
             // No connection, no managed git and no own GitLab or Bitbucket: the
             // only honest thing left is to say managed git is unavailable and

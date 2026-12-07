@@ -42,6 +42,9 @@ export function registerConnectorMoveRoutes(): void {
       ...auth,
       method: 'get',
       path: '/{workspaceId}/connector-moves',
+      operationId: 'connectors.moves.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       summary: 'List Composio connectors and the Kortix app each moves to',
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: {
@@ -63,6 +66,9 @@ export function registerConnectorMoveRoutes(): void {
       ...auth,
       method: 'post',
       path: '/{workspaceId}/connectors/{slug}/move',
+      operationId: 'connectors.move',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
+      'x-kortix-exposure': 'agent',
       summary: 'Move a Composio connector to its Kortix app',
       description:
         'Starts a move: marks an account and returns it with `status: sign_in`. Sign in on that account with the OAuth2 routes; the connector switches to `provider: mcp` when the sign-in completes, and keeps its slug. Calling again after the sign-in finishes a move whose switch failed.',

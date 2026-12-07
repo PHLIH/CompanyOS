@@ -3,7 +3,7 @@ import { config } from '../config';
 import { metricsEnabled, renderMetrics } from '../lib/metrics';
 import { json, mountOpenApiDocs } from '../openapi';
 import { mcpProtectedResourceMetadata, oauthAuthorizationServerMetadata } from '../oauth/discovery';
-import { draining, schemaReady } from '../bootstrap';
+import { draining, schemaReady, servicesBooted } from '../bootstrap';
 import { eventLoopLagMs } from '../replica/event-loop-lag';
 import { hasInternalServiceKey } from '../shared/internal-service-key';
 
@@ -58,6 +58,9 @@ app.openapi(
   createRoute({
     method: 'get',
     path: '/health',
+    operationId: 'system.health.get_unversioned',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['system'],
     summary: 'Service health (unversioned, used by the load balancer)',
     responses: { 200: json(HealthSchema, 'Service health') },
@@ -81,9 +84,30 @@ const livenessHandler = (c: any) => {
   return c.json({ status: 'ok', event_loop_lag_ms: lag });
 };
 
+const LivenessSchema = z.object({
+  status: z.enum(['ok', 'degraded']),
+  event_loop_lag_ms: z.number(),
+  threshold_ms: z.number().optional(),
+});
+
 // Unversioned + /v1 forms so either can be wired as the kubelet liveness probe.
 app.get('/health/live', livenessHandler);
-app.get('/v1/health/live', livenessHandler);
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/v1/health/live',
+    operationId: 'system.health.live',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
+    tags: ['system'],
+    summary: 'Liveness probe: 503 while the event loop lags past the threshold',
+    responses: {
+      200: json(z.object({ status: z.string(), event_loop_lag_ms: z.number() }), 'Live'),
+      503: json(z.object({ status: z.string(), event_loop_lag_ms: z.number(), threshold_ms: z.number() }), 'Degraded'),
+    },
+  }),
+  livenessHandler,
+);
 
 // ─── Readiness gate — returns 503 until the app is fully initialized ──────────
 //
@@ -92,7 +116,9 @@ app.get('/v1/health/live', livenessHandler);
 //   1. The new task starts, Bun.serve is up, but schema + services may not be
 //      ready yet → returns 503 (ALB keeps it out of the target group).
 //   2. Once bootServices() completes → returns 200 (ALB registers it, traffic
-//      flows to the new task before the old one is drained).
+//      flows to the new task before the old one is drained). Boot includes the
+//      session-path warm (replica/session-path-warm.ts), so the first sessions
+//      on a new task do not pay its first-use loads.
 //   3. On SIGTERM/SIGINT → draining flag is set → returns 503 (ALB deregisters
 //      the old task, giving in-flight requests time to complete within the
 //      deregistration_delay window).
@@ -106,10 +132,28 @@ const readinessHandler = (c: any) => {
   if (!schemaReady) {
     return c.json({ status: 'starting', reason: 'schema not ready' }, 503);
   }
+  if (!servicesBooted) {
+    return c.json({ status: 'starting', reason: 'boot not finished' }, 503);
+  }
   return c.json({ status: 'ok' });
 };
 app.get('/health/ready', readinessHandler);
-app.get('/v1/health/ready', readinessHandler);
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/v1/health/ready',
+    operationId: 'system.health.ready',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
+    tags: ['system'],
+    summary: 'Readiness probe: 503 until the schema is ready and while the process drains',
+    responses: {
+      200: json(z.object({ status: z.string() }), 'Ready'),
+      503: json(z.object({ status: z.string(), reason: z.string() }), 'Starting or draining'),
+    },
+  }),
+  readinessHandler,
+);
 
 // Sign in with Kortix — RFC 8414 discovery at the API root. The issuer is the
 // configured public API origin (KORTIX_URL); the request origin is only the
@@ -159,6 +203,9 @@ app.openapi(
   createRoute({
     method: 'get',
     path: '/v1/health',
+    operationId: 'system.health.get',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['system'],
     summary: 'Service health',
     responses: { 200: json(HealthSchema, 'Service health') },

@@ -31,6 +31,7 @@ import { getServerPublicEnv } from '@/lib/public-env-server';
 import * as Sentry from '@sentry/nextjs';
 import { AuthApiError } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
+import { toPublicSession } from '@/lib/auth/server-session';
 import { checkAccessEmail, submitAccessRequest } from '@kortix/sdk';
 import { getTranslations } from '@/i18n/get-translations';
 import type { UiTranslator } from '@/i18n/translator';
@@ -597,11 +598,12 @@ export async function signInWithPassword(prevState: any, formData: FormData) {
   redirectUrl.searchParams.set('auth_event', authEvent);
   redirectUrl.searchParams.set('auth_method', 'email');
 
+  // The session cookie is HttpOnly and set on this response; the browser gets
+  // only the public part (never the refresh token).
   return {
     success: true,
     redirectTo: `${redirectUrl.pathname}${redirectUrl.search}`,
-    accessToken: data.session?.access_token || null,
-    refreshToken: data.session?.refresh_token || null,
+    session: data.session ? toPublicSession(data.session, data.user) : null,
     mobileHandoffUrl: buildMobileSessionHandoffUrl({
       origin: trustedWebOrigin(origin),
       state: mobileState,
@@ -763,11 +765,12 @@ export async function signUpWithPassword(prevState: any, formData: FormData) {
     : requestedReturnUrl;
   await clearAuthBounceCookie();
 
+  // The session cookie is HttpOnly and set on this response; the browser gets
+  // only the public part (never the refresh token).
   return {
     success: true,
     redirectTo,
-    accessToken: signInData.session?.access_token || null,
-    refreshToken: signInData.session?.refresh_token || null,
+    session: signInData.session ? toPublicSession(signInData.session, signInData.user) : null,
     mobileHandoffUrl: buildMobileSessionHandoffUrl({
       origin: trustedWebOrigin(origin),
       state: mobileState,

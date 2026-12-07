@@ -1883,7 +1883,7 @@ describe('pi extensions', () => {
     const parent = '22222222-2222-4222-8222-222222222222'
     const r = await boot({
       script: [{ text: 'a' }, { tool: 'task', args: { description: 'Check', prompt: 'check it', subagent_type: 'general', session: 'same' } }, { text: 'child done' }, { text: 'parent done' }],
-      env: { KORTIX_SESSION_ID: session, KORTIX_PROJECT_ID: 'project-1', KORTIX_PARENT_SESSION_ID: parent, KORTIX_SPACE_ID: 'space-1' },
+      env: { KORTIX_SESSION_ID: session, KORTIX_PROJECT_ID: 'project-1', KORTIX_PARENT_SESSION_ID: parent, KORTIX_SPACE_ID: 'space-1', KORTIX_FRONTEND_URL: 'https://kortix.com/' },
     })
     const sentBefore = gateway.sent.length
     await promptAndSettle(r, 'one')
@@ -1893,6 +1893,20 @@ describe('pi extensions', () => {
     expect(root).toContain('`kortix sessions log <session_id> -n 50`')
     expect(child).toContain(`- parent: the main conversation of this session (${session}), which started you`)
     expect(child).not.toContain('parent_session_id')
+    // A link the agent writes (a Slack reply, a report) uses the box's own web origin, never a guessed host.
+    for (const prompt of [root, child]) {
+      expect(prompt).toContain(`- web link: https://kortix.com/workspaces/project-1/sessions/${session} (this session in the Kortix web app; build every Kortix web link from https://kortix.com, never another host)`)
+      expect(prompt).not.toContain('app.kortix.com')
+    }
+  })
+
+  test('a box with no web origin gets no web link line, so it never names a host it was not given', async () => {
+    const r = await boot({ script: [{ text: 'a' }], env: { KORTIX_SESSION_ID: '33333333-3333-4333-8333-333333333333', KORTIX_PROJECT_ID: 'project-1' } })
+    const sentBefore = gateway.sent.length
+    await promptAndSettle(r, 'one')
+    const [root] = gateway.sent.slice(sentBefore).map(systemSent)
+    expect(root).toContain('## Session ids')
+    expect(root).not.toContain('- web link:')
   })
 
   test('a box whose /workspace is a volume tells the model, a subagent included, that the computer is temporary; on a new computer it also says programs from before are not running; a box on its own disk says neither', async () => {

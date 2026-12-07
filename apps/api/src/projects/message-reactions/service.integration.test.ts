@@ -15,10 +15,12 @@ import { db } from '../../shared/db';
 import type { ApprovalCaller } from '../lib/approval-authority';
 
 const releases: unknown[][] = [];
+/** What the runtime answers a release: `not_waiting` = the question parked, so the answer is queued. */
+let releaseOutcome: 'released' | 'not_waiting' = 'released';
 mock.module('../session-lifecycle/release-runtime-question', () => ({
   releaseRuntimeQuestion: async (...args: unknown[]) => {
     releases.push(args);
-    return 'released' as const;
+    return releaseOutcome;
   },
 }));
 
@@ -151,6 +153,20 @@ test('a quorum question counts votes and resolves on the quorum; a change of min
   expect(picks).toEqual([{ session_id: sessionId, message_key: key, emoji: '☑️', count: 2, user_ids: [LAUNCHER, MANAGER], option: 'Yes' }]);
 });
 
+test('a pick on a parked question queues the answer for the delivery-time agent check', async () => {
+  const id = await ask(['Yes', 'No']);
+  deliveries.length = 0;
+  releaseOutcome = 'not_waiting';
+  try {
+    const picked = await chooseQuestionOption({ ...target(LAUNCHER, `question:${id}`), questionId: id, option: 'Yes', emoji: '☑️', caller: caller(LAUNCHER) });
+    expect(picked).toEqual({ status: 'answered', question_id: id, option: 'Yes', delivery: 'queued' });
+  } finally {
+    releaseOutcome = 'released';
+  }
+  expect(deliveries).toHaveLength(1);
+  expect(deliveries[0]).toMatchObject({ sessionId, userId: LAUNCHER, checkSenderAgent: true });
+});
+
 test('an option the question does not offer, or a question of another thread, is not found', async () => {
   const id = await ask(['Yes', 'No']);
   expect(await chooseQuestionOption({ ...target(LAUNCHER, `question:${id}`), questionId: id, option: 'Maybe', emoji: '☑️', caller: caller(LAUNCHER) })).toEqual({
@@ -200,6 +216,8 @@ test('✅ with confirm on the latest reply tells the agent "yes" once, as hidden
   expect(text).toMatch(/reacted ✅ to your last reply\. Read it as their answer: yes\.$/);
   // Hidden context: the thread shows the reaction under the reply, not a message.
   expect(deliveries[0]).toMatchObject({ sessionId, userId: LAUNCHER, idempotencyKey: `reaction:${sessionId}:${key}`, parts: [{ type: 'text', text, synthetic: true }] });
+  // A person's confirmation: delivery checks again that they may run the agent it runs.
+  expect(deliveries[0]).toMatchObject({ checkSenderAgent: true });
 
   const second = await addReaction({ ...target(MANAGER, key), emoji: '❌', caller: caller(MANAGER, true), confirm: true });
   expect(second.answer).toEqual({ status: 'already_confirmed' });

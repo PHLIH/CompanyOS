@@ -44,6 +44,12 @@ export const TurnStreamRelayBodySchema = z
     runtime_session_id: z.string().optional(),
     turn_message_id: z.string().optional(),
     turn_token: z.string().optional(),
+    /**
+     * `initial_turn_claim` only: the daemon admits `initial_turn.body`, a
+     * Kortix turn route body (`POST /kortix/runtime/sessions/:id/prompt`).
+     * apps/api hands a composer's first prompt to the boot claim only then.
+     */
+    prompt_body: z.boolean().optional(),
     status: z.string().optional(),
     error_name: z.string().optional(),
     error_message: z.string().optional(),

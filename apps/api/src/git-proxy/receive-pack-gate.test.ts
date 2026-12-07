@@ -317,7 +317,28 @@ describe('a session principal', () => {
     // The allowed ref must NOT have been forwarded on its own: the pack is one
     // stream and cannot be split.
     expect(upstreamReceived).toEqual([]);
+    // So git reports it rejected too, with how to land it: a report of `ok`
+    // made git print it as pushed and move its remote-tracking ref.
+    const lines = output.split('\n').filter((line) => line.includes(' -> '));
+    expect(lines).toHaveLength(2);
+    expect(lines.every((line) => line.includes('[remote rejected]'))).toBe(true);
+    expect(output).toContain(`HEAD -> ${SESSION_ID} (not pushed: another ref in this push was refused; push this ref on its own)`);
   });
+
+  test('a push of 300 refused refs gets one rejection line per ref, not a protocol error', async () => {
+    // Each ref name is over 200 characters, so the report of 300 refused refs
+    // is over 64 KiB whatever the reason: more than one sideband packet holds.
+    const refs = Array.from({ length: 300 }, (_, i) => `refs/heads/refused-${String(i).padStart(3, '0')}-${'x'.repeat(190)}`);
+    const { code, output } = await push('origin', ...refs.map((ref) => `HEAD:${ref}`));
+    expect(code).not.toBe(0);
+    expect(output).not.toContain('protocol error');
+    const rejected = output.split('\n').filter((line) => line.includes('[remote rejected]'));
+    // One line per ref, each naming its own ref and the gate's reason.
+    expect(rejected).toHaveLength(300);
+    expect(new Set(rejected.map((line) => line.match(/refused-(\d{3})-/)?.[1])).size).toBe(300);
+    expect(rejected.every((line) => line.includes('own branch'))).toBe(true);
+    expect(upstreamReceived).toEqual([]);
+  }, 60_000);
 });
 
 describe('a user principal', () => {

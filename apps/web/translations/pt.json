@@ -30,6 +30,8 @@
     "verifyAgain": "Verificar o GitHub novamente",
     "verify": "Verificar acesso ao GitHub",
     "noInstallation": "Não há uma instalação do app Kortix disponível para o proprietário deste repositório. Adicione o repositório à instalação do app no GitHub e verifique novamente.",
+    "enterRepositoryUrl": "Introduza o URL do repositório para escolher a instalação da app.",
+    "installApp": "Instalar a app Kortix no GitHub",
     "installation": "Instalação do app GitHub",
     "selectInstallation": "Selecionar instalação",
     "manifestRequirement": "O novo repositório precisa de {manifest} na branch padrão. Primeiro, pare as sessões ativas e feche as solicitações de alteração abertas.",
@@ -361,7 +363,7 @@
       "repositoryLabel": "Repositório",
       "loadingOptions": "A carregar opções de repositório…",
       "managedUnavailable": "Os repositórios geridos pelo Kortix não estão disponíveis nesta instância. Um administrador da plataforma configura isto na consola de administração.",
-      "githubAfterCreate": "Para usar o seu próprio GitHub nos próximos espaços de trabalho, ligue-o em Definições do espaço de trabalho › Git quando este existir.",
+      "githubAfterCreate": "Para usar o seu próprio GitHub, abra Definições do espaço de trabalho › Git › Migrar repositório quando este existir.",
       "installationUnreachable": "Esta ligação do GitHub já não funciona. Volte a ligá-la para listar repositórios.",
       "reconnect": "Voltar a ligar nas definições de Git",
       "managedImportLabel": "Importar um repositório gerido existente",
@@ -1100,10 +1102,6 @@
         "description": "Isto remove o modelo do espaço de trabalho. As sessões que já o usam não são alteradas.",
         "confirm": "Excluir"
       },
-      "provider": {
-        "legacy": "Legado",
-        "legacyNote": "O Daytona é um provedor alternativo legado. A remoção dele está programada. As sessões existentes do Daytona continuam funcionando por enquanto, mas o Daytona não recebe novos recursos nem garantia de suporte. Use o Platinum."
-      },
       "loadFailed": "Não foi possível carregar os modelos de sandbox:",
       "retry": "Tentar novamente",
       "descriptionStart": "Cada sessão começa com um modelo de sandbox, uma máquina preparada com seu repositório já disponível em",
@@ -1406,6 +1404,10 @@
           "name": "Mesclagem automática de solicitações de alteração",
           "description": "Uma solicitação de alteração de um agente com a permissão `project.config.automerge` é mesclada sozinha em vez de esperar uma revisão. A Kortix ativa, um espaço de trabalho por vez."
         },
+        "untrusted_sessions": {
+          "name": "Sessões não confiáveis",
+          "description": "Uma sessão que leu uma mensagem de alguém fora do workspace (um e-mail, uma mensagem do Telegram ou do Discord, um utilizador de chat sem identidade Kortix) pergunta a uma pessoa antes de cada escrita e não chega a segredos, chaves, membros nem faturação. A mensagem pode tentar sequestrar o agente. Desligado: as sessões continuam marcadas e nada fica retido."
+        },
         "change_request_lifecycle": {
           "name": "Ciclo de vida das solicitações de alteração",
           "description": "A Kortix recusa uma solicitação de alteração de um agente quando o kortix.yaml dela não é válido ou o branch dela entra em conflito com o branch base. Uma sessão de agente mantém uma única solicitação de alteração aberta: abri-la de novo a atualiza, e a Kortix a fecha após 7 dias sem atividade. A Kortix ativa, um espaço de trabalho por vez."
@@ -1423,8 +1425,8 @@
           "description": "Cartões de pagamento para agentes: uma pessoa dá a um agente um cartão com uma nota sobre o que ele pode comprar, como se o enviasse a um colega de trabalho, e o agente paga com ele no checkout. Em desenvolvimento: o cartão é guardado inteiro, com CVC."
         },
         "platinum_browser": {
-          "name": "Navegador Platinum",
-          "description": "Os agentes navegam num navegador Platinum que você pode acompanhar ao vivo e assumir, e podem usar suas contas de sites salvas sem ver as senhas."
+          "name": "Navegador do agente",
+          "description": "Os agentes navegam no navegador do agente, que você pode acompanhar ao vivo e assumir, e podem usar suas contas de sites salvas sem ver as senhas."
         },
         "phone_channel": {
           "name": "Canal telefônico",
@@ -11058,7 +11060,6 @@
       "text05cc7bb328c6": "git commit -am \"Describe your change\"",
       "text05da7af7e394": "Falha ao revogar o teste",
       "text05dcf5ae7043": "SHA-256 da saída",
-      "text888237b5222c": "As sessões nunca compartilham um sistema de arquivos, uma tabela de processos ou um namespace de rede. No Platinum, a computação própria da Kortix e o provedor de referência, o limite é uma microVM do Cloud Hypervisor. O Daytona continua como alternativa legada, e diremos em qual você está.",
       "text05e7bb1645cd": "A ida e volta",
       "text05fa2e3b0a10": "Número da página",
       "text05fb96e3f84d": "Página de configurações do aplicativo com a aba Sign On selecionada",
@@ -11689,7 +11690,6 @@
       "text192173c3beda": "cobrado nas suas próprias chaves de provedor",
       "text19229283a276": "gatilhos do kortix",
       "text1931491100e0": "Documento do Word",
-      "text9c282c968d5e": "A computação de sandbox roda no Platinum. O Daytona continua como alternativa legada, com remoção programada. Topologias totalmente isoladas são definidas conosco, não em autoatendimento.",
       "text19466f874498": "Veja como os triggers funcionam",
       "text194e9fe656a1": "Cabeçalhos",
       "text1955194aaa79": "Um usuário enviado aparece em Members (como um convite pendente até o primeiro login).",
@@ -15276,7 +15276,6 @@
       "text83536ce31c42": "gmail.send_email",
       "text8353713597b6": "Primeiro, o problema",
       "text83622a3d7d8e": "Como a conexão atua",
-      "text4752074ca727": "No Platinum, a computação própria da Kortix e o provedor de referência, um sandbox é uma microVM do Cloud Hypervisor. O Daytona continua como alternativa legada, com remoção programada. Diremos em qual você está, sem misturar os dois.",
       "text836cd8e8a791": "Instruções e scripts que este agente pode carregar em uma sessão. Clique em uma habilidade para lê-la.",
       "text837988d39c32": "Em qual sessão uma execução será feita.",
       "text838198290fbc": "Atribua o app: Users → abra um usuário → \"Applications\" → \"+\" → adicione \"Kortix\" (ou atribua o app a uma Role para provisionar todos nessa Role).",
@@ -20049,7 +20048,6 @@
       "text2f117e01e356": "Rotação anual de créditos executada",
       "text83ab3fb9b2a2": "Eventos de auditoria da sessão limitados por taxa",
       "text689b17c24936": "Assinatura reativada",
-      "text9cb53a5e9417": "Evento de ciclo de vida do sandbox Daytona recebido",
       "text16fc1646649f": "Evento de ciclo de vida do sandbox Platinum recebido",
       "text195566b17137": "Evento do Slack recebido",
       "text3d6839e05f1c": "Interação do Slack recebida",
@@ -22532,13 +22530,18 @@
         "depends": "Os agentes continuam buscando na web e lendo páginas, por meio do Tavily, do Serper e do Firecrawl nos Estados Unidos.",
         "open": "O Tavily, o Serper e o Firecrawl cuidam disso, nos Estados Unidos."
       },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "Os agentes continuam a usar as ferramentas de dados pagas do Toolbox, através da Treg e do fornecedor de cada ferramenta nos Estados Unidos.",
+        "open": "A Treg e o fornecedor de cada ferramenta executam as suas ferramentas de dados pagas, nos Estados Unidos."
+      },
       "push_notifications": {
         "name": "Notificações push",
         "depends": "Notificações do app móvel do Kortix. As notificações de qualquer app chegam ao iPhone pela Apple e aos celulares Android pelo Google. As nossas chegam lá pelo Expo, nos Estados Unidos. As notificações do navegador são criptografadas: só o seu navegador pode lê-las.",
         "open": "Notificações do app móvel do Kortix. As notificações de qualquer app chegam ao iPhone pela Apple e aos celulares Android pelo Google. As nossas chegam lá pelo Expo, nos Estados Unidos. As notificações do navegador são criptografadas: só o seu navegador pode lê-las."
       },
       "browser_accounts": {
-        "name": "Conector Browser",
+        "name": "Navegador do agente",
         "in_eu": "As contas de navegador acessam seus sites apenas a partir de países da UE. Outros países são recusados.",
         "open": "Cada conta de navegador acessa seu site a partir do país escolhido para ela."
       }
@@ -22917,6 +22920,8 @@
     "toolsChanged": "Alterada",
     "statusNeedsAccount": "Precisa de conta",
     "toolsLockedByProject": "Uma regra do espaço de trabalho já decide esta ferramenta. Altere-a nas regras de aprovação.",
+    "toolsDecisionAlwaysAsks": "sempre pede",
+    "toolsAlwaysAsks": "Um agente sempre precisa da aprovação de uma pessoa para isso. Você pode bloquear, não permitir.",
     "toolsProjectLockedBody": "As regras do espaço de trabalho valem primeiro para todos os conectores, então estas ferramentas não podem ser alteradas aqui.",
     "toolsOpenRules": "Abrir Regras",
     "scopeConnectors": "Conectores",
@@ -23106,7 +23111,7 @@
     "browserAccountsNotConnected": "Não conectada",
     "browserAccountsUsage": "{minutes} min · {megabytes} MB de proxy",
     "browserAccountsAddTitle": "Adicionar uma conta de navegador",
-    "browserAccountsAddDescription": "Um perfil de navegador na nuvem que continua conectado a um site. Você entra uma vez; os agentes usam o site como esta conta.",
+    "browserAccountsAddDescription": "Um perfil do navegador do agente que continua conectado a um site. Você entra uma vez; os agentes usam o site como esta conta.",
     "browserAccountsSignInTitle": "Entrar em {site}",
     "browserAccountsSignInDescription": "Entre em {site} com a conta que os agentes devem usar, com o código se o site pedir. Depois pressione Concluído.",
     "browserAccountsSite": "Página de login",
@@ -23156,7 +23161,7 @@
     "browserAccountsRegionDefault": "Região padrão",
     "browserAccountsIdle": "Pausar quando ocioso (minutos)",
     "browserAccountsMax": "Uso máximo por um agente (minutos)",
-    "browserAccountsIdleHint": "Um navegador de agente ocioso pausa após estes minutos (0: nunca) e volta na próxima ação do agente.",
+    "browserAccountsIdleHint": "Um navegador do agente ocioso pausa após estes minutos (0: nunca) e volta na próxima ação do agente.",
     "browserAccountsSettings": "Configurações",
     "browserAccountsSettingsTitle": "Configurações de {label}",
     "browserAccountsSettingsDescription": "As alterações valem na próxima vez que o navegador da conta abrir.",
@@ -23484,7 +23489,7 @@
     "needsReconnectHint": "Este computador foi desconectado do Kortix. Conecte-o de novo para usá-lo.",
     "actionFailed": "Algo deu errado. Tente novamente.",
     "alsoShareWith": "Compartilhar também com {project}",
-    "approvedEverywhere": "Seu computador está conectado. Você pode usá-lo em todos os espaços de trabalho, nas suas sessões privadas. Você pode fechar esta aba.",
+    "approvedEverywhere": "Seu computador está conectado. Suas sessões privadas em todos os workspaces agora podem abrir os arquivos dele. Você pode fechar esta aba.",
     "approvedShared": "Seu computador está conectado e compartilhado com {project}. Você pode fechar esta aba.",
     "access": {
       "title": "Acesso",
@@ -23520,11 +23525,11 @@
     "capabilitiesHint": "Ative ou desative qualquer um a qualquer momento. A próxima solicitação segue a escolha.",
     "capability": {
       "filesystem": "Arquivos",
-      "filesystemDescription": "Sua pasta pessoal",
+      "filesystemDescription": "Qualquer caminho deste computador funciona nas suas sessões privadas. Nunca chaves ou logins.",
       "shell": "Terminal",
       "shellDescription": "Executar comandos",
       "desktop": "Tela e teclado",
-      "desktopDescription": "Ver e usar seus apps",
+      "desktopDescription": "Ver e usar seus apps, além da área de transferência e dos links do terminal da sua sessão.",
       "allowed": "Permitido",
       "notAllowed": "Não permitido",
       "needsSetup": "Requer configuração",
@@ -23568,7 +23573,13 @@
       "confirmTitle": "Remover todas as conexões antigas?",
       "confirmDescription": "O Kortix as remove com suas contas de todos os espaços de trabalho. Um computador que ainda use uma pode se conectar de novo."
     },
-    "capabilitiesSaved": "Acesso atualizado"
+    "capabilitiesSaved": "Acesso atualizado",
+    "ready": {
+      "title": "{name} está conectado",
+      "description": "Suas sessões privadas agora podem abrir arquivos em {name}.",
+      "tryIt": "Experimente em uma sessão privada",
+      "pasteHint": "Cole um caminho de {name} em uma sessão privada. Ele abre como está."
+    }
   },
   "messageFrom": {
     "from": "De",
@@ -27230,7 +27241,7 @@
     "escape": "Esc"
   },
   "sessionCloudBrowser": {
-    "title": "Navegador na nuvem",
+    "title": "Navegador do agente",
     "account": "Conta: {name}",
     "residential": "Residencial, {country}",
     "customProxy": "Proxy próprio",
@@ -27240,35 +27251,49 @@
     "returnControl": "Devolver o controle",
     "takeOver": "Assumir o controle",
     "openTab": "Abrir em nova aba",
-    "none": "Ainda não há navegador na nuvem.",
+    "none": "Ainda não há navegador do agente.",
     "noneHint": "Ele inicia quando o agente abre uma página.",
-    "starting": "Iniciando o navegador na nuvem…",
-    "startingIn": "Iniciando o navegador na nuvem… (~{seconds} s)",
+    "starting": "Iniciando o navegador do agente…",
+    "startingIn": "Iniciando o navegador do agente… (~{seconds} s)",
     "startingHint": "Uma inicialização a frio pode levar até um minuto.",
-    "stopped": "O navegador na nuvem parou.",
+    "stopped": "O navegador do agente parou.",
     "stoppedHint": "Ficou ocioso ou foi fechado. Ele inicia de novo quando o agente abre uma página.",
     "requested": "Aguardando você: {reason}",
     "done": "Concluído",
     "captchaAuto": "Captcha: automático · {solved} resolvidos",
-    "captchaAsk": "Captcha: você será chamado"
+    "captchaAsk": "Captcha: você será chamado",
+    "captchaSolving": "Resolvendo um captcha…",
+    "captchaSolved": "Captcha resolvido",
+    "captchaFailed": "O captcha precisa de você",
+    "onPage": "Em {host}"
+  },
+  "browserLive": {
+    "title": "Ao vivo",
+    "artifact": "Artefato",
+    "port": "Porta {port}",
+    "desktop": "Desktop do agente",
+    "notRunning": "Não está em execução",
+    "browserIdle": "Inicia quando o agente abre uma página",
+    "browserStopped": "Parado",
+    "watching": "Ao vivo"
   },
   "browserRequest": {
-    "waiting": "O Kortix precisa de você no navegador",
-    "finished": "Devolvido ao Kortix",
+    "waiting": "Sua vez",
+    "finished": "Concluído: de volta ao Kortix",
     "fallbackReason": "Uma etapa que só você pode fazer",
     "subtitleWaiting": "Assuma o controle, faça esta etapa e pressione Concluído.",
-    "subtitleHolding": "Você está no controle. Pressione Concluído no painel do navegador ao terminar.",
+    "subtitleHolding": "Você está no controle. Pressione Concluído no painel Navegador do agente ao terminar.",
     "subtitleDone": "O Kortix continua na mesma página.",
     "takeOver": "Assumir o controle",
     "preparing": "Preparando…"
   },
   "browserDefaults": {
-    "title": "Navegador na nuvem",
-    "description": "Como é o navegador na nuvem de cada sessão: rede, tela, impressão digital e tempos limite. Uma sessão que usa uma conta de navegador usa as configurações dessa conta. As alterações valem para navegadores iniciados depois de salvar.",
+    "title": "Navegador do agente",
+    "description": "Como é o navegador do agente de cada sessão: rede, tela, impressão digital e tempos limite. Uma sessão que usa uma conta de navegador usa as configurações dessa conta. As alterações valem para navegadores iniciados depois de salvar.",
     "headlessHint": "Uma sessão que ninguém acompanha (um gatilho, um agendamento, um canal) sempre roda sem interface. Mesmo tamanho e preço.",
     "save": "Salvar",
     "saving": "Salvando…",
-    "saved": "Padrões do navegador na nuvem salvos"
+    "saved": "Padrões do navegador do agente salvos"
   },
   "voiceCall": {
     "title": "Chamada de voz",
@@ -28109,7 +28134,12 @@
     "doneFailedDescription": "Inicie o login novamente pelo Kortix. Se falhar de novo, envie o código abaixo ao suporte.",
     "doneErrorCode": "Código de erro: {code}",
     "doneOpenKortix": "Abrir o Kortix",
-    "doneFallbackApp": "o app"
+    "doneFallbackApp": "o app",
+    "launchTitle": "Abrindo o login",
+    "launchForbiddenTitle": "Este login pertence a outra pessoa",
+    "launchForbiddenDescription": "Entre no Kortix como a pessoa que o iniciou ou inicie um novo login pelo Kortix.",
+    "launchFailedTitle": "Não foi possível iniciar o login",
+    "launchFailedDescription": "Inicie o login novamente pelo Kortix."
   },
   "evals": {
     "title": "Evals",

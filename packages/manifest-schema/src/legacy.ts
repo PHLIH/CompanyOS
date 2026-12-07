@@ -52,6 +52,23 @@ export interface LegacyConversion {
 
 const LEGACY_OPENCODE_CONFIG_DIR = '.kortix/opencode';
 const OPENCODE_CONFIG_DIR = 'harnesses/opencode';
+/** The folders of an OpenCode config folder that hold agent prompts, one `<name>.md` per agent. */
+const OPENCODE_AGENT_FOLDERS = ['agents', 'agent'];
+
+/**
+ * Every file a legacy OpenCode folder can hold the prompt of the agent `name`
+ * in: `agents/<name>.md` and `agent/<name>.md` in the default folders
+ * (`harnesses/opencode`, `.kortix/opencode`) and in the folder the manifest
+ * names (`opencode.config_dir`, `configDir`). A conversion reads an agent's
+ * prompt from one of them, from `agents/<name>.md`, or from the file its block
+ * names (`file:`). `--fix` deletes only the files it moves: the others stay in
+ * the repository with the agent's text.
+ */
+export function legacyAgentPromptFiles(name: string, configDir?: string | null): string[] {
+  const dirs = new Set([OPENCODE_CONFIG_DIR, LEGACY_OPENCODE_CONFIG_DIR, ...(configDir ? [configDir] : [])]);
+  return [...dirs].flatMap((dir) => OPENCODE_AGENT_FOLDERS.map((folder) => `${dir}/${folder}/${name}.md`));
+}
+
 const BEHAVIOR_KEYS = ['primary', 'description', 'mode', 'model', 'variant', 'temperature', 'top_p', 'steps', 'options', 'color', 'hidden'];
 const KEEP_KEYS = ['enabled', 'connectors', 'connectors_required', 'secrets', 'apps', 'kortix_permissions', 'sandbox', 'network_egress'];
 /** The agent block keys the conversion reads; every other key is kept as written. */
@@ -315,7 +332,7 @@ function resolveOpencodeDirs(raw: Table, fs: ReturnType<typeof tree>) {
 function collectFolderAgents(raw: Table, opencodeDir: string, ctx: Conversion) {
   const agents: Table = { ...(table(raw.agents) ?? {}) };
   const folderAgents = new Map<string, string>();
-  for (const sub of ['agents', 'agent']) {
+  for (const sub of OPENCODE_AGENT_FOLDERS) {
     for (const entry of ctx.fs.list(`${opencodeDir}/${sub}`)) {
       const name = entry.name.replace(/\.md$/, '');
       if (entry.dir || !entry.name.endsWith('.md') || agents[name] !== undefined) continue;

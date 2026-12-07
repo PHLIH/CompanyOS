@@ -42,6 +42,9 @@ export function registerPhoneWebhookRoutes(): void {
     createRoute({
       method: 'post',
       path: '/telnyx',
+      operationId: 'webhooks.phone.telnyx.receive',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['channels'],
       summary: 'Telnyx message and call webhook (Ed25519 signature verified)',
       request: { body: { content: { 'application/json': { schema: z.any() } } } },

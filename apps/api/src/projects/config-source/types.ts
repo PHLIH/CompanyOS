@@ -118,6 +118,8 @@ export interface ConfigManifestLegacy {
   dropped: string[];
   /** The legacy files the first write deletes. */
   deletes: string[];
+  /** The OpenCode folder the manifest names (`opencode.config_dir`), when it names one. */
+  opencodeDir?: string;
   /** Set when the legacy file could not be read at all. */
   error?: string;
 }

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { PROJECT_ACTIONS } from '../../iam/actions';
-import { agentMayPerform } from '../../iam/agent-scope';
+import { agentListAllows as agentMayPerform } from '../../iam/kortix-rules';
 import { getAgentGrant } from '../../middleware/agent-scope';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { isSandboxAuthored } from '../../projects/sandbox-deadline';

@@ -48,7 +48,7 @@ const SANDBOX_ID = '00000000-0000-4000-a000-00000000a001';
 const ACCOUNT_ID = '00000000-0000-4000-a000-00000000a002';
 const PROJECT_ID = '00000000-0000-4000-a000-00000000a003';
 const USER_ID = '00000000-0000-4000-a000-00000000a004';
-const EXTERNAL_ID = 'ext-daytona-1';
+const EXTERNAL_ID = 'ext-platinum-1';
 
 // ── mutable test state, reset in beforeEach ─────────────────────────────────
 let insertedSandboxRows: Array<Record<string, unknown>> = [];
@@ -104,7 +104,7 @@ let activeRouting: {
 } | null = null;
 let agentGrantError: Error | null = null;
 const testConfig = {
-  ALLOWED_SANDBOX_PROVIDERS: ['platinum', 'daytona'],
+  ALLOWED_SANDBOX_PROVIDERS: ['platinum'],
   KORTIX_URL: 'http://localhost:8008',
   LLM_GATEWAY_PROXY_PORT: undefined,
   LLM_GATEWAY_PROXY_TARGET: undefined,
@@ -188,7 +188,7 @@ mock.module('../../shared/db', () => ({
           }
           const isRecoveryClaim =
             table === sessionSandboxes &&
-            updates.provider === 'daytona' &&
+            updates.provider === 'platinum' &&
             updates.status === 'provisioning' &&
             'config' in updates;
           if (isRecoveryClaim) {
@@ -202,7 +202,7 @@ mock.module('../../shared/db', () => ({
                       sessionId: SANDBOX_ID,
                       accountId: ACCOUNT_ID,
                       projectId: PROJECT_ID,
-                      provider: 'daytona',
+                      provider: 'platinum',
                       externalId: null,
                       status: 'provisioning',
                       baseUrl: null,
@@ -239,7 +239,7 @@ mock.module('../providers', () => ({
         throw new Error(createError);
       }
       return {
-        externalId: name === 'daytona' ? EXTERNAL_ID : `ext-${name}-1`,
+        externalId: `ext-${name}-1`,
         baseUrl: 'https://sandbox.test',
         metadata: {},
       };
@@ -477,7 +477,7 @@ function baseOpts() {
     accountId: ACCOUNT_ID,
     projectId: PROJECT_ID,
     userId: USER_ID,
-    provider: 'daytona' as const,
+    provider: 'platinum' as const,
     gitProject: { defaultBranch: 'main' } as unknown as Parameters<
       typeof provisionSessionSandbox
     >[0]['gitProject'],
@@ -823,8 +823,8 @@ describe('provisionSessionSandbox — mid-provision delete race', () => {
         built: false,
       },
     ];
-    providerCreateErrors.daytona = `snapshot ${legacyProjectImageName} not found`;
-    providerCreateErrorLimits.daytona = 3;
+    providerCreateErrors.platinum = `snapshot ${legacyProjectImageName} not found`;
+    providerCreateErrorLimits.platinum = 3;
     const opened = waitFor((resolve) => {
       onComputeOpened = resolve;
     });
@@ -832,7 +832,7 @@ describe('provisionSessionSandbox — mid-provision delete race', () => {
     await provisionSessionSandbox(baseOpts());
     await opened;
 
-    expect(standardImageDeleteCalls).toEqual([{ snapshotName: legacyProjectImageName, provider: 'daytona' }]);
+    expect(standardImageDeleteCalls).toEqual([{ snapshotName: legacyProjectImageName, provider: 'platinum' }]);
     expect(imageRequests).toHaveLength(2);
     expect(providerCreateOpts.at(-1)?.snapshot).toBe('kortix-default-base-intact');
   });
@@ -854,8 +854,8 @@ describe('provisionSessionSandbox — mid-provision delete race', () => {
         built: true,
       },
     ];
-    providerCreateErrors.daytona = 'snapshot kortix-default-stale not found';
-    providerCreateErrorLimits.daytona = 3;
+    providerCreateErrors.platinum = 'snapshot kortix-default-stale not found';
+    providerCreateErrorLimits.platinum = 3;
     const opened = waitFor((resolve) => {
       onComputeOpened = resolve;
     });
@@ -863,7 +863,7 @@ describe('provisionSessionSandbox — mid-provision delete race', () => {
     await provisionSessionSandbox(baseOpts());
     await opened;
 
-    expect(standardImageDeleteCalls).toEqual([{ snapshotName: 'kortix-default-stale', provider: 'daytona' }]);
+    expect(standardImageDeleteCalls).toEqual([{ snapshotName: 'kortix-default-stale', provider: 'platinum' }]);
     expect(imageRequests).toHaveLength(2);
     expect(providerCreateOpts.at(-1)?.snapshot).toBe('kortix-default-rebuilt');
   });
@@ -973,7 +973,10 @@ describe('provisionSessionSandbox — mid-provision delete race', () => {
     expect(providerCreateCalls).toBe(3);
     expect(
       updateCalls.some(
-        (call) => call.table === sessionSandboxes && call.updates.provider === 'daytona',
+        (call) =>
+          call.table === sessionSandboxes &&
+          call.updates.provider !== undefined &&
+          call.updates.provider !== 'platinum',
       ),
     ).toBe(false);
   });
@@ -1006,24 +1009,29 @@ describe('provisionSessionSandbox — mid-provision delete race', () => {
     });
   });
 
-  test('automatic selection may use the admin-enabled one-shot provider fallback', async () => {
+  test('the admin-enabled one-shot fallback has no second provider: automatic selection fails on Platinum', async () => {
     providerFallbackEnabled = true;
     providerCreateErrors.platinum = 'Platinum unavailable';
-    const opened = waitFor((resolve) => {
-      onComputeOpened = resolve;
+    const failed = waitFor((resolve) => {
+      onProviderEvent = resolve;
     });
     // createProjectSession forwards the balancer's provider together with an
-    // explicit false lock. The provider's presence alone must not pin it.
+    // explicit false lock, so failover is allowed to run. Platinum is the only
+    // enabled provider, so it has nowhere to hand off to.
     await provisionSessionSandbox({ ...baseOpts(), provider: 'platinum', providerLocked: false });
-    await opened;
+    await failed;
 
-    expect(providerNamesRequested).toEqual(['platinum', 'daytona']);
-    expect(providerCreateCalls).toBe(4);
+    expect(providerNamesRequested).toEqual(['platinum']);
+    expect(providerCreateCalls).toBe(3);
+    expect(computeSessionsOpened).toEqual([]);
     expect(
       updateCalls.some(
-        (call) => call.table === sessionSandboxes && call.updates.provider === 'daytona',
+        (call) =>
+          call.table === sessionSandboxes &&
+          call.updates.provider !== undefined &&
+          call.updates.provider !== 'platinum',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   test('authoritative row conflict fails closed before a second provider sandbox can be created', async () => {

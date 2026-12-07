@@ -14,6 +14,7 @@
  * sets `source` from the credential: a person, an agent session, or an App.
  */
 
+import { abortableDelay } from '../../http/abort';
 import { backendApi } from '../../http/api-client';
 import { querySuffix } from '../../http/url';
 import { unwrap } from './shared';
@@ -288,13 +289,12 @@ export async function* tailWorkspaceEvents(
       cursor = event.cursor;
       yield event;
     }
+    if (signal?.aborted) return;
     if (page.events.length === 200) continue;
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, intervalMs);
-      signal?.addEventListener('abort', () => {
-        clearTimeout(timer);
-        resolve();
-      }, { once: true });
-    });
+    try {
+      await abortableDelay(intervalMs, signal);
+    } catch (error) {
+      if (!signal?.aborted) throw error;
+    }
   }
 }

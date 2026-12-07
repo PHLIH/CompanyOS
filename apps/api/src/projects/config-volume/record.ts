@@ -17,6 +17,7 @@ import {
   convertLegacyManifestAsync,
   hasManifestImports,
   isManifestSyntaxError,
+  legacyOpencodeConfigDir,
   manifestCandidatePaths,
   parseLegacyToml,
   parseManifestText,
@@ -313,6 +314,7 @@ async function convertLegacy(
   const conversion = await convertLegacyManifestAsync(raw, from, found.path, paths, async (path) =>
     present.has(path) ? (await readListed(reader, sizes, path))[0] : null,
   );
+  const opencodeDir = legacyOpencodeConfigDir(raw);
   return {
     content: serializeManifestObject(conversion.raw),
     legacy: {
@@ -320,6 +322,7 @@ async function convertLegacy(
       overlay: conversion.overlay,
       dropped: conversion.dropped,
       deletes: conversion.changes.filter((change) => change.action === 'delete').map((change) => change.path),
+      ...(opencodeDir ? { opencodeDir } : {}),
     },
   };
 }

@@ -18,7 +18,12 @@ export const DEFAULT_OG_IMAGE = {
 // Next.js replaces (not deep-merges) the parent `openGraph`/`twitter` objects
 // when a page defines its own, so every page-level metadata object must carry
 // the full social card — images included — or the root banner is lost.
-export function socialMetadata(title: string, description: string | undefined, url: string) {
+export function socialMetadata(
+  title: string,
+  description: string | undefined,
+  url: string,
+  image: { url: string; width: number; height: number; alt: string } = DEFAULT_OG_IMAGE,
+) {
   return {
     openGraph: {
       title,
@@ -27,7 +32,7 @@ export function socialMetadata(title: string, description: string | undefined, u
       siteName: siteMetadata.name,
       type: 'website',
       locale: 'en_US',
-      images: [DEFAULT_OG_IMAGE],
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
@@ -35,7 +40,7 @@ export function socialMetadata(title: string, description: string | undefined, u
       description,
       site: '@kortix',
       creator: '@kortix',
-      images: [DEFAULT_OG_IMAGE.url],
+      images: [image.url],
     },
   } satisfies Pick<Metadata, 'openGraph' | 'twitter'>;
 }

@@ -92,6 +92,7 @@ function decide(overrides: Record<string, unknown> = {}) {
     realUserId: ADMIN,
     authType: 'supabase',
     isPlatformAdmin: true,
+    mfaAal: 'aal2',
     path: '/v1/projects',
     // The durable-access entries are method-aware, so the default here is the
     // method they refuse. `/v1/admin/*` is refused for every method.
@@ -206,6 +207,23 @@ describe('decideImpersonation', () => {
 
   test('an unknown grant id is denied', () => {
     expect(decide({ grant: null })).toEqual({ ok: false, reason: 'grant_not_found' });
+  });
+
+  test('a session that did not pass TOTP (aal1, or no aal claim) may not act as an account', () => {
+    expect(decide({ mfaAal: 'aal1' })).toEqual({ ok: false, reason: 'mfa_required' });
+    expect(decide({ mfaAal: undefined })).toEqual({ ok: false, reason: 'mfa_required' });
+  });
+
+  test('the TOTP check runs last: a stranger at aal1 learns nothing about the grant', () => {
+    expect(decide({ mfaAal: 'aal1', grant: grantRow({ adminUserId: OTHER_ADMIN }) })).toEqual({
+      ok: false,
+      reason: 'grant_not_owned',
+    });
+    expect(decide({ mfaAal: 'aal1', grant: null })).toEqual({ ok: false, reason: 'grant_not_found' });
+    expect(decide({ mfaAal: 'aal1', isPlatformAdmin: false })).toEqual({
+      ok: false,
+      reason: 'not_platform_admin',
+    });
   });
 
   test('only a logged-in human session may act as an account', () => {
@@ -556,12 +574,15 @@ interface FakeContextOptions {
   path?: string;
   userId?: string;
   authType?: string;
+  /** The session's `aal` claim. Defaults to `aal2`; `null` leaves it unset. */
+  mfaAal?: string | null;
 }
 
 function fakeContext(options: FakeContextOptions = {}) {
   const vars = new Map<string, unknown>();
   vars.set('userId', options.userId ?? ADMIN);
   vars.set('authType', options.authType ?? 'supabase');
+  if (options.mfaAal !== null) vars.set('mfaAal', options.mfaAal ?? 'aal2');
   return {
     vars,
     req: {
@@ -663,6 +684,24 @@ describe('applyImpersonation', () => {
 
   test('an unknown grant id denies', async () => {
     await expectDenied({ header: '55555555-5555-4555-8555-555555555555' });
+  });
+
+  test('the grant owner at aal1 gets 403 admin_mfa_required and the handler never runs', async () => {
+    for (const mfaAal of ['aal1', null]) {
+      state.handlerRan = 0;
+      const out = await run({ header: GRANT, mfaAal });
+      expect(out.ok).toBe(false);
+      expect(state.handlerRan).toBe(0);
+      expect(out.context).toBeNull();
+      const error = (out as { error: { status?: number; res?: Response } }).error;
+      expect(error.status).toBe(403);
+      expect((await error.res!.clone().json()).code).toBe('admin_mfa_required');
+    }
+  });
+
+  test("another admin's grant at aal1 keeps the uniform impersonation_invalid", async () => {
+    state.grant = grantRow({ adminUserId: OTHER_ADMIN });
+    await expectDenied({ header: GRANT, mfaAal: 'aal1' });
   });
 
   test('a non-JWT credential carrying the header denies', async () => {

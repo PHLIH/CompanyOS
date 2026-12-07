@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 2000,
-  "aliases": 794,
+  "count": 2003,
+  "aliases": 795,
   "routes": [
     {
       "method": "GET",
@@ -1659,6 +1659,10 @@
     },
     {
       "method": "POST",
+      "path": "/v1/computer/link"
+    },
+    {
+      "method": "POST",
       "path": "/v1/connectors/attachments"
     },
     {
@@ -2375,6 +2379,10 @@
     {
       "method": "POST",
       "path": "/v1/p/ticket"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/p/ws-ticket"
     },
     {
       "method": "GET",
@@ -3732,6 +3740,11 @@
       "method": "POST",
       "path": "/v1/projects/:workspaceId/connections/:connectionId/oauth2/discover-resource",
       "aliasOf": "/v1/workspaces/:workspaceId/connections/:connectionId/oauth2/discover-resource"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/connections/:connectionId/oauth2/launch",
+      "aliasOf": "/v1/workspaces/:workspaceId/connections/:connectionId/oauth2/launch"
     },
     {
       "method": "POST",
@@ -5819,10 +5832,6 @@
     },
     {
       "method": "POST",
-      "path": "/v1/webhooks/sandbox/daytona"
-    },
-    {
-      "method": "POST",
       "path": "/v1/webhooks/slack"
     },
     {
@@ -6996,6 +7005,10 @@
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/connections/:connectionId/oauth2/discover-resource"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/connections/:connectionId/oauth2/launch"
     },
     {
       "method": "POST",

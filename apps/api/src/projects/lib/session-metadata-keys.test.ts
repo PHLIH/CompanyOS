@@ -10,3 +10,12 @@ test('the Space memory sync mark is server-managed on create and on PATCH', () =
     expect(PATCH_SERVER_MANAGED_SESSION_METADATA_KEYS as readonly string[]).toContain(key);
   }
 });
+
+// The agent rule gate judges a session by its trust mark: a session that could
+// write it would erase the untrusted mark (shared/session-trust.ts).
+test('the session trust mark is server-managed on create and on PATCH', () => {
+  for (const key of ['trust', 'trust_reason']) {
+    expect(SERVER_MANAGED_SESSION_METADATA_KEYS as readonly string[]).toContain(key);
+    expect(PATCH_SERVER_MANAGED_SESSION_METADATA_KEYS as readonly string[]).toContain(key);
+  }
+});

@@ -18,7 +18,7 @@ import { authorize } from '../../iam/authorize';
 import { actorForUser, credentialAgentGrant, isAgentPrincipalActor, type Actor } from '../../iam/actor';
 import { PROJECT_ACTIONS } from '../../iam/actions';
 import { toWorkspaceAction } from '@kortix/shared/workspace-actions';
-import { agentMayPerform } from '../../iam/agent-scope';
+import { agentListAllows as agentMayPerform } from '../../iam/kortix-rules';
 import { hasAccountSessionOversight } from '../../iam/session-oversight';
 import { sessionSharedThroughGroup } from '../../shared/session-group-access';
 import { resolveFeatureFlag } from '../../feature-flags/registry';
@@ -115,6 +115,11 @@ const loadSpawnAncestors = ttlMemo({
     return rows.map((row) => row.session_id);
   },
 });
+
+/** The sessions that spawned `sessionId`, nearest first (`loadSpawnAncestors`). */
+export function spawnAncestorChain(projectId: string, sessionId: string): Promise<string[]> {
+  return loadSpawnAncestors(projectId, sessionId);
+}
 
 /**
  * Is the target session an ancestor of the caller's own session? A subagent

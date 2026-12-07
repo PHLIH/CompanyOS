@@ -148,6 +148,7 @@ export {
   type LegacyRepo,
   convertLegacyManifest,
   convertLegacyManifestAsync,
+  legacyAgentPromptFiles,
   legacyFormatMessage,
   legacyFormatOf,
   legacyOpencodeConfigDir,

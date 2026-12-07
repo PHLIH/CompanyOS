@@ -35,6 +35,8 @@ export interface BrowserRequest {
   reason: string;
   requested_at: string;
   expires_at: string;
+  /** The handoff's own control link, sealed with the project's key: the only link that may act during the handoff. Never returned as stored. */
+  link?: string;
 }
 
 function parseRequest(value: unknown): BrowserRequest | null {
@@ -46,6 +48,7 @@ function parseRequest(value: unknown): BrowserRequest | null {
     reason: r.reason,
     requested_at: typeof r.requested_at === 'string' ? r.requested_at : '',
     expires_at: typeof r.expires_at === 'string' ? r.expires_at : '',
+    ...(typeof r.link === 'string' && r.link ? { link: r.link } : {}),
   };
 }
 

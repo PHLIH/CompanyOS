@@ -66,6 +66,8 @@ export const sandboxStatusEnum = kortixSchema.enum('sandbox_status', [
   'error',
 ]);
 
+// `daytona` (removed 2026-12) and `e2b` (removed 2026-10) stay in the enum:
+// historical rows still carry them. New rows default to `platinum`.
 export const sandboxProviderEnum = kortixSchema.enum('sandbox_provider', [
   'daytona',
   'platinum',
@@ -2089,7 +2091,7 @@ export const projectSessions = kortixSchema.table(
       .references(() => projects.projectId, { onDelete: 'cascade' }),
     branchName: text('branch_name').notNull(),
     baseRef: text('base_ref').default('main').notNull(),
-    sandboxProvider: sandboxProviderEnum('sandbox_provider').default('daytona').notNull(),
+    sandboxProvider: sandboxProviderEnum('sandbox_provider').default('platinum').notNull(),
     sandboxId: text('sandbox_id'),
     sandboxUrl: text('sandbox_url'),
     runtimeSessionId: text('runtime_session_id'),
@@ -3740,7 +3742,7 @@ export const sessionSandboxes = kortixSchema.table(
     sessionId: text('session_id').notNull().unique('session_sandboxes_session_id_key'),
     accountId: uuid('account_id').notNull(),
     projectId: uuid('project_id').notNull(),
-    provider: sandboxProviderEnum('provider').default('daytona').notNull(),
+    provider: sandboxProviderEnum('provider').default('platinum').notNull(),
     externalId: text('external_id'),
     baseUrl: text('base_url'),
     status: sessionSandboxStatusEnum('status').default('provisioning').notNull(),
@@ -4214,7 +4216,7 @@ export const providerEvents = kortixSchema.table(
  * custom templates have project_id set.
  *
  * Templates are provider-agnostic: the `provider` column points at which
- * backend will build the image (`daytona` today; future adapters slot in).
+ * backend will build the image (`platinum`; old rows may say `daytona`).
  * `provider_state` is a cache of the live registry state for the UI — boot
  * still asks the provider directly, so cache drift is harmless.
  *
@@ -4243,8 +4245,8 @@ export const sandboxTemplates = kortixSchema.table(
     isShared: boolean('is_shared').default(false).notNull(),
     /** Where the template came from: 'platform' | 'toml' | 'ui'. */
     source: text('source').default('toml').notNull(),
-    /** 'daytona' (others to follow). */
-    provider: text('provider').default('daytona').notNull(),
+    /** The provider the template builds on: 'platinum'. Old rows may say 'daytona'. */
+    provider: text('provider').default('platinum').notNull(),
 
     // ─── Image definition (at most one of image / dockerfilePath / dockerfileInline) ──
     /** Public Docker image reference (e.g. python:3.12-slim). */
@@ -4311,12 +4313,12 @@ export const sandboxTemplates = kortixSchema.table(
 
 /**
  * Append-only log of every snapshot build attempt. NOT consulted on session
- * boot — boot is stateless (asks Daytona directly via the content-addressed
+ * boot — boot is stateless (asks the provider directly via the content-addressed
  * name). The log exists for UI: build history, the failure error string used
  * by "Fix with agent", and proactive pre-builds tracked by the dashboard.
  *
  * Status transitions: 'building' → 'ready' | 'failed'. Never updated after a
- * terminal state. Drift with Daytona is harmless because nothing reads it on
+ * terminal state. Drift with the provider is harmless because nothing reads it on
  * the hot path.
  */
 export const projectSnapshotBuilds = kortixSchema.table(
@@ -4351,7 +4353,7 @@ export const projectSnapshotBuilds = kortixSchema.table(
 );
 
 // Durable prepare → verify → activate record for switching a project's active
-// sandbox provider (primary use: Daytona → Platinum). One row per switch
+// sandbox provider (first used for Daytona → Platinum). One row per switch
 // request; survives API restarts (a worker resumes non-terminal rows). The
 // active provider (projects.metadata.default_sandbox_provider) is only flipped
 // once `snapshot_name` is built + verified on `target_provider`. `generation`
@@ -4444,7 +4446,7 @@ export const sandboxes = kortixSchema.table(
     name: varchar('name', { length: 255 }).notNull(),
     // Historical /instances audit rows may carry retired providers. Current
     // session runtimes use the strict sandbox_provider enum.
-    provider: text('provider').default('daytona').notNull(),
+    provider: text('provider').default('platinum').notNull(),
     externalId: text('external_id'),
     status: sandboxStatusEnum('status').default('provisioning').notNull(),
     baseUrl: text('base_url').notNull(),
@@ -6248,7 +6250,7 @@ export const sandboxComputeSessions = kortixSchema.table(
     sandboxId: uuid('sandbox_id').notNull(),
     sessionId: text('session_id'),
     actorUserId: uuid('actor_user_id'),
-    provider: sandboxProviderEnum('provider').default('daytona').notNull(),
+    provider: sandboxProviderEnum('provider').default('platinum').notNull(),
     cpuCores: integer('cpu_cores').notNull(),
     memoryGb: integer('memory_gb').notNull(),
     diskGb: integer('disk_gb').notNull(),

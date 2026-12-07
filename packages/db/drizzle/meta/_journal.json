@@ -2101,6 +2101,13 @@
       "when": 1796489252266,
       "tag": "20261205164720_session_browser_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1796581780468,
+      "tag": "20261206182940_sandbox_provider_default_platinum",
+      "breakpoints": true
     }
   ]
 }

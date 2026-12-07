@@ -135,3 +135,23 @@ test('surface pages are public, and the auth flows that share their slug are not
     );
   }
 });
+
+// The scroll stories are campaign pages: an ad click from a signed-out visitor
+// must render the story, never bounce to /auth. A self-host with the landing
+// page off does not serve them.
+test('scroll stories are public, and a self-host without the landing page does not serve them', async () => {
+  const response = await middleware(new NextRequest('http://localhost:3000/stories/go-home?utm_source=x'));
+  expect(response.status).toBe(200);
+  expect(response.headers.get('x-middleware-rewrite')).toContain('/en/stories/go-home');
+
+  const previous = process.env.KORTIX_PUBLIC_DISABLE_LANDING_PAGE;
+  process.env.KORTIX_PUBLIC_DISABLE_LANDING_PAGE = 'true';
+  try {
+    const selfHost = await middleware(new NextRequest('http://localhost:3000/stories/go-home'));
+    expect(selfHost.headers.get('x-middleware-rewrite')).toBeNull();
+    expect([307, 308]).toContain(selfHost.status);
+  } finally {
+    if (previous === undefined) delete process.env.KORTIX_PUBLIC_DISABLE_LANDING_PAGE;
+    else process.env.KORTIX_PUBLIC_DISABLE_LANDING_PAGE = previous;
+  }
+});

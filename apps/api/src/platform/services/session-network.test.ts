@@ -13,9 +13,10 @@ mock.module('../../llm-gateway/sandbox-base-url', () => ({
 const { resolveSessionNetwork, providerNetworkOption } = await import('./session-network');
 
 describe('resolveSessionNetwork', () => {
-  test('omitted network is open internet: no policy for any provider', async () => {
+  test('omitted network is open internet: no policy', async () => {
     expect(await resolveSessionNetwork(null, 'platinum')).toBeUndefined();
-    expect(await resolveSessionNetwork({ residential_proxy: true }, 'daytona')).toBeUndefined();
+    expect(await resolveSessionNetwork(undefined, 'platinum')).toBeUndefined();
+    expect(await resolveSessionNetwork({ residential_proxy: true }, 'platinum')).toBeUndefined();
   });
 
   test('allow denies everything else and keeps every Kortix host the box calls', async () => {
@@ -29,7 +30,7 @@ describe('resolveSessionNetwork', () => {
     expect(await resolveSessionNetwork({ deny: ['10.0.0.0/8'] }, 'platinum')).toEqual({ allowOut: [], denyOut: ['10.0.0.0/8'] });
   });
 
-  test('a restricted network on a provider that cannot enforce it never starts', async () => {
+  test('a restricted network on any provider other than Platinum (a removed one) never starts', async () => {
     await expect(resolveSessionNetwork({ allow: [] }, 'daytona')).rejects.toThrow('[network-policy]');
     await expect(resolveSessionNetwork({ deny: ['10.0.0.0/8'] }, 'daytona')).rejects.toThrow('[network-policy]');
   });

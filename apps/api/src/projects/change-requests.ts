@@ -21,6 +21,7 @@ import { isUniqueViolation } from '../shared/postgres-errors';
 import { qualifiedColumn } from '../shared/sql-qualified-column';
 import { type TransitionResult, transitionStatus } from '../shared/status-transition';
 import { isUuid } from '../shared/validate';
+import type { ProjectReadView } from './lib/project-read-view';
 
 type ChangeRequestStatus = 'open' | 'merged' | 'closed';
 
@@ -327,6 +328,19 @@ export async function supersededByFor(
     if (next) replaced.set(row.crId, { cr_id: next.crId, number: next.number });
   }
   return replaced;
+}
+
+/**
+ * The requests a caller may read, as SQL (`readableCr` over many rows): the
+ * row test (`where`: their own, or of a session they may open) and the branch
+ * test (`refsWhere`: no base or head branch of a session they may not open).
+ * Undefined: the full view with nothing hidden.
+ */
+export function changeRequestRowsVisible(view: Pick<ProjectReadView, 'where' | 'refsWhere'>): SQL | undefined {
+  return and(
+    view.where(changeRequests.originSessionId, changeRequests.createdBy),
+    view.refsWhere(changeRequests.baseRef, changeRequests.headRef),
+  );
 }
 
 /**

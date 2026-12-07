@@ -90,6 +90,7 @@ export {
   headRefsLandedIn,
   resolveBranchAheadState,
   resolveLiveBranchTips,
+  type DiffHideAt,
 } from './git/merge';
 
 export { loadProjectConfig, readProjectSkillDescriptions } from './git/config';

@@ -24,14 +24,21 @@
  * answers `success: false` and the next command picks the same browser up.
  *
  * agent-browser hides a provider's error text, so every refusal and every
- * fallback is kept in a file that `kortix browser status` shows. The CDP URL
- * goes only to agent-browser, never to stdout of a command or a log.
+ * fallback is kept in a file that `kortix browser status` shows.
+ *
+ * The cloud browser's URL carries its access token, so it never reaches
+ * agent-browser either: each launch starts `kortix browser cdp-relay`, a
+ * detached process that relays one loopback URL to it, and agent-browser gets
+ * that loopback URL. `agent-browser get cdp-url` and agent-browser's session
+ * files show a URL that reaches nothing from outside this sandbox.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { configFilePath } from '../api/config.ts';
 import { ApiError, createApiClient } from '../api/client.ts';
+import { startCdpRelay } from '../api/sdk.ts';
+import { selfCommand } from '../onboarding/self-cli.ts';
 import { emitJson, fail, resolveProjectContext, surfaceApiError, takeFlagBool, type CtxOpts } from '../command-helpers.ts';
 import { splitHelp } from '../command-argv.ts';
 import { C, help, status } from '../style.ts';
@@ -94,15 +101,63 @@ const runAgentBrowser: Runner = (args, env) => {
   return { code: r.status ?? 1, stdout: r.stdout ?? '' };
 };
 
-/** Tests replace the agent-browser runner and the clock-free API call. */
+/** A relay's loopback URL: the only browser URL agent-browser is given. */
+const RELAY_URL = /^ws:\/\/127\.0\.0\.1:\d{1,5}\/devtools\/browser\/[0-9a-f-]{36}$/;
+/** How long the plugin waits for a relay to answer its URL. */
+const RELAY_START_MS = 5_000;
+
+/**
+ * Start `kortix browser cdp-relay` for the browser's URL: detached, so it outlives this plugin
+ * call; the URL goes on its stdin, never in an argument. Answers the relay's loopback URL.
+ */
+async function spawnRelay(upstream: string): Promise<string> {
+  const [command, ...prefix] = selfCommand();
+  const child = spawn(command!, [...prefix, 'browser', 'cdp-relay'], { detached: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  child.stdin.end(`${upstream}\n`);
+  try {
+    const line = await new Promise<string>((resolve, reject) => {
+      let text = '';
+      const timer = setTimeout(() => reject(new Error('the browser relay did not start')), RELAY_START_MS);
+      child.once('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.once('exit', () => {
+        clearTimeout(timer);
+        reject(new Error('the browser relay exited'));
+      });
+      child.stdout.on('data', (chunk: Buffer) => {
+        text += chunk.toString('utf8');
+        const end = text.indexOf('\n');
+        if (end >= 0) {
+          clearTimeout(timer);
+          resolve(text.slice(0, end));
+        }
+      });
+    });
+    const url = String((JSON.parse(line) as { url?: unknown }).url ?? '');
+    if (!RELAY_URL.test(url)) throw new Error('the browser relay answered no loopback URL');
+    return url;
+  } catch (err) {
+    child.kill();
+    throw err;
+  } finally {
+    child.stdout.destroy();
+    child.unref();
+  }
+}
+
+/** Tests replace the agent-browser runner, the clock-free API call and the relay. */
 export const deps: {
   runAgentBrowser: Runner;
   launch: (opts: CtxOpts, body: Record<string, unknown>) => Promise<LaunchAnswer>;
   close: (opts: CtxOpts, body: Record<string, unknown>) => Promise<void>;
+  relay: (upstream: string) => Promise<string>;
 } = {
   runAgentBrowser,
   launch: apiLaunch,
   close: apiClose,
+  relay: spawnRelay,
 };
 
 /** The fallback's agent-browser: no provider, its own namespace, the image's own launch settings. */
@@ -194,22 +249,32 @@ export async function browserProviderLaunch(request: Record<string, unknown>, op
       return { success: false, error: message };
     }
     // The API did not answer: the agent keeps a browser, the one in the sandbox.
-    recordNote({ outcome: 'local', reason: code ?? 'api_unreachable', message: `The cloud browser could not be reached (${message}). Using the browser inside the sandbox.` });
+    recordNote({ outcome: 'local', reason: code ?? 'api_unreachable', message: `The Agent browser could not be reached (${message}). Using the browser inside the sandbox.` });
     return launchLocal(session);
   }
   if (answer.kind === 'local') {
     recordNote({ outcome: 'local', reason: answer.reason, message: answer.message });
     return launchLocal(session);
   }
+  let cdpUrl: string;
+  try {
+    cdpUrl = await deps.relay(answer.cdp_url);
+  } catch (err) {
+    // Never the browser's own URL instead: it would reach agent-browser's output and files.
+    const message = `The Agent browser connection could not be set up in this sandbox (${err instanceof Error ? err.message : String(err)}). The next command tries again.`;
+    recordNote({ outcome: 'refused', reason: 'relay_failed', message });
+    process.stderr.write(`kortix: ${message}\n`);
+    return { success: false, error: message };
+  }
   recordNote({
     outcome: 'cloud',
     reason: null,
-    message: answer.browser === 'account' ? `The cloud browser of the Browser account ${answer.account ?? ''}`.trim() : 'This session’s cloud browser',
+    message: answer.browser === 'account' ? `The Agent browser of the Browser account ${answer.account ?? ''}`.trim() : 'This session’s Agent browser',
   });
   return {
     success: true,
     browser: {
-      cdpUrl: answer.cdp_url,
+      cdpUrl,
       directPage: false,
       metadata: { kortix_browser: answer.browser },
       cleanup: { kind: 'cloud', run_id: answer.run_id },
@@ -229,7 +294,7 @@ export async function browserProviderClose(request: Record<string, unknown>, opt
       await deps.close(opts, { run_id: request.run_id });
     } catch (err) {
       // The API's sweep deletes the browser when the session idles; a failed close costs minutes, not the browser.
-      process.stderr.write(`kortix: the cloud browser was not closed now: ${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`kortix: the Agent browser was not closed now: ${err instanceof Error ? err.message : String(err)}\n`);
     }
   }
   return { success: true };
@@ -237,9 +302,9 @@ export async function browserProviderClose(request: Record<string, unknown>, opt
 
 const HELP = help`Usage: kortix browser status [--json]
 
-This session's browser. With the workspace's cloud browser on, every
-agent-browser command drives a cloud browser that the person can watch and
-take over in the session's Cloud browser panel.
+This session's browser. With the workspace's Agent browser on, every
+agent-browser command drives an Agent browser that the person can watch and
+take over in the session's Agent browser panel.
 
 Subcommands:
   status    Where the browser runs (cloud or in this sandbox), and why the
@@ -276,6 +341,39 @@ export function browserStateLine(state: string, starting: { since: string; typic
   return Number.isFinite(left) && left > 0 ? `starting (~${left} s)` : state;
 }
 
+/** A relay with no connection for this long ends; a new launch starts another. */
+const RELAY_IDLE_MS = 5 * 60_000;
+/** A relay that agent-browser never connects to ends sooner. */
+const RELAY_FIRST_MS = 60_000;
+
+/**
+ * `kortix browser cdp-relay` (hidden, started by the provider plugin): read the browser's URL from
+ * stdin, answer `{"url": "ws://127.0.0.1:…"}` on stdout, relay until idle.
+ */
+async function runCdpRelay(): Promise<number> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  const upstream = Buffer.concat(chunks).toString('utf8').trim();
+  if (!/^wss?:\/\/\S+$/.test(upstream)) return fail('cdp-relay reads one ws:// or wss:// URL on stdin.');
+  const relay = startCdpRelay(upstream);
+  process.stdout.write(`${JSON.stringify({ url: relay.url })}\n`);
+  const started = Date.now();
+  let lastBusy = 0;
+  await new Promise<void>((resolve) => {
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (relay.connections() > 0) lastBusy = now;
+      const idle = lastBusy ? now - lastBusy > RELAY_IDLE_MS : now - started > RELAY_FIRST_MS;
+      if (idle) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 5_000);
+  });
+  relay.close();
+  return 0;
+}
+
 export async function runBrowser(argv: string[]): Promise<number> {
   const h = splitHelp(argv, HELP);
   if (h !== null) return h;
@@ -287,6 +385,7 @@ export async function runBrowser(argv: string[]): Promise<number> {
     return fail((err as Error).message);
   }
   const sub = rest.shift() ?? 'status';
+  if (sub === 'cdp-relay') return runCdpRelay();
   if (sub !== 'status') return fail(`Unknown subcommand "${sub}". Run \`kortix browser --help\`.`);
   const ctx = await resolveProjectContext({});
   if (!ctx) return 1;
@@ -302,12 +401,12 @@ export async function runBrowser(argv: string[]): Promise<number> {
     return 0;
   }
   if (!answer.enabled) {
-    process.stdout.write(`${status.info('The cloud browser is off for this workspace: agent-browser uses the browser inside this sandbox.')}\n`);
+    process.stdout.write(`${status.info('The Agent browser is off for this workspace: agent-browser uses the browser inside this sandbox.')}\n`);
   } else if (!answer.browser) {
-    process.stdout.write(`${status.info('No cloud browser yet. The first agent-browser command starts one.')}\n`);
+    process.stdout.write(`${status.info('No Agent browser yet. The first agent-browser command starts one.')}\n`);
   } else {
     const b = answer.browser;
-    const what = b.kind === 'account' ? `Browser account ${b.account ?? ''}`.trim() : 'Session cloud browser';
+    const what = b.kind === 'account' ? `Browser account ${b.account ?? ''}`.trim() : 'Session Agent browser';
     process.stdout.write(`${status.ok(`${what}: ${browserStateLine(b.state, b.starting, Date.now())}`)}\n`);
     process.stdout.write(`     ${C.dim}Network:${C.reset} ${b.proxy}${b.country ? ` (${b.country})` : ''} · ${b.headful ? 'headful' : 'headless'}\n`);
     if (b.captcha) {

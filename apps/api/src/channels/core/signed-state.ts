@@ -22,7 +22,8 @@ export type ChannelStatePurpose =
   | 'phone-media'
   | 'phone-action'
   | 'phone-audio'
-  | 'browser-account-call';
+  | 'browser-account-call'
+  | 'connector-sign-in';
 
 export interface ChannelStateEnvelope {
   exp: number;

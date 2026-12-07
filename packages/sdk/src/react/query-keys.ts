@@ -506,6 +506,9 @@ export const qk = {
     /** `listSessionPrompts` — the session's server-side prompt inbox. */
     sessionPrompts: (id: string, sessionId: string) =>
       [...qk.project.session(id, sessionId), 'prompts'] as const,
+    /** `session(pid, sid).computerStatus()` — whether the session has the person's own computer. */
+    sessionComputer: (id: string, sessionId: string) =>
+      [...qk.project.session(id, sessionId), 'computer'] as const,
     /** `getSessionTurn` — server truth about the turns running right now. */
     sessionTurn: (id: string, sessionId: string) =>
       [...qk.project.session(id, sessionId), 'turn'] as const,

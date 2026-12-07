@@ -5,8 +5,10 @@ const TICKET = 'Zm9vYmFyYmF6cXV4c2VjcmV0dGlja2V0dmFsdWU';
 const LIVE = `/v1/projects/p/artifacts/a/live?ticket=${TICKET}`;
 
 describe('URL secret redaction', () => {
-  test('the preview ticket and the App access link are credentials too', () => {
+  test('the preview ticket, the WebSocket ticket and the App access link are credentials too', () => {
     expect(redactUrlSecrets('GET /x?preview_ticket=abc&y=1')).toBe('GET /x?preview_ticket=<redacted>&y=1');
+    expect(redactUrlSecrets('GET /v1/p/sbx/8000/kortix/pty/1/connect?ws_ticket=abc.def&wake=1'))
+      .toBe('GET /v1/p/sbx/8000/kortix/pty/1/connect?ws_ticket=<redacted>&wake=1');
     expect(redactUrlSecrets('GET /x?__kortix_access=abc')).toBe('GET /x?__kortix_access=<redacted>');
   });
 

@@ -21,7 +21,8 @@ import type { FeatureFlagKey } from '../../feature-flags/registry';
 import { bearerToken } from '../../shared/bearer-token';
 import { logger } from '../../lib/logger';
 import { kortixAgentTools, toolListing } from './catalog';
-import { kortixAgentServiceForUrl, type KortixAgentService } from './host';
+import { KORTIX_CALLER_HEADER, verifyCaller } from '../../shared/in-process-caller';
+import { KORTIX_CALLER_SESSION_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
 import { readBrowserCallToken } from './browser/call-token';
 import { type AccountState, decodeAccountState, InvalidAccountToken, updateAccountState } from './state';
 import { type AgentTool, ToolInputError } from './tool';
@@ -32,13 +33,17 @@ const SERVICE_TITLES: Record<KortixAgentService, string> = {
   vault: 'Kortix Vault',
   payments: 'Kortix Agentic Payments',
   browser: 'Browser',
+  kortix: 'Kortix',
+  toolbox: 'Kortix Toolbox',
 };
 
-/** The workspace flag each service ships behind. */
-const SERVICE_FLAGS: Record<KortixAgentService, FeatureFlagKey> = {
+/** The workspace flag a service ships behind; null: it is in every workspace. */
+const SERVICE_FLAGS: Record<KortixAgentService, FeatureFlagKey | null> = {
   vault: 'agent_vault',
   payments: 'agent_payments',
   browser: 'platinum_browser',
+  kortix: null,
+  toolbox: null,
 };
 
 let flagEnabled: (projectId: string, key: FeatureFlagKey) => Promise<boolean> = projectFeatureFlagEnabled;
@@ -61,9 +66,16 @@ const UNAUTHORIZED = (description: string): Answer => ({
   headers: { 'WWW-Authenticate': `Bearer error="invalid_token", error_description="${description}"` },
 });
 
-function toolResult(output: unknown): Record<string, unknown> {
+/**
+ * The result in both MCP shapes. A file's bytes (`content_base64`, the Browser's `downloads`) go in
+ * `structuredContent` only: the text names where they are, so the answer carries them once under the
+ * gateway's answer cap.
+ */
+export function toolResult(output: unknown): Record<string, unknown> {
   const structured = output && typeof output === 'object' && !Array.isArray(output) ? (output as Record<string, unknown>) : { result: output };
-  return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured };
+  const bytes = structured.content_base64;
+  const text = typeof bytes === 'string' ? { ...structured, content_base64: `${bytes.length} base64 characters in structuredContent.content_base64` } : structured;
+  return { content: [{ type: 'text', text: JSON.stringify(text) }], structuredContent: structured };
 }
 
 const toolError = (message: string) => ({ content: [{ type: 'text', text: message }], isError: true });
@@ -78,13 +90,14 @@ export function setKortixAgentClockForTests(fn: (() => number) | null, wait?: (m
 
 type Caller = { sessionId: string | null; userId: string | null; actingAs?: boolean };
 
-async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, caller: Caller | null): Promise<Answer> {
+async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, caller: Caller | null, request: Request): Promise<Answer> {
   const name = rpc.params.name;
   if (typeof name !== 'string') return rpcError(rpc.id, -32602, 'Invalid params: name must be a tool name');
   const tool = kortixAgentTools(service).find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
   if (!tool) return rpcError(rpc.id, -32602, `Unknown tool: ${name}. tools/list names the ${SERVICE_TITLES[service]} tools.`);
-  if (!(await flagEnabled(state.projectId, SERVICE_FLAGS[service]))) {
-    return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolError(featureDisabledBody(SERVICE_FLAGS[service]).error) } };
+  const flag = SERVICE_FLAGS[service];
+  if (flag && !(await flagEnabled(state.projectId, flag))) {
+    return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolError(featureDisabledBody(flag).error) } };
   }
   const args = rpc.params.arguments && typeof rpc.params.arguments === 'object' ? (rpc.params.arguments as Record<string, unknown>) : {};
   let current = state;
@@ -97,6 +110,8 @@ async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountSta
     now: () => clock(),
     sleep: (ms: number) => sleep(ms),
     caller,
+    sessionId: request.headers.get(KORTIX_CALLER_SESSION_HEADER) || null,
+    inProcessCaller: verifyCaller(request.headers.get(KORTIX_CALLER_HEADER)),
   };
   try {
     const output = await tool.run(args, ctx);
@@ -169,7 +184,7 @@ async function answer(service: KortixAgentService, request: Request): Promise<An
     case 'tools/list':
       return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: { tools: kortixAgentTools(service).map(toolListing) } } };
     case 'tools/call':
-      return callTool(service, rpc, state, caller);
+      return callTool(service, rpc, state, caller, request);
     default:
       return rpcError(rpc.id, -32601, `Method not found: ${rpc.method}`);
   }
