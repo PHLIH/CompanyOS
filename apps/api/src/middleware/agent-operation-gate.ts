@@ -154,7 +154,7 @@ const PEOPLE_ONLY_REFUSALS: Record<string, { error: string; code?: string }> = {
   },
 };
 
-function refusal(operation: Operation, decision: KortixRuleDecision): HTTPException {
+function refusal(operation: Operation, decision: KortixRuleDecision, boundary?: AgentBoundary): HTTPException {
   const known = decision.source === 'exposure' ? PEOPLE_ONLY_REFUSALS[operation.id] : undefined;
   if (known) return json403({ ...known, operation: operation.id }, known.error);
   const code =
@@ -173,7 +173,9 @@ function refusal(operation: Operation, decision: KortixRuleDecision): HTTPExcept
       : decision.source === 'untrusted'
         ? `This session read a message from someone outside the workspace, so it may not run "${operation.id}". A person in the workspace can do it.`
         : decision.source === 'boundary'
-          ? `This agent may not configure that agent ("${operation.id}"). A person can allow it under "Configure other agents" on the agent's Kortix page.`
+          ? boundary?.kind === 'call'
+            ? `This agent may not call that agent ("${operation.id}")${boundary.unattended ? ': it runs with no person behind it' : ''}. A person can allow it under "Call other agents" on the agent's Kortix page.`
+            : `This agent may not configure that agent ("${operation.id}"). A person can allow it under "Configure other agents" on the agent's Kortix page.`
         : decision.source === 'agent_permissions'
         ? `This agent may not run "${operation.id}" (action "${operation.action}"). Add the action to its kortix_permissions, or give it a policy set on the kortix connector, in kortix.yaml.`
         : `A rule blocks "${operation.id}" for agents${decision.rule ? ` (match "${decision.rule.match}")` : ''}.`;
@@ -344,5 +346,5 @@ export async function gateAgentOperation(c: Context): Promise<Response | undefin
   c.set('operation', operation);
   if (decision.action === 'always_run') return undefined;
   if (decision.action === 'require_approval') return askThroughGateway(c, operation, path);
-  throw refusal(operation, decision);
+  throw refusal(operation, decision, boundary);
 }
