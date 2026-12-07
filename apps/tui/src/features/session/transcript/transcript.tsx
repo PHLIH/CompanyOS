@@ -305,8 +305,8 @@ export function SessionPrompts({ session, focused, width, onToast }: SessionProm
         focused={focused}
         width={width}
         toolCall={findToolCall(thread?.messages ?? [], permission.tool)}
-        onReply={(id, reply) => {
-          void session.answerPermission(id, reply).catch(fail);
+        onReply={(id, reply, message) => {
+          void session.answerPermission(id, reply, message).catch(fail);
         }}
       />
     );
