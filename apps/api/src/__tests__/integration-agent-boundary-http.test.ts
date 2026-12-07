@@ -113,3 +113,9 @@ test('with no person behind the session, starting another agent is refused by de
   const prompt = await call('POST', `/sessions/${salesSessionId}/prompts`, { text: 'synthetic' });
   expect([prompt.status, prompt.body?.code]).toEqual([403, 'agent_boundary']);
 });
+
+test('a secret write names every agent whose grant holds it; a manifest it cannot read counts as every agent → 403 agent_boundary', async () => {
+  // This workspace's repository cannot be read: the gate cannot tell who holds the secret, so it refuses.
+  const set = await call('POST', '/secrets', { name: 'SYNTHETIC_TOKEN', value: 'synthetic' });
+  expect([set.status, set.body?.code]).toEqual([403, 'agent_boundary']);
+});

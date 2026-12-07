@@ -47,7 +47,7 @@ test('every agent-config write an agent may call names whose config it changes',
     .map((op) => op.operation_id ?? '')
     .filter((id) => !AGENT_BOUNDARY_OPERATIONS.has(id));
   expect([...new Set(missing)]).toEqual([]);
-  for (const id of ['files.content.set', 'config.changes.create', 'config.restore', 'config.versions.revert', 'git.repository.replace']) {
+  for (const id of ['files.content.set', 'config.changes.create', 'config.restore', 'config.versions.revert', 'git.repository.replace', 'secrets.set', 'secrets.delete', 'secrets.strategy.set']) {
     expect(AGENT_BOUNDARY_OPERATIONS.has(id)).toBe(true);
   }
 });

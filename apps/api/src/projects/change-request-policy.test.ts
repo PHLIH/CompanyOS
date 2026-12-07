@@ -452,6 +452,15 @@ agents:
     expect(agentsChangedByConfig(plain, plain, ['src/tools/x.ts', 'README.md', 'package.json'])).toEqual([]);
   });
 
+  test('a file only an agent release ships (a skill links to it) configures every agent; without the closure it is nobody\'s', () => {
+    const plain = yaml(`
+agents:
+  worker: { skills: none }
+`);
+    expect(agentsChangedByConfig(plain, plain, ['docs/brand/voice.md'])).toEqual([]);
+    expect(agentsChangedByConfig(plain, plain, ['docs/brand/voice.md'], null, new Set(['docs/brand/voice.md']))).toEqual(['*']);
+  });
+
   test('a file the manifest references by path configures every agent unless an agent entry names it', () => {
     const referenced = yaml(`
 environments:

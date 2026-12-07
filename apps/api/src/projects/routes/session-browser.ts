@@ -41,7 +41,7 @@ import { BROWSER_COUNTRIES } from '../../connectors/kortix-agent/browser/site';
 import { requireFeatureFlag } from '../../feature-flags/http-gate';
 import { resolveFeatureFlag } from '../../feature-flags/registry';
 import { PROJECT_ACTIONS } from '../../iam';
-import { isProjectSessionPrincipal } from '../../middleware/agent-scope';
+import { getAgentGrant, isProjectSessionPrincipal } from '../../middleware/agent-scope';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { getImpersonationContext } from '../../shared/impersonation';
 import { auth, errors, json, lenientBody } from '../../openapi';
@@ -245,7 +245,15 @@ export function registerSessionBrowserRoutes(): void {
               account: connectionId,
               agentPrincipal: agentPrincipal ? { onBehalfOfUserId: agentPrincipal.onBehalfOfUserId, agentId: agentPrincipal.agentId ?? null } : null,
             });
-            return outcome.kind === 'ok' && outcome.connection.connectionId === connectionId;
+            if (outcome.kind !== 'ok' || outcome.connection.connectionId !== connectionId) return false;
+            // An agent given Browser accounts (`agent_connector_access`) runs only as those,
+            // as a gateway call does: a lease on an account taken away is not used.
+            const grant = getAgentGrant(c as never);
+            if (!grant?.agent) return true;
+            const { loadAgentConnectorAccess } = await import('../../connectors/agent-access');
+            const rows = (await loadAgentConnectorAccess(box.loaded.row.projectId, [grant.agent])).get(grant.agent) ?? [];
+            const browser = rows.filter((row) => row.slug === 'kortix-browser');
+            return browser.length === 0 || browser.some((row) => row.connectionId === connectionId);
           },
         });
         return c.json(answer, 200);

@@ -1097,6 +1097,12 @@ export type GitProxyAuth =
        * 2026-09-07 monitoring-metadata persistence incident.
        */
       agentGrant: AgentGrant | null;
+      /**
+       * The agent this credential acts as, whatever its principal: a session
+       * token, or a workspace key minted for an agent. The agent boundary
+       * decides a push to the default branch from it.
+       */
+      actingAgentGrant?: AgentGrant | null;
     }
   | { ok: false; status: number; message: string };
 
@@ -1376,6 +1382,7 @@ async function authorizeGitProxyUncached(
       // (`validateAccountToken` returns it). Only meaningful for the session
       // principal; null for the laptop-CLI-PAT user principal.
       agentGrant: sessionPrincipal ? (result.agentGrant ?? null) : null,
+      actingAgentGrant: result.agentGrant ?? null,
     };
   }
 
@@ -1491,6 +1498,7 @@ async function authorizeGitProxyUncached(
           tokenId: grantRow?.tokenId ?? null,
         },
         agentGrant: readStoredAgentGrant(grantRow?.agentGrant),
+        actingAgentGrant: readStoredAgentGrant(grantRow?.agentGrant),
       };
     }
     // Account-scoped user API key. No per-project fallback here: an API key

@@ -140,8 +140,34 @@ export async function classifyCommits(
     grantsBefore: grantsOfManifestText(baseText),
     grantsAfter: grantsOfManifestText(headText),
     secrets,
-    agentsChanged: changedPaths ? agentsChangedByConfig(baseText, headText, changedPaths, project.manifestPath) : null,
+    agentsChanged: changedPaths ? await agentsChangedWithClosure(project, repoPath, [mergeBase ?? baseSha, manifestRef], baseText, headText, changedPaths) : null,
   };
+}
+
+/**
+ * The agents a merge configures (`agentsChangedByConfig`). When nothing already
+ * counts for every agent, the files an agent's release ships at either side
+ * (`agentReleaseClosure`, such as a file a skill links to) count too. A side
+ * whose closure cannot be built answers null: the merge fails closed.
+ */
+async function agentsChangedWithClosure(
+  project: GitBackedProject,
+  repoPath: string,
+  commits: readonly string[],
+  baseText: string | null,
+  headText: string | null,
+  changedPaths: readonly string[],
+): Promise<string[] | null> {
+  const first = agentsChangedByConfig(baseText, headText, changedPaths, project.manifestPath);
+  if (first === null || first.includes('*') || changedPaths.length === 0) return first;
+  try {
+    const { agentReleaseClosure } = await import('../config-releases/builder');
+    const closure = new Set<string>();
+    for (const commit of new Set(commits)) for (const path of await agentReleaseClosure(project, repoPath, commit)) closure.add(path);
+    return agentsChangedByConfig(baseText, headText, changedPaths, project.manifestPath, closure);
+  } catch {
+    return null;
+  }
 }
 
 /**

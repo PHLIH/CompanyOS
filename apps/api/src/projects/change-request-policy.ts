@@ -247,6 +247,8 @@ export function agentsChangedByConfig(
   headText: string | null,
   changedPaths: readonly string[],
   manifestPath?: string | null,
+  /** The files the release builder lists for any agent, at either side (`agentReleaseClosure`). */
+  closure?: ReadonlySet<string>,
 ): string[] | null {
   const read = (text: string | null): Record<string, unknown> | null => {
     if (text === null || !text.trim()) return {};
@@ -327,7 +329,7 @@ export function agentsChangedByConfig(
     const file = promptFile(spec);
     if (file) attributed.add(file);
   }
-  if ([...paths].some((path) => !attributed.has(path) && configuresEveryAgent(path, before, after, manifestPath))) changed.add('*');
+  if ([...paths].some((path) => !attributed.has(path) && configuresEveryAgent(path, before, after, manifestPath, closure))) changed.add('*');
   return [...changed].sort();
 }
 
@@ -335,17 +337,24 @@ export function agentsChangedByConfig(
  * A changed file no agent entry or registry names configures every agent when
  * a config reader needs it (`config-source/config-paths.ts`: the root
  * `AGENTS.md` and `CLAUDE.md`, the fixed config folders, a file either side's
- * manifest references), or when it is a module or module-resolution file and
+ * manifest references, a file an agent's release ships such as one a skill
+ * links to), or when it is a module or module-resolution file and
  * either side runs a local tool or extension module: a tool's imports can sit
  * anywhere outside workspace content. The manifest itself is read key by key
  * above.
  */
-function configuresEveryAgent(path: string, before: Record<string, unknown>, after: Record<string, unknown>, manifestPath: string | null | undefined): boolean {
+function configuresEveryAgent(
+  path: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  manifestPath: string | null | undefined,
+  closure: ReadonlySet<string> | undefined,
+): boolean {
   if (isContentPath(path)) return false;
   const refsOf = (raw: Record<string, unknown>) => configReferences(raw);
   const [was, now] = [refsOf(before), refsOf(after)];
   const references = { files: new Set([...was.files, ...now.files]), folders: [...was.folders, ...now.folders] };
-  const kind = configPathClass(path, { manifestPath, references });
+  const kind = configPathClass(path, { manifestPath, references, ...(closure ? { closure } : {}) });
   if (kind === 'manifest') return false;
   if (kind !== null || AGENT_HOME_FOLDER.test(path)) return true;
   return MODULE_FILE.test(path) && (runsLocalModules(before) || runsLocalModules(after));

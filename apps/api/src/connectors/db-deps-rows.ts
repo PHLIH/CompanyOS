@@ -325,12 +325,14 @@ export async function connectorActionAlwaysRuns(input: {
     .from(connectors)
     .where(and(eq(connectors.projectId, principal.projectId), eq(connectors.slug, input.slug)))
     .limit(1);
-  if (!row?.enabled || !(await resolveActiveConnectorConnection(principal, row))) return false;
+  const connection = row?.enabled ? await resolveActiveConnectorConnection(principal, row) : null;
+  if (!row || !connection) return false;
   // The same resolution the gateway's /call runs: the caller's own grant when
   // it reaches the connector, else the nearest ancestor's set — a server post
   // standing in for a delegated session answers to the set that session's own
-  // call answers to, never to its own (unreaching) grant's map.
-  const setName = callPolicySetOf(principal, alias)?.name ?? null;
+  // call answers to, never to its own (unreaching) grant's map. With the
+  // agent's access rows, the resolved account's own set decides, as in /call.
+  const setName = callPolicySetOf(principal, alias, connection.connectionId)?.name ?? null;
   const [[action], connectorPolicies, projectPolicies, defaultMode, setPolicies] = await Promise.all([
     db
       .select({ risk: connectorActions.risk })

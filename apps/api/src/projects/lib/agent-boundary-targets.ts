@@ -154,6 +154,46 @@ async function fileTargets(args: Args, project: () => Promise<ProjectRow | null>
   return ref === row.defaultBranch ? ['*'] : [];
 }
 
+/**
+ * The agent a trigger body names, read as the trigger parser reads it
+ * (`parseTriggerDraft`: `normalizeTriggerEntry` flattens `on:`/`run:`, then
+ * `agent ?? agent_name`). Absent: undefined (the default agent).
+ */
+async function draftAgent(args: Args): Promise<unknown> {
+  const { normalizeTriggerEntry } = await import('@kortix/manifest-schema');
+  const body = normalizeTriggerEntry(args) as Args;
+  return body.agent ?? body.agent_name;
+}
+
+/**
+ * The agents a write to one project secret reaches: those whose `secrets`
+ * grant holds it. A secret that does not exist yet reaches only the agents
+ * that name it; one that exists also reaches every agent granted all secrets.
+ * Every agent when the manifest or the secret cannot be read.
+ */
+async function secretHolders(id: unknown, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  const handle = idOf(id);
+  const row = await project();
+  if (!handle || !row) return ['*'];
+  const manifest = await servedManifest(project);
+  if (manifest === UNREADABLE) return ['*'];
+  let exists: boolean;
+  try {
+    const [{ db }, { projectSecrets }, { and, eq, or }] = await Promise.all([import('../../shared/db'), import('@kortix/db'), import('drizzle-orm')]);
+    const [found] = await db
+      .select({ id: projectSecrets.secretId })
+      .from(projectSecrets)
+      .where(and(eq(projectSecrets.projectId, row.projectId), or(eq(projectSecrets.identifier, handle), eq(projectSecrets.name, handle.toUpperCase()))))
+      .limit(1);
+    exists = Boolean(found);
+  } catch {
+    return ['*'];
+  }
+  return agentBlocks(manifest?.raw)
+    .filter(([, block]) => (exists ? holdsSkill(block.secrets, handle) : Array.isArray(block.secrets) && block.secrets.includes(handle)))
+    .map(([name]) => name);
+}
+
 /** A session's agent, from the path's `sessionId`. */
 const pathSession: Resolver = async (args, project) => sessionAgent(args.sessionId, project);
 
@@ -222,10 +262,13 @@ const RESOLVERS: Record<string, Resolver> = {
   'agents.scope.set': async (args) => named(args.agentName),
   'agent_directory.pause.set': async (args) => named(args.name),
   'secrets.grant': async (args) => named(args.agent),
-  'triggers.create': async (args, project) => triggerAgent(args.agent, project),
+  'triggers.create': async (args, project) => triggerAgent(await draftAgent(args), project),
   'triggers.runtime.create': async (args, project) => runtimeTargetAgent(args.target, project),
   // A change may also move the trigger to another agent: both are configured.
-  'triggers.update': async (args, project) => [...(await manifestTriggerAgent(args.slug, project)), ...named(args.agent)],
+  'triggers.update': async (args, project) => {
+    const moved = await draftAgent(args);
+    return [...(await manifestTriggerAgent(args.slug, project)), ...(moved === undefined ? [] : await triggerAgent(moved, project))];
+  },
   'triggers.delete': async (args, project) => manifestTriggerAgent(args.slug, project),
   'triggers.runtime.update': async (args, project) => runtimeTriggerAgent(args.id, project),
   'triggers.runtime.delete': async (args, project) => runtimeTriggerAgent(args.id, project),
@@ -239,6 +282,10 @@ const RESOLVERS: Record<string, Resolver> = {
   'config.versions.revert': async () => ['*'],
   // A new repository replaces every agent's config at once.
   'git.repository.replace': async () => ['*'],
+  // A secret's value and delivery reach every agent whose grant holds it.
+  'secrets.set': async (args, project) => secretHolders(args.identifier ?? args.name, project),
+  'secrets.delete': async (args, project) => secretHolders(args.name, project),
+  'secrets.strategy.set': async (args, project) => secretHolders(args.identifier, project),
   // An agent's channels: a number, an inbox or a channel binding answers as that agent.
   'channels.phone.numbers.create': async (args, project) => triggerAgent(args.agent_name, project),
   'channels.phone.numbers.update': phoneNumberAgents,

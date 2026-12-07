@@ -635,9 +635,11 @@ async function gateReceivePack(
   // A push to the default branch lands without a merge, so nothing checks
   // whose config it changes: an agent pushes it only when it may configure
   // every agent (`kortix.@agents`). Otherwise its own branch and a change
-  // request, whose merge checks each agent it changes.
-  if (denials.length === 0 && toDefault.length > 0 && refCaller.agentGrant?.agent) {
-    const boundary = await decideAgentBoundaryFor(auth.project.projectId, refCaller.agentGrant, ['*']);
+  // request, whose merge checks each agent it changes. The agent is the one
+  // the credential acts as: a session token, or a workspace key minted for it.
+  const actingGrant = refCaller.agentGrant?.agent ? refCaller.agentGrant : (auth.actingAgentGrant ?? null);
+  if (denials.length === 0 && toDefault.length > 0 && actingGrant?.agent) {
+    const boundary = await decideAgentBoundaryFor(auth.project.projectId, actingGrant, ['*']);
     if (boundary.action !== 'always_run') {
       for (const u of parsed.updates) {
         denials.push({
