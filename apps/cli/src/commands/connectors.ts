@@ -1292,7 +1292,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
         // A computer is paired on the machine itself, never through `connect`.
         const isComputer = slug === 'computer';
         const note = isComputer
-          ? 'No computer is connected. Connect one from the Kortix desktop app, or run `npx @kortix/agent-tunnel connect` on the computer.'
+          ? 'No computer is connected. Connect one from the Kortix desktop app, or run `kortix computer connect` on the computer.'
           : `No account on "${slug}" that you can use here. If 'kortix connectors ls' lists one, it is not shared with this session: ask its owner to share it. Otherwise run 'kortix connectors connect ${slug} --owner me'.`;
         if (json) {
           // Byte-identical to the gateway face agents already parse.

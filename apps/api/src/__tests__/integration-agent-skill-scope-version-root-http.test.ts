@@ -15,10 +15,12 @@
  * - At `rootNotYaml`, OUT reads neither old path: `valid`, the newest earlier
  *   commit whose manifest is YAML, names them, as the head config reads a
  *   head that is not YAML.
- * - At every commit, OUT does not read `skills/<K>/SKILL.md`: no manifest
- *   that applies there names K, so K is the Kortix skill there, as the head
- *   config lists it. At `noGood` no earlier manifest applies.
- * - IN and the owner read every file.
+ * - At `valid`, `rootNotYaml` and `none`, OUT does not read
+ *   `skills/<K>/SKILL.md`: no manifest that applies there names K, so K is the
+ *   Kortix skill there, as the head config lists it.
+ * - At `noGood` no earlier manifest parses, so the config there cannot decide
+ *   the scope, as a head in repair mode: OUT and IN read only `kortix.yaml`.
+ * - The owner reads every file.
  */
 import { afterAll, beforeAll, describe, test } from 'bun:test';
 import { K, NOT_YAML, OLD_FILES, OLD_ROOT, scopedCommits, type ScopedCommits } from './helpers/agent-skill-scope-commits';
@@ -48,6 +50,12 @@ describe('a commit whose manifest is not YAML', () => {
 
 describe('a Kortix skill at a commit that does not name it', () => {
   test('its folder is hidden at a commit with a manifest, with a root that is not YAML, and with no manifest', async () => {
-    for (const commit of ['valid', 'rootNotYaml', 'noGood', 'none']) await w.expectHidden(commit, `skills/${K}/SKILL.md`);
+    for (const commit of ['valid', 'rootNotYaml', 'none']) await w.expectHidden(commit, `skills/${K}/SKILL.md`);
+  });
+});
+
+describe('a commit whose manifest is not YAML, with no earlier manifest that parses', () => {
+  test('a member the scope applies to reads only the root manifest there', async () => {
+    await w.expectNoFile('noGood');
   });
 });

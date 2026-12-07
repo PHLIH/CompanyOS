@@ -21,6 +21,8 @@ import type * as SL from '../../api-contract/src/session-log';
 import type * as MA from '../../api-contract/src/multi-agent';
 import type * as TC from '../../api-contract/src/kortix-tool-card';
 import type * as RR from '../../api-contract/src/runtime-relay';
+import type * as CL from '../../api-contract/src/computer-link';
+import type { SessionComputerStatus, SessionComputerUnavailableReason } from './core/session/computer-status';
 import type { RuntimeCapability, RuntimeThreadStatus } from './index';
 import type { SessionWorkingVerdict } from './core/session/working-server';
 import type {
@@ -122,6 +124,12 @@ export function contractDrift(): void {
   fits<RuntimeThreadStatus>(wire<RR.RuntimeThreadStatus>());
   // The turn verdict `kortix.control.turn` carries.
   fits<SessionWorkingVerdict>(wire<C.SessionWorking>());
+  // `GET /kortix/computer` (the daemon's `ComputerLinkStatus`): both directions, so the copy stays equal.
+  fits<SessionComputerStatus>(wire<CL.ComputerLinkStatus>());
+  fits<CL.ComputerLinkStatus>(wire<SessionComputerStatus>());
+  noPhantom<NoPhantom<SessionComputerStatus, CL.ComputerLinkStatus>>();
+  fits<SessionComputerUnavailableReason>(wire<CL.ComputerLinkUnavailable>());
+  fits<CL.ComputerLinkUnavailable>(wire<SessionComputerUnavailableReason>());
   noPhantom<NoPhantom<SessionWorkingVerdict, C.SessionWorking>>();
 
   fits<ProjectSession>(wire<C.ProjectSession>());

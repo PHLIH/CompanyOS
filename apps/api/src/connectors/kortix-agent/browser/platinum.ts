@@ -124,6 +124,15 @@ export function replicating(error: unknown): error is BrowserPlatformError {
   return error.details.state === 'replicating' || (error.details.state === undefined && /being copied/.test(error.message));
 }
 
+/**
+ * Platinum asks for a retry: a create refused while its browser image is set up after a release
+ * (`503 browser_template_unavailable`, "try again in a minute"), or another 503 that names when to
+ * retry. Nothing was made; the same create succeeds later.
+ */
+export function retryLater(error: unknown): error is BrowserPlatformError {
+  return error instanceof BrowserPlatformError && error.status === 503 && (error.code === 'browser_template_unavailable' || error.details.retryAfterS !== undefined);
+}
+
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 /** Statuses of a browser that still exists and may run again. */
@@ -148,7 +157,7 @@ async function call<T>(
   method: string,
   path: string,
   body?: unknown,
-  opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[] } = {},
+  opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[]; raw?: Uint8Array<ArrayBuffer>; bytes?: boolean } = {},
 ): Promise<{ status: number; body: T }> {
   const base = (config.PLATINUM_API_URL || '').replace(/\/+$/, '');
   const key = config.PLATINUM_API_KEY || '';
@@ -156,13 +165,14 @@ async function call<T>(
   await awaitPlatinumWriteSlot(method);
   const headers: Record<string, string> = { Authorization: `Bearer ${key}`, 'User-Agent': 'kortix-api/browser-connector' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.raw) headers['Content-Type'] = 'application/octet-stream';
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
   let res: Response;
   try {
     res = await fetchImpl(`${base}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: opts.raw ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
   } catch (error) {
@@ -173,6 +183,7 @@ async function call<T>(
       timedOut ? 'platinum_timeout' : 'platinum_unreachable',
     );
   }
+  if (opts.bytes && res.ok) return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) as T };
   const text = await res.text();
   let parsed: unknown = null;
   try {
@@ -243,17 +254,21 @@ export async function createBrowser(input: CreateBrowserInput): Promise<Platinum
   };
   // Optional create fields a Platinum may refuse: `captcha` (not granted to the org, no solver set up,
   // or older than the field) and `mode: "auto"` (not granted, or older). The create is retried without
-  // the refused field and the refusal is remembered, so later creates do not ask first. A refusal comes
-  // before Platinum makes anything, so the same Idempotency-Key is free for the retry.
+  // the refused field. A refusal Platinum repeats is remembered for a while, so later creates do not ask
+  // first; an answer that shows the field granted forgets it. A refusal comes before Platinum makes
+  // anything, so the same Idempotency-Key is free for the retry.
   let fields = input.fields;
   for (const field of OPTIONAL_FIELDS) if (field.asked(fields) && field.refusedUntil > Date.now()) fields = field.strip(fields);
   for (;;) {
     try {
-      return await post(fields);
+      const browser = await post(fields);
+      for (const field of OPTIONAL_FIELDS) if (field.granted?.(browser)) field.refusedUntil = 0;
+      return browser;
     } catch (error) {
       const field = OPTIONAL_FIELDS.find((f) => f.asked(fields) && f.refused(error));
       if (!field) throw error;
-      field.refusedUntil = Date.now() + REFUSAL_MEMO_MS;
+      const memoMs = field.memoMs(error);
+      if (memoMs > 0) field.refusedUntil = Date.now() + memoMs;
       fields = field.strip(fields);
     }
   }
@@ -266,11 +281,12 @@ export async function createBrowser(input: CreateBrowserInput): Promise<Platinum
  */
 export function captchaRefused(error: unknown): boolean {
   if (!(error instanceof BrowserPlatformError)) return false;
-  return (
-    (error.status === 403 && error.code === 'captcha_solving_not_enabled') ||
-    (error.status === 503 && error.code === 'captcha_solving_unavailable') ||
-    (error.status === 400 && /unrecognized key[^"]*"captcha"/i.test(error.message))
-  );
+  return captchaNotGranted(error) || (error.status === 503 && error.code === 'captcha_solving_unavailable');
+}
+
+/** The captcha refusals Platinum repeats until an operator changes something: not granted, or an older Platinum. */
+function captchaNotGranted(error: BrowserPlatformError): boolean {
+  return (error.status === 403 && error.code === 'captcha_solving_not_enabled') || (error.status === 400 && /unrecognized key[^"]*"captcha"/i.test(error.message));
 }
 function withoutCaptcha(fields: Record<string, unknown>): Record<string, unknown> {
   const { captcha: _captcha, ...rest } = fields;
@@ -322,17 +338,34 @@ function withoutAuto(fields: Record<string, unknown>): Record<string, unknown> {
   return rest;
 }
 
-/** How long a refusal is remembered, so every create does not ask again first. */
+/** How long a refusal of `mode: "auto"` is remembered, so every create does not ask again first. */
 const REFUSAL_MEMO_MS = 10 * 60_000;
+/**
+ * A captcha refusal is remembered for a minute at most, and only one Platinum repeats (not granted,
+ * or an older Platinum): an org's grant can come at any moment, and solving must not stay off for
+ * 10 minutes after it, nor after one passing refusal (no solver this instant: only that create goes without).
+ */
+export const CAPTCHA_REFUSAL_MEMO_MS = 60_000;
 /** The create fields Platinum may refuse, and until when a refusal of each is remembered. */
 const OPTIONAL_FIELDS: Array<{
   asked: (fields: Record<string, unknown>) => boolean;
   refused: (error: unknown) => boolean;
   strip: (fields: Record<string, unknown>) => Record<string, unknown>;
+  /** How long this refusal is remembered; 0: only this create goes without the field. */
+  memoMs: (error: unknown) => number;
+  /** A create answer that shows the field granted: the refusal is forgotten. */
+  granted?: (browser: PlatinumBrowser) => boolean;
   refusedUntil: number;
 }> = [
-  { asked: (f) => f.captcha !== undefined, refused: captchaRefused, strip: withoutCaptcha, refusedUntil: 0 },
-  { asked: (f) => f.mode === 'auto', refused: autoRefused, strip: withoutAuto, refusedUntil: 0 },
+  {
+    asked: (f) => f.captcha !== undefined,
+    refused: captchaRefused,
+    strip: withoutCaptcha,
+    memoMs: (error) => (error instanceof BrowserPlatformError && captchaNotGranted(error) ? CAPTCHA_REFUSAL_MEMO_MS : 0),
+    granted: (browser) => browser.captcha?.solve === 'auto',
+    refusedUntil: 0,
+  },
+  { asked: (f) => f.mode === 'auto', refused: autoRefused, strip: withoutAuto, memoMs: () => REFUSAL_MEMO_MS, refusedUntil: 0 },
 ];
 /** Tests start with no refusal remembered. */
 export function resetCreateRefusalsForTests(): void {
@@ -400,6 +433,53 @@ export async function saveProfile(browserId: string, profileId: string): Promise
  * Resume a paused browser (an idle timeout paused it) and wait up to `timeoutMs`
  * for Chromium. A browser already running answers as it is.
  */
+/** A file in a browser, as Platinum's files API lists it (GET /v1/browsers/:id/downloads, POST /uploads). */
+export interface BrowserFile {
+  name: string;
+  size: number;
+  sha256: string;
+  mime: string;
+  created_at: string;
+}
+
+/** A file's bytes take longer than an API call: up to 25 MB each way. */
+const FILE_TIMEOUT_MS = 120_000;
+
+/**
+ * Put a file in for a page to upload (POST /v1/browsers/:id/uploads?name=). Platinum answers with
+ * its path in the browser: give that to DOM.setFileInputFiles (`agent-browser upload <selector>
+ * <path>`), the one path a restricted browser's clients may name there.
+ */
+export async function putBrowserUpload(browserId: string, name: string, bytes: Uint8Array<ArrayBuffer>): Promise<BrowserFile & { path: string }> {
+  const { body } = await call<BrowserFile & { path: string }>('POST', `/v1/browsers/${browserId}/uploads?name=${encodeURIComponent(name)}`, undefined, {
+    raw: bytes,
+    timeoutMs: FILE_TIMEOUT_MS,
+  });
+  return body;
+}
+
+/** What the browser's pages downloaded (GET /v1/browsers/:id/downloads), and the downloads still running. */
+export async function listBrowserDownloads(
+  browserId: string,
+): Promise<{ downloads: BrowserFile[]; running: Array<{ name: string; received_bytes: number; total_bytes: number }> }> {
+  const { body } = await call<{ downloads?: BrowserFile[]; running?: Array<{ name: string; received_bytes: number; total_bytes: number }> }>(
+    'GET',
+    `/v1/browsers/${browserId}/downloads`,
+    undefined,
+    { timeoutMs: FILE_TIMEOUT_MS },
+  );
+  return { downloads: body?.downloads ?? [], running: body?.running ?? [] };
+}
+
+/** One download, whole (GET /v1/browsers/:id/downloads/:name). */
+export async function readBrowserDownload(browserId: string, name: string): Promise<Uint8Array> {
+  const { body } = await call<Uint8Array>('GET', `/v1/browsers/${browserId}/downloads/${encodeURIComponent(name)}`, undefined, {
+    bytes: true,
+    timeoutMs: FILE_TIMEOUT_MS,
+  });
+  return body;
+}
+
 export async function resumeBrowser(browserId: string, timeoutMs = 60_000): Promise<PlatinumBrowser> {
   const res = await call<PlatinumBrowser>('POST', `/v1/browsers/${encodeURIComponent(browserId)}/resume`, {}, { timeoutMs, okStatuses: [409] });
   return res.body;
@@ -655,16 +735,99 @@ async function cdpRound(cdpUrl: string, timeoutMs: number): Promise<boolean> {
   }
 }
 
+/** The page a browser showed when it was read: its address and title. */
+export interface BrowserPage {
+  url: string;
+  title: string;
+  read_at: string;
+}
+
+/** A page-read URL lives this long; it is used until a minute before it ends. */
+const PAGE_READ_URL_TTL_S = 600;
+// replica-local: one CDP URL per running browser for reading its page, minted at most once per URL lifetime.
+const pageReadUrls = new Map<string, { cdpUrl: string; until: number }>();
+
+/**
+ * The page a running browser shows (CDP `Target.getTargets`): the http(s) page a client is
+ * attached to (the agent's agent-browser), else the first http(s) page. Platinum's REST API does
+ * not report the page. One CDP URL per browser is minted and kept (a write, once per 9 minutes);
+ * each read is one socket and one call (70–90 ms against Platinum Dev, 2026-12-05). Never call it on
+ * a paused browser: a connection wakes it. Null when it has no such page or did not answer in time.
+ */
+export async function currentPage(browserId: string, timeoutMs = 2_000): Promise<BrowserPage | null> {
+  if (fakeTransport) return null;
+  const now = Date.now();
+  let held = pageReadUrls.get(browserId);
+  if (!held || held.until <= now) {
+    for (const [id, entry] of pageReadUrls) if (entry.until <= now) pageReadUrls.delete(id);
+    const minted = await mintCdpUrl(browserId, PAGE_READ_URL_TTL_S).catch(() => null);
+    if (!minted) return null;
+    held = { cdpUrl: minted.cdp_url, until: now + (PAGE_READ_URL_TTL_S - 60) * 1_000 };
+    pageReadUrls.set(browserId, held);
+  }
+  const answer = await cdpCall(held.cdpUrl, 'Target.getTargets', timeoutMs).catch(() => 'refused' as const);
+  // A rotated URL (a Browser account closed, ./session.ts) is refused: the next read mints again. A late
+  // answer keeps the URL, so a slow browser costs no write per poll.
+  if (answer === 'refused') pageReadUrls.delete(browserId);
+  const targets = answer === 'refused' ? null : answer;
+  const pages = ((targets?.targetInfos ?? []) as Array<{ type?: string; url?: string; title?: string; attached?: boolean }>).filter(
+    (t) => t.type === 'page' && /^https?:/i.test(t.url ?? ''),
+  );
+  const page = pages.find((t) => t.attached) ?? pages[0];
+  return page ? { url: page.url ?? '', title: page.title ?? '', read_at: new Date().toISOString() } : null;
+}
+
+/** One browser-level CDP call over a fresh socket: its result; `refused` when the socket closed first; null when late or an error. */
+async function cdpCall(cdpUrl: string, method: string, timeoutMs: number): Promise<Record<string, unknown> | 'refused' | null> {
+  const ws = new WebSocket(cdpUrl);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const answer = new Promise<Record<string, unknown> | 'refused' | null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+    ws.onerror = () => resolve('refused');
+    ws.onclose = () => resolve('refused');
+    ws.onopen = () => ws.send(JSON.stringify({ id: 1, method }));
+    ws.onmessage = (event) => {
+      try {
+        const message = JSON.parse(String(event.data)) as { id?: unknown; result?: Record<string, unknown>; error?: unknown };
+        if (message.id === 1) resolve(message.error ? null : (message.result ?? {}));
+      } catch {
+        // not a reply
+      }
+    };
+  });
+  try {
+    return await answer;
+  } finally {
+    if (timer) clearTimeout(timer);
+    try {
+      ws.close();
+    } catch {
+      // already closed
+    }
+  }
+}
+
 // ─── live view and handoff (the session browser, ./session.ts) ──────────────
 
 /** What a live link lets its viewer do (browsers-manage.md "Share a live view"). */
 export type LiveMode = 'view' | 'control' | 'drive';
 export const LIVE_MODES: readonly LiveMode[] = ['view', 'control', 'drive'];
 
-/** A live link of any mode, for one viewer. Never stored or logged: whoever holds the URL holds the link. */
-export async function mintLiveLink(browserId: string, mode: LiveMode, ttlSeconds: number): Promise<LiveLink> {
-  const res = await call<LiveLink>('POST', `/v1/browsers/${encodeURIComponent(browserId)}/live-url`, { mode, ttl_seconds: ttlSeconds });
-  return res.body;
+/**
+ * A live link of any mode, for one viewer. Never stored or logged: whoever holds the URL holds the link.
+ * With `handoffId` (the browser's active handoff) the link is the handoff's own: its page says the viewer
+ * has control and offers Done. A Platinum older than that field refuses it: the same link without it.
+ */
+export async function mintLiveLink(browserId: string, mode: LiveMode, ttlSeconds: number, opts: { handoffId?: string | null } = {}): Promise<LiveLink> {
+  const path = `/v1/browsers/${encodeURIComponent(browserId)}/live-url`;
+  if (opts.handoffId) {
+    try {
+      return (await call<LiveLink>('POST', path, { mode, ttl_seconds: ttlSeconds, handoff_id: opts.handoffId })).body;
+    } catch (error) {
+      if (!(error instanceof BrowserPlatformError && error.status === 400 && /handoff_id/.test(error.message))) throw error;
+    }
+  }
+  return (await call<LiveLink>('POST', path, { mode, ttl_seconds: ttlSeconds })).body;
 }
 
 /**

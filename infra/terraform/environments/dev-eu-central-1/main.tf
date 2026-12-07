@@ -166,9 +166,10 @@ module "api" {
   private_subnet_ids = module.network.egress_subnet_ids
   assign_public_ip   = true
 
-  image           = var.api_image
-  container_port  = var.container_port
-  certificate_arn = one(module.certificate[*].certificate_arn)
+  image               = var.api_image
+  container_port      = var.container_port
+  certificate_arn     = one(module.certificate[*].certificate_arn)
+  listener_ssl_policy = var.api_listener_ssl_policy
   environment = merge(var.api_environment, {
     LLM_GATEWAY_PROXY_TARGET = "https://gateway-dev-euc1.kortix.com"
   })

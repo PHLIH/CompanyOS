@@ -782,10 +782,10 @@ test('under an act-as grant every kortix_browser tool but status is refused; a n
 test('the flag off refuses every tool, naming the feature', async () => {
   await setFlag(false);
   try {
-    expect(refusal(await call(SESSION_A, 'open'))).toContain('Platinum browser is not enabled');
+    expect(refusal(await call(SESSION_A, 'open'))).toContain('Agent browser is not enabled');
     // With no account too: no fresh browser opens.
     const before = browsers;
-    expect(refusal(await call(SESSION_A, 'open', {}, null))).toContain('Platinum browser is not enabled');
+    expect(refusal(await call(SESSION_A, 'open', {}, null))).toContain('Agent browser is not enabled');
     expect(browsers).toBe(before);
   } finally {
     await setFlag(true);
@@ -977,7 +977,7 @@ test('create_account with a site: the agent gets the person\'s sign-in page, the
     expect(connection).toMatchObject({ ownerType: 'member', ownerId: OWNER, createdBy: OWNER });
     expect(await accountRow(connectionId)).toMatchObject({ state: 'connecting', leaseKind: 'connect', leaseHolder: `user:${OWNER}` });
     // The agent ends its turn: Done resumes it (no follow-up of its own). Open refuses until the person pressed Done.
-    expect(created.next).toContain('Kortix resumes you when they press Done');
+    expect(created.next).toContain('never mention timers, waking or schedules');
     expect(output(await callInEmpty('status', {}, { account: connectionId }))).toMatchObject({ state: 'connecting' });
     expect(refusal(await callInEmpty('open', {}, { account: connectionId }))).toContain('browser_account_not_connected');
     const steers = () =>

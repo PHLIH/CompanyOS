@@ -13,6 +13,7 @@
  * - The owner's reads load no config and read no parent commit: the scope
  *   returns before any of them for a caller who sees every object.
  * - The config at a commit is its manifest alone: no SKILL.md is read there.
+ *   The commit the saved config summary names reads no second config.
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { ODD_TEXT, scopedWorkspace, type ScopedWorkspace, type Who } from './helpers/agent-skill-scope-workspace';
@@ -145,13 +146,19 @@ describe('a caller who sees every object', () => {
 
 describe('the config at a commit', () => {
   test("a scoped-out member's commit diff reads each commit's manifest and no SKILL.md at a commit", async () => {
+    const headConfig = spyOn(configSummary, 'savedProjectConfig');
     const versionConfig = spyOn(resourceConfigAt, 'declaredResourcesAt');
     const read = spyOn(repoFiles, 'readRepoFile');
     const prefetched = spyOn(repoFiles, 'prefetchRepoFiles');
     try {
       const res = await w.jsonAs('OUT', `/commits/${w.headSha}/diff`);
       expect(res.status).toBe(200);
-      expect(versionConfig.mock.calls.map((call) => call[1]).sort()).toEqual([w.headSha, w.oldSha].sort());
+      // The saved summary is the config at the commit it names: that commit reads no second config. Each other commit reads its own.
+      type Saved = Awaited<ReturnType<typeof configSummary.savedProjectConfig>>;
+      const named = (await Promise.all(headConfig.mock.results.map((result) => result.value as Promise<Saved>))).map((saved) => saved?.sourceCommit ?? null);
+      const own = [w.headSha, w.oldSha].filter((sha) => !named.includes(sha)).sort();
+      expect(own).toContain(w.oldSha);
+      expect(versionConfig.mock.calls.map((call) => call[1]).sort()).toEqual(own);
       // The head config reads at the branch; a read at either commit is a version config's.
       const atCommit = (ref: unknown) => ref === w.headSha || ref === w.oldSha;
       const skillReads = [
@@ -160,6 +167,7 @@ describe('the config at a commit', () => {
       ];
       expect(skillReads).toEqual([]);
     } finally {
+      headConfig.mockRestore();
       versionConfig.mockRestore();
       read.mockRestore();
       prefetched.mockRestore();

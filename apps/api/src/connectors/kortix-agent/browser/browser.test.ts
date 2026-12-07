@@ -4,7 +4,7 @@
  * lease, the per-call token that names the account and the session, and the
  * browser Kortix asks Platinum for.
  */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
 process.env.API_KEY_SECRET ||= 'browser-accounts-test-secret-0123456789abcdef';
 // Config is read once, at import: name a Platinum org before anything loads it.
@@ -17,6 +17,7 @@ const settingsModule = await import('./settings');
 const { DEFAULT_BROWSER_SETTINGS, browserCreateFields, identityChanges, parseBrowserSettings, parseCustomProxy, readCustomProxySecret, settingsFromStored, settingsToStored } = settingsModule;
 const { mintBrowserCallToken, readBrowserCallToken } = await import('./call-token');
 const platinum = await import('./platinum');
+const { captchaForAgent } = await import('./captcha');
 const { asAccountError } = await import('./accounts');
 
 describe('the sign-in page of an account', () => {
@@ -336,6 +337,58 @@ describe('the browser Kortix asks Platinum for', () => {
     platinum.resetCreateRefusalsForTests();
   });
 
+  test('captcha: a not-granted refusal is remembered at most a minute, a passing one not at all, and a grant is asked for again', async () => {
+    platinum.resetCreateRefusalsForTests();
+    const seen: Array<unknown> = [];
+    let answer: 'not_granted' | 'granted' | 'no_solver' = 'not_granted';
+    let defaultCaptcha: unknown = null;
+    platinum.setPlatinumBrowsersFetchForTests(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      seen.push(body.captcha);
+      if (body.captcha && answer === 'not_granted') return Response.json({ error: 'captcha solving is not enabled for this organization', code: 'captcha_solving_not_enabled' }, { status: 403 });
+      if (body.captcha && answer === 'no_solver') return Response.json({ error: 'no solver right now', code: 'captcha_solving_unavailable' }, { status: 503 });
+      return Response.json({ id: 'brw_1', status: 'running', sandbox_id: 'sbx_1', cdp_url: 'wss://cdp.invalid/x', captcha: body.captcha ?? defaultCaptcha }, { status: 201 });
+    });
+    const input = { profileId: null, fields: { captcha: { solve: 'auto', max_solves: 25 } }, maxDurationMinutes: 70, metadata: {}, idempotencyKey: 'kortix-agent-x-9', waitMs: 5_000 };
+    const t0 = Date.parse('2026-12-07T01:00:00Z');
+    try {
+      setSystemTime(new Date(t0));
+      await platinum.createBrowser(input);
+      expect(seen).toEqual([{ solve: 'auto', max_solves: 25 }, undefined]);
+      // Remembered: within the minute, creates go without asking.
+      seen.length = 0;
+      setSystemTime(new Date(t0 + 30_000));
+      await platinum.createBrowser(input);
+      expect(seen).toEqual([undefined]);
+      // The org is granted; the first create after the minute asks again and gets it.
+      answer = 'granted';
+      seen.length = 0;
+      setSystemTime(new Date(t0 + platinum.CAPTCHA_REFUSAL_MEMO_MS + 1_000));
+      expect(await platinum.createBrowser(input)).toMatchObject({ captcha: { solve: 'auto' } });
+      expect(seen).toEqual([{ solve: 'auto', max_solves: 25 }]);
+      // A passing refusal (no solver this instant): this create goes without, the next one asks again.
+      answer = 'no_solver';
+      seen.length = 0;
+      await platinum.createBrowser(input);
+      await platinum.createBrowser(input);
+      expect(seen).toEqual([{ solve: 'auto', max_solves: 25 }, undefined, { solve: 'auto', max_solves: 25 }, undefined]);
+      // A create answer that shows captcha auto forgets a remembered refusal at once.
+      answer = 'not_granted';
+      seen.length = 0;
+      await platinum.createBrowser(input);
+      expect(seen).toEqual([{ solve: 'auto', max_solves: 25 }, undefined]);
+      defaultCaptcha = { solve: 'auto' };
+      await platinum.createBrowser({ ...input, fields: {} });
+      answer = 'granted';
+      seen.length = 0;
+      await platinum.createBrowser(input);
+      expect(seen).toEqual([{ solve: 'auto', max_solves: 25 }]);
+    } finally {
+      setSystemTime();
+      platinum.resetCreateRefusalsForTests();
+    }
+  });
+
   test('a create still starting is not a failure: Platinum still on it, or this call stopped waiting', async () => {
     platinum.setPlatinumBrowsersFetchForTests(async () => Response.json({ error: 'still running', code: 'in_progress' }, { status: 409 }));
     const input = { profileId: 'bpf_1', fields: {}, maxDurationMinutes: 25, metadata: {}, idempotencyKey: 'kortix-connect-x-2', waitMs: 50 };
@@ -375,5 +428,22 @@ describe('the browser Kortix asks Platinum for', () => {
     const failed = asAccountError(await platinum.saveProfile('brw_01abc', 'bpf_01def').catch((e) => e));
     expect(failed).toMatchObject({ status: 502, code: 'browser_account_platform_error' });
     expect(failed.message).not.toContain('brw_01abc');
+  });
+});
+
+describe('what the agent reads about captcha auto', () => {
+  const note = (last: Parameters<typeof captchaForAgent>[0] extends infer V ? (V extends { last: infer L } ? L : never) : never) =>
+    String(captchaForAgent({ mode: 'auto', solved: 0, last })?.captcha_note);
+  const challenge = (status: string, code: string | null = null) => ({ type: 'recaptcha_v2', status, code, host: 'www.google.com', at: '2026-12-07T00:49:31Z' });
+
+  test('never click it and carry on: a solved captcha can still look unticked, and waiting for it to go away waits forever', () => {
+    for (const last of [null, challenge('pending'), challenge('solved'), challenge('failed', 'timeout')]) {
+      expect(note(last)).toContain('Never click a captcha, its box or its pictures: carry on with the task (submit the form, press its button)');
+      expect(note(last)).not.toContain('stays up');
+    }
+    expect(note(challenge('pending'))).toContain('run status again in 15 s, then carry on');
+    expect(note(challenge('solved'))).toContain('The latest one is solved: carry on now.');
+    expect(note(challenge('failed', 'timeout'))).toContain('The latest one failed (timeout): call request_human.');
+    expect(note(null)).toContain('pending, wait 15 s and try again; failed, call request_human');
   });
 });

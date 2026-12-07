@@ -139,6 +139,8 @@ export { SERVER_MANAGED_SESSION_METADATA_KEYS } from './lib/session-metadata-key
 
 // The shutdown hand-back of lifecycle claims (consumed by bootstrap.ts).
 export { handBackClaims } from './session-lifecycle/claim-handover';
+// A box reported ready: a composer's first prompt it did not take goes to the drain now (boot-timeline route).
+export { recoverUnadmittedBootClaim, releaseBootHold } from './session-lifecycle/boot-claim';
 
 // Trigger + manifest helpers (consumed by channels and connectors).
 export {

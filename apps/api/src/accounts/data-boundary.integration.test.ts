@@ -119,6 +119,7 @@ afterAll(async () => {
   await removeSeeded([team]);
 });
 
+/** A `daytona` row models a box from before Daytona's removal: the enum still holds the value. */
 const sandbox = (provider: 'platinum' | 'daytona', status: 'active' | 'stopped' | 'archived', metadata: Record<string, unknown> = {}) => {
   const sandboxId = crypto.randomUUID();
   return db

@@ -23,6 +23,8 @@ const catalog = {
     "verifyAgain": "Verify GitHub again",
     "verify": "Verify GitHub access",
     "noInstallation": "No Kortix App installation is available for this repository owner. Add the repository to the App installation in GitHub, then verify again.",
+    "enterRepositoryUrl": "Enter the repository URL to choose its App installation.",
+    "installApp": "Install the Kortix App on GitHub",
     "installation": "GitHub App installation",
     "selectInstallation": "Select installation",
     "manifestRequirement": "The new repository needs {manifest} on its default branch. Stop active sessions and close open change requests first.",
@@ -310,7 +312,7 @@ const catalog = {
       "repositoryLabel": "Repository",
       "loadingOptions": "Loading repository options…",
       "managedUnavailable": "Kortix-managed repositories are not available on this instance. A platform admin sets this up in the admin console.",
-      "githubAfterCreate": "To use your own GitHub for later workspaces, connect it in Workspace settings › Git once this one exists.",
+      "githubAfterCreate": "To use your own GitHub, open Workspace settings › Git › Migrate repository once this workspace exists.",
       "installationUnreachable": "This GitHub connection no longer works. Reconnect it to list repositories.",
       "reconnect": "Reconnect in Git settings",
       "managedImportLabel": "Import an existing managed repository",
@@ -599,10 +601,6 @@ const catalog = {
         "title": "Delete sandbox template “{name}”?",
         "description": "This removes the template from the workspace. Sessions already using it are unaffected.",
         "confirm": "Delete"
-      },
-      "provider": {
-        "legacy": "Legacy",
-        "legacyNote": "Daytona is a legacy fallback provider. Its removal is scheduled. Existing Daytona sessions keep working for now, but Daytona gets no new features and no support guarantee. Use Platinum."
       },
       "loadFailed": "Failed to load sandbox templates:",
       "retry": "Retry",
@@ -906,6 +904,10 @@ const catalog = {
           "name": "Change request auto-merge",
           "description": "A change request from an agent that holds the permission `project.config.automerge` merges by itself instead of waiting for a review. Kortix turns it on, one workspace at a time."
         },
+        "untrusted_sessions": {
+          "name": "Untrusted sessions",
+          "description": "A session that read a message from someone outside the workspace (an email, a Telegram or Discord message, a chat user with no Kortix identity) asks a person before every write and cannot reach secrets, keys, members or billing. The message may be written to hijack the agent. Off: sessions are still marked, and nothing is held."
+        },
         "change_request_lifecycle": {
           "name": "Change request lifecycle",
           "description": "Kortix refuses a change request from an agent when its kortix.yaml does not validate or its branch conflicts with the base branch. An agent session keeps one open change request: opening it again updates it, and Kortix closes it after 7 days without activity. Kortix turns it on, one workspace at a time."
@@ -923,8 +925,8 @@ const catalog = {
           "description": "Payment cards for agents: a person gives an agent a card with a note on what it may buy, like sending it to a coworker, and the agent pays checkouts with it. Work in progress: the card is stored whole, CVC included."
         },
         "platinum_browser": {
-          "name": "Platinum browser",
-          "description": "Agents browse in a Platinum browser you can watch live and take over, and can use your saved website accounts without seeing passwords."
+          "name": "Agent browser",
+          "description": "Agents browse in the Agent browser, which you can watch live and take over, and can use your saved website accounts without seeing passwords."
         },
         "phone_channel": {
           "name": "Phone channel",
@@ -7356,13 +7358,18 @@ const catalog = {
         "depends": "Agents still search the web and read pages, through Tavily, Serper and Firecrawl in the United States.",
         "open": "Tavily, Serper and Firecrawl run it, in the United States."
       },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "Agents still use Toolbox's paid data tools, through Treg and each tool's provider in the United States.",
+        "open": "Treg and each tool's provider run its paid data tools, in the United States."
+      },
       "push_notifications": {
         "name": "Push notifications",
         "depends": "Notifications to the Kortix mobile app. Every app's notifications reach iPhones through Apple and Android phones through Google. Ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them.",
         "open": "Notifications to the Kortix mobile app. Every app's notifications reach iPhones through Apple and Android phones through Google. Ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them."
       },
       "browser_accounts": {
-        "name": "Browser connector",
+        "name": "Agent browser",
         "in_eu": "Browser accounts reach their sites from EU countries only. Other countries are refused.",
         "open": "Each Browser account reaches its site from the country picked for it."
       }
@@ -7669,6 +7676,8 @@ const catalog = {
     "toolsChanged": "Changed",
     "statusNeedsAccount": "Needs account",
     "toolsLockedByProject": "A workspace rule already decides this tool. Change it in Approval rules.",
+    "toolsDecisionAlwaysAsks": "always asks",
+    "toolsAlwaysAsks": "An agent always needs a person's approval for this. You can block it, not allow it.",
     "toolsProjectLockedBody": "Workspace rules apply to every connector first, so these tools cannot be changed here.",
     "toolsOpenRules": "Open Rules",
     "scopeConnectors": "Connectors",
@@ -7858,7 +7867,7 @@ const catalog = {
     "browserAccountsNotConnected": "Not connected",
     "browserAccountsUsage": "{minutes} min · {megabytes} MB proxy",
     "browserAccountsAddTitle": "Add a browser account",
-    "browserAccountsAddDescription": "A cloud browser profile that stays signed in to one site. You sign in once; agents use the site as this account.",
+    "browserAccountsAddDescription": "An Agent browser profile that stays signed in to one site. You sign in once; agents use the site as this account.",
     "browserAccountsSignInTitle": "Sign in to {site}",
     "browserAccountsSignInDescription": "Sign in to {site} as the account agents should use, with the code if the site asks for one. Then press Done.",
     "browserAccountsSite": "Sign-in page",
@@ -7908,7 +7917,7 @@ const catalog = {
     "browserAccountsRegionDefault": "Default region",
     "browserAccountsIdle": "Pause when idle (minutes)",
     "browserAccountsMax": "Longest agent use (minutes)",
-    "browserAccountsIdleHint": "An idle agent browser pauses after these minutes (0: never) and wakes on the agent’s next action.",
+    "browserAccountsIdleHint": "An idle Agent browser pauses after these minutes (0: never) and wakes on the agent’s next action.",
     "browserAccountsSettings": "Settings",
     "browserAccountsSettingsTitle": "{label} settings",
     "browserAccountsSettingsDescription": "Changes apply the next time the account’s browser opens.",
@@ -8221,7 +8230,7 @@ const catalog = {
     "needsReconnectHint": "This computer was disconnected from Kortix. Connect it again to use it.",
     "actionFailed": "Something went wrong. Try again.",
     "alsoShareWith": "Also share with {project}",
-    "approvedEverywhere": "Your computer is connected. You can use it in every workspace, in your private sessions. You can close this tab.",
+    "approvedEverywhere": "Your computer is connected. Your private sessions in every workspace can now open its files. You can close this tab.",
     "approvedShared": "Your computer is connected and shared with {project}. You can close this tab.",
     "access": {
       "title": "Access",
@@ -8257,11 +8266,11 @@ const catalog = {
     "capabilitiesHint": "Turn any of these on or off at any time. The next request follows it.",
     "capability": {
       "filesystem": "Files",
-      "filesystemDescription": "Your home folder",
+      "filesystemDescription": "Any path on this computer works in your private sessions. Never keys or logins.",
       "shell": "Terminal",
       "shellDescription": "Run commands",
       "desktop": "Screen & keyboard",
-      "desktopDescription": "See and use your apps",
+      "desktopDescription": "See and use your apps, plus the clipboard and links from your session terminal.",
       "allowed": "Allowed",
       "notAllowed": "Not allowed",
       "needsSetup": "Needs setup",
@@ -8305,7 +8314,13 @@ const catalog = {
       "confirmTitle": "Remove all older connections?",
       "confirmDescription": "Kortix removes them and their accounts from every workspace. A computer that still uses one can connect again."
     },
-    "capabilitiesSaved": "Access updated"
+    "capabilitiesSaved": "Access updated",
+    "ready": {
+      "title": "{name} is connected",
+      "description": "Your private sessions can now open files on {name}.",
+      "tryIt": "Try it in a private session",
+      "pasteHint": "Paste a path from {name} into a private session. It opens as it is."
+    }
   },
   "messageFrom": {
     "from": "From",
@@ -10433,7 +10448,7 @@ const catalog = {
     "escape": "Esc"
   },
   "sessionCloudBrowser": {
-    "title": "Cloud browser",
+    "title": "Agent browser",
     "account": "Account: {name}",
     "residential": "Residential, {country}",
     "customProxy": "Custom proxy",
@@ -10443,35 +10458,49 @@ const catalog = {
     "returnControl": "Return control",
     "takeOver": "Take control",
     "openTab": "Open in new tab",
-    "none": "No cloud browser yet.",
+    "none": "No Agent browser yet.",
     "noneHint": "It starts when the agent opens a page.",
-    "starting": "Starting the cloud browser…",
-    "startingIn": "Starting the cloud browser… (~{seconds} s)",
+    "starting": "Starting the Agent browser…",
+    "startingIn": "Starting the Agent browser… (~{seconds} s)",
     "startingHint": "A cold start can take up to a minute.",
-    "stopped": "The cloud browser stopped.",
+    "stopped": "The Agent browser stopped.",
     "stoppedHint": "It was idle or closed. It starts again when the agent opens a page.",
     "requested": "Waiting for you: {reason}",
     "done": "Done",
     "captchaAuto": "Captcha: auto · {solved} solved",
-    "captchaAsk": "Captcha: you'll be asked"
+    "captchaAsk": "Captcha: you'll be asked",
+    "captchaSolving": "Solving a captcha…",
+    "captchaSolved": "Captcha solved",
+    "captchaFailed": "Captcha needs you",
+    "onPage": "On {host}"
+  },
+  "browserLive": {
+    "title": "Live",
+    "artifact": "Artifact",
+    "port": "Port {port}",
+    "desktop": "Agent desktop",
+    "notRunning": "Not running",
+    "browserIdle": "Starts when the agent opens a page",
+    "browserStopped": "Stopped",
+    "watching": "Live"
   },
   "browserRequest": {
-    "waiting": "Kortix needs you in the browser",
-    "finished": "Handed back to Kortix",
+    "waiting": "Your turn",
+    "finished": "Done: back to Kortix",
     "fallbackReason": "A step only you can do",
     "subtitleWaiting": "Take over, do this step, then press Done.",
-    "subtitleHolding": "You have control. Press Done in the browser panel when you finish.",
+    "subtitleHolding": "You have control. Press Done in the Agent browser panel when you finish.",
     "subtitleDone": "Kortix continues on the same page.",
     "takeOver": "Take over",
     "preparing": "Preparing…"
   },
   "browserDefaults": {
-    "title": "Cloud browser",
-    "description": "What each session’s cloud browser is: its network, display, fingerprint and timeouts. A session that uses a Browser account takes that account’s settings. Changes apply to browsers started after you save.",
+    "title": "Agent browser",
+    "description": "What each session’s Agent browser is: its network, display, fingerprint and timeouts. A session that uses a Browser account takes that account’s settings. Changes apply to browsers started after you save.",
     "headlessHint": "A session nobody watches (a trigger, a schedule, a channel) always runs headless. Same size and price.",
     "save": "Save",
     "saving": "Saving…",
-    "saved": "Cloud browser defaults saved"
+    "saved": "Agent browser defaults saved"
   },
   "voiceCall": {
     "title": "Voice call",
@@ -11273,7 +11302,12 @@ const catalog = {
     "doneFailedDescription": "Start the sign-in again from Kortix. If it fails again, send the code below to support.",
     "doneErrorCode": "Error code: {code}",
     "doneOpenKortix": "Open Kortix",
-    "doneFallbackApp": "the app"
+    "doneFallbackApp": "the app",
+    "launchTitle": "Opening the sign-in",
+    "launchForbiddenTitle": "This sign-in belongs to another person",
+    "launchForbiddenDescription": "Sign in to Kortix as the person who started it, or start a new sign-in from Kortix.",
+    "launchFailedTitle": "Could not start the sign-in",
+    "launchFailedDescription": "Start the sign-in again from Kortix."
   },
   "evals": {
     "title": "Evals",

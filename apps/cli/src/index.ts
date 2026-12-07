@@ -211,6 +211,7 @@ const COMMAND_HANDLERS: Record<string, RootCommandHandler> = {
   loops: (rest) => import('./commands/reminders.ts').then((m) => m.runReminders(rest)),
   reminders: (rest) => import('./commands/reminders.ts').then((m) => m.runReminders(rest)),
   chrome: (rest) => import('./commands/chrome.ts').then((m) => m.runChrome(rest)),
+  computer: (rest) => import('./commands/computer.ts').then((m) => m.runComputer(rest)),
   browser: (rest) => import('./commands/browser-provider.ts').then((m) => m.runBrowser(rest)),
   goals: (rest) => import('./commands/goals.ts').then((m) => m.runGoals(rest)),
   evals: (rest) => import('./commands/evals.ts').then((m) => m.runEvals(rest)),
@@ -221,6 +222,7 @@ const COMMAND_HANDLERS: Record<string, RootCommandHandler> = {
   remind: (rest) => import('./commands/reminders.ts').then((m) => m.runReminders(rest, true)),
   connectors: (rest) => import('./commands/connectors.ts').then((m) => m.runConnectors(rest)),
   secrets: (rest) => import('./commands/secrets.ts').then((m) => m.runSecrets(rest)),
+  ops: (rest) => import('./commands/operations.ts').then((m) => m.runOps(rest)),
   providers: (rest) => import('./commands/providers.ts').then((m) => m.runProviders(rest)),
   env: (rest) => import('./commands/env.ts').then((m) => m.runEnv(rest)),
   gateway: (rest) => import('./commands/gateway.ts').then((m) => m.runGateway(rest)),
@@ -346,7 +348,9 @@ async function main(rawArgv: string[]): Promise<number> {
       (argv[1] === 'show' && (argv[2] ?? '').includes('.')) ||
       ((argv[1] === 'ls' || argv[1] === 'list') &&
         argv.some((arg) => arg === '--session' || arg.startsWith('--session='))));
-  if (!connectorMachineCommand && !isMachineOutput(argv)) {
+  // An operation id (`secrets.set`) is a command generated from the API's own routes; it always answers JSON.
+  const operation = argv[0].includes('.') ? (await import('./commands/operations.ts')).operationNamed(argv[0]) : null;
+  if (!connectorMachineCommand && !operation && !isMachineOutput(argv)) {
     printActiveHostNotice(argv);
     await printUpdateNoticeForCommand(argv[0]);
   }
@@ -382,6 +386,7 @@ async function main(rawArgv: string[]): Promise<number> {
     }
     return handler(argv.slice(1), argv[0]);
   }
+  if (operation) return (await import('./commands/operations.ts')).runOperation(operation, argv.slice(1));
   // Anything else is an unknown command. This must NEVER fall through to a
   // project scaffold — `kortix <new-project-name>` used to, which turned
   // every mistyped subcommand into a freshly scaffolded directory in cwd.
@@ -495,7 +500,8 @@ main(argvForInvocation(process.argv0 ?? '', process.argv.slice(2)))
   // once, after the command's own output, and only when something was refused.
   .then(async (code) => {
     await printPermissionDenialIdentity();
-    return code;
+    // A call held for a person's approval exits 3.
+    return (await import('./command-helpers.ts')).exitCodeFor(code);
   })
   .then((code) => finish(code))
   .catch(async (err: unknown) => {

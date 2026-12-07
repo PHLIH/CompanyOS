@@ -94,7 +94,7 @@ async function loadApp(c: Context<AppEnv>, projectId: string, appId: string, per
 export function registerAppDomainRoutes(): void {
   projectsApp.openapi(
     createRoute({
-      method: 'get', path: '/{workspaceId}/apps/{appId}/domains', tags: ['apps'], summary: "List an App's custom domains", ...auth,
+      method: 'get', path: '/{workspaceId}/apps/{appId}/domains', operationId: 'apps.domains.list', 'x-kortix-action': 'project.app.read', 'x-kortix-exposure': 'agent', tags: ['apps'], summary: "List an App's custom domains", ...auth,
       description: 'The custom domains connected to the App, with the DNS records each one needs and what is missing. ' +
         `An active domain costs ${APP_DOMAIN_CREDITS_PER_MONTH} credits per 30 days. Needs project.app.read.`,
       request: { params: AppParams },
@@ -120,7 +120,7 @@ export function registerAppDomainRoutes(): void {
 
   projectsApp.openapi(
     createRoute({
-      method: 'post', path: '/{workspaceId}/apps/{appId}/domains', tags: ['apps'], summary: 'Connect a custom domain to an App', ...auth,
+      method: 'post', path: '/{workspaceId}/apps/{appId}/domains', operationId: 'apps.domains.create', 'x-kortix-action': 'project.app.write', 'x-kortix-exposure': 'agent', tags: ['apps'], summary: 'Connect a custom domain to an App', ...auth,
       description: 'Adds a domain you own, such as `app.acme.com`, and checks its DNS at once. The answer lists two DNS records: ' +
         'a TXT record that proves you control the domain, and a CNAME record that points it at Kortix. Add both at your DNS ' +
         'provider, then verify. Kortix checks again every few minutes. An App has at most ' +
@@ -157,7 +157,7 @@ export function registerAppDomainRoutes(): void {
 
   projectsApp.openapi(
     createRoute({
-      method: 'get', path: '/{workspaceId}/apps/{appId}/domains/{domainId}', tags: ['apps'], summary: 'Get a custom domain', ...auth,
+      method: 'get', path: '/{workspaceId}/apps/{appId}/domains/{domainId}', operationId: 'apps.domains.get', 'x-kortix-action': 'project.app.read', 'x-kortix-exposure': 'agent', tags: ['apps'], summary: 'Get a custom domain', ...auth,
       description: 'One custom domain as last checked. Needs project.app.read.',
       request: { params: DomainParams },
       responses: { 200: json(AppDomain, 'Custom domain'), ...errors(403, 404) },
@@ -174,7 +174,7 @@ export function registerAppDomainRoutes(): void {
 
   projectsApp.openapi(
     createRoute({
-      method: 'post', path: '/{workspaceId}/apps/{appId}/domains/{domainId}/verify', tags: ['apps'], summary: 'Verify a custom domain', ...auth,
+      method: 'post', path: '/{workspaceId}/apps/{appId}/domains/{domainId}/verify', operationId: 'apps.domains.verify', 'x-kortix-action': 'project.app.write', 'x-kortix-exposure': 'agent', tags: ['apps'], summary: 'Verify a custom domain', ...auth,
       description: 'Checks the DNS records now and moves the domain on: ownership proven → connecting, certificate issued → active. ' +
         'A domain checked in the last 10 seconds answers that check, and so does every check past 12 a minute in one account. ' +
         '`message` says what is still missing. Needs project.app.write.',
@@ -200,7 +200,7 @@ export function registerAppDomainRoutes(): void {
 
   projectsApp.openapi(
     createRoute({
-      method: 'delete', path: '/{workspaceId}/apps/{appId}/domains/{domainId}', tags: ['apps'], summary: 'Remove a custom domain', ...auth,
+      method: 'delete', path: '/{workspaceId}/apps/{appId}/domains/{domainId}', operationId: 'apps.domains.delete', 'x-kortix-action': 'project.app.write', 'x-kortix-exposure': 'agent', tags: ['apps'], summary: 'Remove a custom domain', ...auth,
       description: 'Stops serving the App on the domain and stops its monthly charge at once. Kortix then takes the domain off ' +
         'its edge; until it has, no other App can add it. Remove the DNS records at your provider too. Needs project.app.write.',
       request: { params: DomainParams },

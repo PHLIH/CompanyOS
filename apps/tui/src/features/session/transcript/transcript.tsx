@@ -66,12 +66,11 @@ export interface TranscriptProps {
 /** The viewport shows the last row. One row of slack absorbs a fractional
  *  scroll position left by wheel acceleration. */
 export function isAtBottom(box: Pick<ScrollBoxRenderable, 'scrollTop' | 'scrollHeight' | 'viewport'>): boolean {
-  return box.scrollTop >= box.scrollHeight - box.viewport.height - 1;
+  // Exactly the bottom: one line of slack read a one-line scroll-up as "still
+  // following", and the next streamed delta pulled the reader back down.
+  return box.scrollTop >= box.scrollHeight - box.viewport.height;
 }
 
-/** Rows the header clock re-renders on. One second is the finest unit any
- *  header prints, so anything faster is wasted work. */
-const CLOCK_INTERVAL_MS = 1000;
 
 export function Transcript({
   session,
@@ -86,7 +85,6 @@ export function Transcript({
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [cursorIndex, setCursorIndex] = useState(-1);
-  const [now, setNow] = useState(() => Date.now());
 
   const thread = useSessionLogThread(session, undefined, inbox ? { prompts: inbox } : undefined);
   const ordered = useMemo(() => (thread ? orderedMessages(sessionLogTurns(thread)) : []), [thread]);
@@ -102,14 +100,7 @@ export function Transcript({
     [ordered],
   );
 
-  // A clock tick only while something is running: an idle transcript's
-  // "3m ago" does not need to become "4m ago" on a session nobody is watching.
   const busy = session.isBusy || session.working.state === 'working';
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => setNow(Date.now()), CLOCK_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [busy]);
 
   const cursorKey = focused && cursorIndex >= 0 ? (rowKeys[cursorIndex] ?? null) : null;
 
@@ -245,7 +236,6 @@ export function Transcript({
             expanded={expanded}
             cursorKey={cursorKey}
             streaming={busy && message.message_id === lastMessageId}
-            now={now}
           />
         ))}
       </scrollbox>

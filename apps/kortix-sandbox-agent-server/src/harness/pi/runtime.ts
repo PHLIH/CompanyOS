@@ -237,27 +237,34 @@ export const PARKED_PERMISSION_REASON =
  * on its brief alone: the API lets a session read the sessions that spawned
  * it (apps/api `session-visibility.ts` `isSpawnAncestor`). A subagent inside
  * this session (`session: "same"`) has this session's main conversation as
- * its parent. The ids never change during a session, so the section never
- * breaks the prompt cache. Null on a box with no session id (a local box).
+ * its parent. The web link uses the box's own web origin (`KORTIX_FRONTEND_URL`):
+ * without it the model guesses a host for the links it writes. The ids never
+ * change during a session, so the section never breaks the prompt cache. Null
+ * on a box with no session id (a local box).
  */
 export function sessionIdsSection(input: {
   sessionId?: string
   projectId?: string
   parentSessionId?: string
   spaceId?: string
+  /** The Kortix web app origin (`KORTIX_FRONTEND_URL`). */
+  webOrigin?: string
   /** A subagent that runs inside this session. */
   inProcessChild?: boolean
 }): string | null {
   const session = input.sessionId?.trim()
   if (!session) return null
   const parent = input.inProcessChild ? null : input.parentSessionId?.trim()
+  const project = input.projectId?.trim()
+  const web = input.webOrigin?.trim().replace(/\/+$/, '')
   return [
     '## Session ids',
     `- session_id: ${session} (this session)`,
-    ...(input.projectId?.trim() ? [`- project_id: ${input.projectId.trim()}`] : []),
+    ...(project ? [`- project_id: ${project}`] : []),
     ...(input.inProcessChild ? [`- parent: the main conversation of this session (${session}), which started you`] : []),
     ...(parent ? [`- parent_session_id: ${parent} (the session that started you)`] : []),
     ...(input.spaceId?.trim() ? [`- space_id: ${input.spaceId.trim()}`] : []),
+    ...(web && project ? [`- web link: ${web}/workspaces/${project}/sessions/${session} (this session in the Kortix web app; build every Kortix web link from ${web}, never another host)`] : []),
     'Read a session\'s conversation with `kortix sessions log <session_id> -n 50` (`--json` for scripts; pipe it to rg or jq to search). It is always current.',
     ...(input.inProcessChild || parent ? ['Read your parent\'s conversation when your task needs context your brief does not give.', REPORT_RULE] : []),
     'Pass a session_id to a subagent or a command instead of copying a conversation into a prompt or a file.',
@@ -2949,6 +2956,7 @@ export class PiRuntime {
       projectId: this.env.KORTIX_PROJECT_ID,
       parentSessionId: this.env.KORTIX_PARENT_SESSION_ID,
       spaceId: this.env.KORTIX_SPACE_ID,
+      webOrigin: this.env.KORTIX_FRONTEND_URL,
       inProcessChild: Boolean(child),
     })
     if (ids) parts.push(ids)

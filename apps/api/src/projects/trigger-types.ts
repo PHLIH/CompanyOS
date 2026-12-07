@@ -271,7 +271,7 @@ export interface ParsedManifest {
    * first write saves that shape (`manifestWrites`): the manifest, and the
    * prompt files from `overlay`.
    */
-  legacy?: { from: 1 | 2; overlay: Record<string, string>; dropped: string[]; deletes: string[]; error?: string };
+  legacy?: { from: 1 | 2; overlay: Record<string, string>; dropped: string[]; deletes: string[]; opencodeDir?: string; error?: string };
   /**
    * Set when the file on the default branch is not YAML: this manifest is the
    * last commit's file that is, which the project runs until the file is

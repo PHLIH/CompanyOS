@@ -596,6 +596,8 @@ For an MCP server, the address is enough when the server supports sign-in for ne
 
 When an agent needs an app that nobody has connected yet, the session shows a **Connect** button. It opens the same sign-in and creates a private account by default.
 
+A sign-in finishes only in the browser that started it. Every sign-in opens a Kortix page first. The page checks that you are signed in to Kortix as the person who asked for the sign-in, or as a person who manages that connection, and then sends you to the app. A sign-in link from the CLI, an agent or the mobile app works in any browser where you are signed in to Kortix. If you forward the link to someone else, it does not work for them.
+
 Every member of the workspace can connect their own private account. Ask the agent in a session, for example "connect my Gmail", and select **Connect** on the card it shows. Sharing an account with the whole workspace needs a person who manages its connections: an owner, an admin or a manager.
 
 An agent acts with your rights, no more and no less. If you may share an account with the workspace, your agent may start that sign-in for you (`kortix connectors connect <slug> --owner workspace`). You still sign in. A refusal names the missing permission and who holds it.
@@ -843,52 +845,59 @@ A deleted session can be restored for 30 days. Open **Recently deleted** on the 
 
 ### Connect your own computer
 
-Some work needs your own computer: a file on your desktop, a program only you have installed, or an app on your screen. A connected computer is your real computer, and agents act on it as your user.
+Some work needs your own computer: a file on your desktop, a screenshot you just took, a program only you have installed. Connect your computer once, and your private sessions use it as if it were local.
 
-When you connect it, you choose up to three capabilities:
+#### Connect it
 
-| Capability | What agents can do |
+- **In the Kortix desktop app:** open **Settings** → **My computer** and select **Connect this computer**. Approve in the browser window that opens. On macOS, the **Your computer** dialog then asks for Desktop, Documents and Downloads, and for Accessibility and Screen Recording. Select **Allow all**.
+- **From a terminal on that computer:** run `kortix computer connect`. It shows a code and opens the approval page. Check that the codes match and approve.
+
+The computer stays connected in the background, also after you quit the app. `kortix computer status` shows its state.
+
+#### What your private sessions can do
+
+- **Open any path on your computer.** A path you paste in the chat, type in the session terminal or drag into it works as it is: `cat /Users/you/Desktop/notes.md`. Your computer also appears at `/computer` in the session. Reads and writes go to your real files.
+- **Use your clipboard, links and notifications** in your own terminal in the session (`kortix sessions shell`). Paste an image into Claude Code or Codex there, and `open <url>` opens the page on your computer.
+- **Use the computer connector:** run programs and use the apps on your screen, as the switches below allow.
+
+The link opens on its own when a session needs it. The session header shows your computer's name while it is linked. Only your private sessions reach it: never a shared session, and never a trigger or a channel.
+
+#### What is never reachable
+
+Your computer refuses keys, logins and production env files, for example `~/.ssh`, `~/.aws` and `.env` files, even when a session names the path. It never lets a session write a file that runs code. A refused path says so.
+
+#### Switches
+
+**Settings** → **My computer** lists your computers. Select one to change what Kortix can use:
+
+| Switch | What it allows |
 | --- | --- |
-| **Filesystem** | Read, write, list and delete files. |
-| **Shell** | Run programs. |
-| **Computer Use** | See the screen and use the apps. |
+| **Files** | Paths on your computer in your private sessions, and the file tools. |
+| **Terminal** | Running programs. |
+| **Screen & keyboard** | Seeing and using your apps, and the clipboard and links from your session terminal. |
 
-Your computer is private by default. Only you use it, from your private sessions, in every workspace you belong to.
-
-#### Set it up
-
-<Steps>
-<Step title="Start the connection">
-In the Kortix desktop app, select **Connect this computer** in the sidebar. A browser window opens the approval page.
-</Step>
-<Step title="Check the code and name the computer">
-Check that the code on the page matches the code on the computer. Give the computer a name, for example "Work laptop".
-</Step>
-<Step title="Choose who can use it">
-Keep **Only you**, or choose **Also share with** the current workspace.
-</Step>
-<Step title="Choose the capabilities and approve">
-Select **Filesystem**, **Shell**, **Computer Use**, or a mix. On macOS, select **Allow all** when asked, and give Kortix the permissions macOS requests.
-</Step>
-</Steps>
-
-The computer stays connected after you quit the app.
+Connecting turns on all three. Turn any of them off at any time: the next request follows it.
 
 <a id="access-is-set-on-the-machine" />
 
 #### Access is set on the computer
 
-The computer itself decides whether an agent may use it, whatever the workspace allows. Its **Access** setting has three modes:
+The computer itself decides whether Kortix may use it, whatever the workspace allows. Its **Access** setting has three modes:
 
-- **Ask each time.** The first call shows a prompt on your computer: **Allow for 1 hour**, **Allow for 24 hours** or **Deny**. This is the default when the desktop app runs.
-- **Always allowed.** Every call runs without a prompt.
-- **Off.** Every call is refused.
+- **Ask each time.** The first request shows a prompt on your computer: **Allow for 1 hour**, **Allow for 24 hours** or **Deny**. This is the default when the desktop app runs.
+- **Always.** Every request runs without a prompt.
+- **Off.** Every request is refused.
 
-Only you, at the computer, can widen access. Narrowing it works from anywhere and applies at once. You can also pause the connection, or turn on **Keep this computer awake** while it is plugged in.
+Only you, at the computer, can widen access. Narrowing it works from anywhere and applies at once. From a terminal: `kortix computer access ask`, `always` or `off`.
+
+#### Turn it off
+
+- To pause, turn off **Run in the background** in the **Your computer** dialog, or set **Access** to **Off**.
+- To remove the computer, select **Disconnect…** in its dialog, or run `kortix computer disconnect` on it.
 
 #### Share it with your team
 
-Open **Customize** → **Connectors** → **Computers** → **Accounts** and select **Share** on your computer's row. Pick people, groups or the whole workspace. A computer shared with the whole workspace also serves triggers that run with nobody present. Your **Access** setting still applies: in **Ask each time**, every approval is yours to give.
+Open **Customize** → **Connectors** → **Computers** → **Accounts** and select **Share** on your computer's row. Pick people, groups or the whole workspace. A computer shared with the whole workspace also serves the computer connector in triggers that run with nobody present. Paths, the clipboard and links stay in your own private sessions. Your **Access** setting still applies: in **Ask each time**, every approval is yours to give.
 
 ## Models
 
@@ -1357,6 +1366,12 @@ curl -fsSL https://kortix.com/install | bash
 Then run `kortix login`. Your browser opens, and you approve the sign-in there. The [CLI reference](/docs/developers#cli) lists every command.
 
 `kortix tui` opens a full Kortix client inside your terminal. One session fills the screen, and you do everything from its input: type `/` to list every command, `/sessions` to open another session, `/new` to start one, and `/drive` or `/approvals` to open that screen. With no session open, the first prompt you type starts one. `/sidebar` shows your workspaces and sessions in a sidebar, and the TUI remembers that choice. The TUI is experimental, so its commands and keys can change between releases.
+
+`kortix sessions shell <session_id>` opens a shell in a session's sandbox, in your own terminal. It behaves like a local tab: completion, the mouse and full-screen programs work as they do locally. When the connection drops, the shell reconnects by itself and continues at the byte where the output stopped. Nothing shows twice and nothing is lost, and the window title shows the state while it reconnects. Typing in the shell keeps the sandbox awake. The command exits with the shell's exit code. `kortix sessions shell <session_id> -- <command>` runs one command and exits with that command's code.
+
+In the TUI, `/terminal full` or `Alt+K` gives the session's shell the whole window, and `Alt+J` returns to the chat. `kortixt --project <workspace-id> --new --terminal` starts a new session and opens its shell this way.
+
+When the computer you run the TUI on is not connected to Kortix, the TUI offers to connect it, so your private sessions open its files, its clipboard and its localhost. `/computer` shows its state and connects it later.
 
 ### Other AI tools (MCP)
 

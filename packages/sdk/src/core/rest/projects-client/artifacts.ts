@@ -96,6 +96,8 @@ export interface ListArtifactsOptions {
   agents?: string[];
   /** Only artifacts with no space and no agent (project-wide). */
   unbound?: boolean;
+  /** Only artifacts this project session published (`created_by_session_id`). */
+  session_id?: string;
 }
 
 export interface ArtifactFile {

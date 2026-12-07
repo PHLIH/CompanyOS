@@ -28,6 +28,7 @@ import { PromptInput } from '../session/composer/prompt-input.tsx';
 import { TranscriptSessionProvider } from '../session/transcript/session-context.tsx';
 import { Turn } from '../session/transcript/turn.tsx';
 import type { PeekTarget } from './agent-nav.tsx';
+import { isAtBottom } from '../session/transcript/transcript.tsx';
 
 const NO_COMMANDS: CommandContext = { hasProject: true, hasSession: true, hasAccount: true, capabilities: [] };
 
@@ -45,21 +46,17 @@ export function PeekView({ projectId, target, width, height, onClose, onOpen, on
   const view = useSessionView(projectId, target.sessionId, { throttleMs: 100 });
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [armedStop, setArmedStop] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, []);
 
   const messages = useMemo(() => (view.thread ? orderedMessages(sessionLogTurns(view.thread)) : []), [view.thread]);
   const title = printable(target.title || view.thread?.title || 'Agent');
   const last = messages.at(-1);
   const working = last?.role === 'assistant' && last.status === 'streaming';
 
+  // Follow new output only while the reader is at the bottom: a reader who
+  // scrolled up stays where they are (the transcript's rule).
   useEffect(() => {
     const box = scrollRef.current;
-    if (box) box.scrollTo(box.scrollHeight);
+    if (box && isAtBottom(box)) box.scrollTo(box.scrollHeight);
   });
 
   useKeyboard((key) => {
@@ -140,7 +137,6 @@ export function PeekView({ projectId, target, width, height, onClose, onOpen, on
             expanded={EMPTY}
             cursorKey={null}
             streaming={working && message.message_id === last?.message_id}
-            now={now}
           />
         ))}
       </scrollbox>

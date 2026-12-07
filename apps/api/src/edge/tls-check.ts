@@ -123,14 +123,20 @@ export async function edgeTlsCheckStatus(
   return customDomainTlsCheckStatus(domain, deps.customDomain);
 }
 
-/** Build the edge app; the existence checks are injectable for tests. */
-export function createEdgeApp(deps: EdgeDeps = {}) {
+/**
+ * Build the edge app; the existence checks are injectable for tests. Each mount
+ * is its own catalog operation (`operationId`).
+ */
+export function createEdgeApp(deps: EdgeDeps = {}, mount: { operationId?: string } = {}) {
   const edgeApp = makeOpenApiApp();
 
   edgeApp.openapi(
     createRoute({
       method: 'get',
       path: '/tls-check',
+      operationId: mount.operationId ?? 'edge.tls_check',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['apps'],
       summary: 'On-demand-TLS gate: 200 iff <domain> is a host this instance serves',
       request: { query: z.object({ domain: z.string().optional() }) },
@@ -157,3 +163,5 @@ export function createEdgeApp(deps: EdgeDeps = {}) {
 }
 
 export const edgeApp = createEdgeApp();
+/** The same check under `/v1/apps/edge`, its own catalog operation. */
+export const appsEdgeApp = createEdgeApp({}, { operationId: 'apps.edge.tls_check' });

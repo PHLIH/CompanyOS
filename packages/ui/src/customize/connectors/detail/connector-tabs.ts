@@ -1,4 +1,5 @@
 import type { AdminConnector } from '@kortix/sdk';
+import { isBuiltInConnector } from '@kortix/shared/built-in-connectors';
 
 export type ConnectorTab = 'accounts' | 'tools' | 'events' | 'agents' | 'triggers' | 'settings';
 
@@ -33,6 +34,8 @@ export const CONNECTOR_TAB_LABEL_KEY: Record<ConnectorTab, string> = {
  *   those reach every agent and have no kortix.yaml entry to grant.
  * - Events lists the event types the connector declares (an App connector, a
  *   channel), each with "Create trigger". It shows for readers too: it is a list.
+ * - Kortix and Kortix Toolbox (`isBuiltInConnector`) act as their caller: no
+ *   Accounts and no Settings. They open on Rules.
  * - Triggers lists the app event triggers on this connector. It shows only when
  *   the connector's app has events (`hasEvents`), and for readers too: it is a
  *   list, and its New button is gated on its own permission.
@@ -44,11 +47,13 @@ export function connectorTabs(
   caps: { canWrite: boolean; hasEvents?: boolean; declaresEvents?: boolean },
 ): ConnectorTab[] {
   const present = new Set<ConnectorTab>();
-  present.add('accounts');
+  // A built-in connector acts as its caller: no account to add, nothing to set.
+  const builtIn = isBuiltInConnector(connector.slug);
+  if (!builtIn) present.add('accounts');
   if (caps.canWrite) present.add('tools');
   if (caps.declaresEvents) present.add('events');
   if (connector.provider !== 'channel' && connector.provider !== 'computer') present.add('agents');
   if (caps.hasEvents) present.add('triggers');
-  if (caps.canWrite && connector.provider !== 'computer') present.add('settings');
+  if (caps.canWrite && connector.provider !== 'computer' && !builtIn) present.add('settings');
   return CONNECTOR_TABS.filter((tab) => present.has(tab));
 }

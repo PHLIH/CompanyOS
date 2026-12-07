@@ -62,6 +62,14 @@ function mockImports(file: string, prefix: string, under: RegExp): void {
 }
 mockImports('../bootstrap.ts', '../', /^\.\/replica\//);
 mockImports('../worker/jobs/index.ts', '../worker/jobs/', /^\.\/[\w-]+$/);
+// The session-path warm resolves when a test says so (`warmGate`).
+let warmGate: Promise<void> | null = null;
+mock.module('../replica/session-path-warm', () => ({
+  warmSessionPath: async () => {
+    started.push('warmSessionPath');
+    if (warmGate) await warmGate;
+  },
+}));
 const { bootServices } = await import('../bootstrap');
 
 const REPLICA_CONSUMERS = ['startSessionLifecycleWorker', 'startJobWorker', 'startTriggerEventPollWorker', 'warmComposioDiscovery'];
@@ -83,10 +91,36 @@ test('API-only boot keeps request services but starts no queued jobs, lifecycle 
   await bootServices('api');
   await Promise.resolve();
   expect(eligible).toBe(false);
-  expect(started.sort()).toEqual(['onSessionChanged', 'startAccessControlCache', 'startEventLoopLagSampler', 'startTunnelService']);
+  expect(started.sort()).toEqual(['onSessionChanged', 'startAccessControlCache', 'startEventLoopLagSampler', 'startTunnelService', 'warmSessionPath']);
   await handlers.onAcquire();
   expect(started).not.toContain('kickStartupPreBuild');
   expect(started).not.toContain('startActiveTurnRenewal');
+});
+
+test('an API process finishes boot, and so turns ready, only after the session-path warm', async () => {
+  let release!: () => void;
+  warmGate = new Promise((resolve) => (release = resolve));
+  let booted = false;
+  const boot = bootServices('api').then(() => {
+    booted = true;
+  });
+  try {
+    for (let i = 0; i < 20 && !started.includes('warmSessionPath'); i += 1) await Bun.sleep(1);
+    expect(started).toContain('warmSessionPath');
+    await Bun.sleep(5);
+    expect(booted).toBe(false);
+    release();
+    await boot;
+    expect(booted).toBe(true);
+  } finally {
+    warmGate = null;
+  }
+});
+
+test('the worker runs no session-path warm: no load balancer sends it a session', async () => {
+  config.KORTIX_WORKERS_ENABLED = true;
+  await bootServices('worker');
+  expect(started).not.toContain('warmSessionPath');
 });
 
 test('role all: the API process runs its replica consumers and, as the lease holder, every scheduled job', async () => {

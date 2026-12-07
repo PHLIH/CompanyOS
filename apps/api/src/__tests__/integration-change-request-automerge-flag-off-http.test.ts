@@ -39,6 +39,8 @@ async function openGrantRequest(token: string): Promise<number> {
 beforeAll(async () => {
   world = await createAutomergeWorld('cr-automerge-flag-off');
   await world.setFlag(false);
+  // EDITOR and MANAGER save the agents' configs: each needs a grant on them (`grantAgents`).
+  await world.grantAgents([world.EDITOR, world.MANAGER]);
 });
 
 afterAll(async () => {

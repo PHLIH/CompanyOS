@@ -705,9 +705,9 @@ describe('platinum_browser: one switch for the Platinum browser (2026-12-05)', (
     expect(resolveFeatureFlag({}, 'platinum_browser')).toBe(false);
   });
 
-  test('Settings lists one entry, Platinum browser, and neither earlier key is a flag', () => {
+  test('Settings lists one entry, Agent browser, and neither earlier key is a flag', () => {
     const browsers = buildFeatureFlagCatalog({ experimental: { session_browser: true } }).filter((flag) => /browser/i.test(`${flag.key} ${flag.name}`));
-    expect(browsers).toEqual([expect.objectContaining({ key: 'platinum_browser', name: 'Platinum browser', enabled: true, overridden: true, wip: true })]);
+    expect(browsers).toEqual([expect.objectContaining({ key: 'platinum_browser', name: 'Agent browser', enabled: true, overridden: true, wip: true })]);
     for (const key of ['browser_accounts', 'session_browser']) expect(isFeatureFlagKey(key)).toBe(false);
   });
 });

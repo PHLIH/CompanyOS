@@ -77,7 +77,7 @@ beforeEach(() => {
 
 const last = () => calls.at(-1)!;
 
-test('AppHostingProvider is exactly the supported hosted provider set', () => {
+test('AppHostingProvider is Platinum plus the deprecated Daytona value kept for compatibility', () => {
   const exactProviderSet: Equal<AppHostingProvider, 'platinum' | 'daytona'> = true;
   expect(exactProviderSet).toBe(true);
 });
@@ -338,7 +338,7 @@ test('artifact registration, finalization, and deployment preserve the wire spec
       readiness_path: '/health',
       restart_limit: 3,
     },
-    provider: 'daytona',
+    provider: 'platinum',
     environment: { NODE_ENVIRONMENT: 'production' },
     secrets: { DATABASE_URL: 'database-primary' },
   });
@@ -352,7 +352,7 @@ test('artifact registration, finalization, and deployment preserve the wire spec
       readiness_path: '/health',
       restart_limit: 3,
     },
-    provider: 'daytona',
+    provider: 'platinum',
     environment: { NODE_ENVIRONMENT: 'production' },
     secrets: { DATABASE_URL: 'database-primary' },
   });

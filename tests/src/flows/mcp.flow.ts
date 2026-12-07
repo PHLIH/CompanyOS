@@ -293,12 +293,13 @@ flow(
       const d = await ctx.client.as(ctx.P.ANON).del("/v1/mcp", { headers: { Authorization: `Bearer ${token}` } });
       d.status(405);
     });
-    await ctx.step("tools/list → the fourteen session/API tools (search_project included), the ten connector tools, and no `kortix` CLI tool", async () => {
+    await ctx.step("tools/list → the session, API and operation tools (search_project included), the ten connector tools, and no `kortix` CLI tool", async () => {
       const r = await mcp(rpc(2, "tools/list"));
       r.status(200);
       const names = r.json<any>().result.tools.map((t: { name: string }) => t.name).sort();
       const want = [
-        "add_connector", "call_api", "call_connector", "connect_connector", "describe_api", "describe_connector_action", "get_connector_app",
+        "add_connector", "call_api", "call_connector", "call_operation", "connect_connector", "describe_api", "describe_connector_action", "describe_operation",
+        "find_operations", "get_connector_app",
         "list_connector_accounts", "list_connectors", "list_files", "list_projects", "list_sessions", "read_file", "read_session", "read_skill",
         "remove_connector", "run_command", "search_api", "search_connector_actions", "search_connector_apps", "search_project",
         "send_message", "start_session", "upload_connector_attachment", "write_file",
@@ -312,49 +313,49 @@ flow(
       if (hints("read_file") !== '{"readOnlyHint":true,"openWorldHint":false}' || hints("list_files") !== '{"readOnlyHint":true,"openWorldHint":false}' || hints("search_project") !== '{"readOnlyHint":true,"openWorldHint":false}') throw new Error("read annotations");
       if (!tool("write_file").annotations.idempotentHint || !tool("write_file").annotations.destructiveHint || !tool("run_command").annotations.destructiveHint) throw new Error("write annotations");
     });
-    await ctx.step("search_api finds the secrets routes; describe_api reads one", async () => {
-      const s = await mcp(rpc(3, "tools/call", { name: "search_api", arguments: { query: "secrets" } }));
+    await ctx.step("find_operations finds the secrets operations by id; describe_operation reads one with its IAM action", async () => {
+      const s = await mcp(rpc(3, "tools/call", { name: "find_operations", arguments: { query: "secrets" } }));
       const hits: string = s.json<any>().result.content[0].text;
-      // Search lists the canonical name; the legacy /v1/projects alias is hidden, not gone.
-      if (!hits.includes("/v1/workspaces/{workspaceId}/secrets")) throw new Error(`search: ${hits.slice(0, 300)}`);
-      if (hits.includes("/v1/projects/{workspaceId}/secrets")) throw new Error(`search lists a legacy alias: ${hits.slice(0, 300)}`);
-      if (hits.includes("/v1/oauth")) throw new Error("search leaks OAuth routes");
-      const d = await mcp(rpc(4, "tools/call", { name: "describe_api", arguments: { method: "GET", path: "/v1/projects/:projectId/secrets" } }));
+      // Each hit is one operation by id, on its canonical route; the legacy /v1/projects alias is not a second hit.
+      if (!hits.includes("secrets.set — ") || !hits.includes("(POST /v1/workspaces/:workspaceId/secrets)")) throw new Error(`find: ${hits.slice(0, 300)}`);
+      if (hits.includes("/v1/projects/:projectId/secrets")) throw new Error(`find lists a legacy alias: ${hits.slice(0, 300)}`);
+      if (hits.includes("/v1/oauth")) throw new Error("find leaks OAuth routes");
+      const d = await mcp(rpc(4, "tools/call", { name: "describe_operation", arguments: { operation: "secrets.list" } }));
       const doc = JSON.parse(d.json<any>().result.content[0].text);
-      // The legacy name and param resolve to the canonical route.
-      if (doc.path !== "/v1/workspaces/{workspaceId}/secrets") throw new Error(`describe: ${JSON.stringify(doc).slice(0, 200)}`);
+      if (doc.path !== "/v1/workspaces/:workspaceId/secrets" || doc.method !== "GET" || doc.action !== "project.secret.read") throw new Error(`describe: ${JSON.stringify(doc).slice(0, 200)}`);
     });
-    await ctx.step("list_projects names the project; call_api runs as the user and fills {projectId} from project_id", async () => {
+    await ctx.step("list_projects names the project; call_operation runs as the user and fills workspaceId from project_id", async () => {
       const projects = JSON.parse(await toolText(30, "list_projects", {})) as Array<{ project_id: string; account_id: string; role: string | null }>;
       const listed = projects.find((x) => x.project_id === p.id && x.account_id === team.id);
       if (!listed) throw new Error(`list_projects: ${JSON.stringify(projects)}`);
       if (listed.role !== "manager") throw new Error(`list_projects role for the owner: ${JSON.stringify(listed.role)}`);
-      const me = await mcp(rpc(5, "tools/call", { name: "call_api", arguments: { method: "GET", path: "/v1/accounts/me" } }));
+      const me = await mcp(rpc(5, "tools/call", { name: "call_operation", arguments: { operation: "me.get" } }));
       const text: string = me.json<any>().result.content[0].text;
-      if (!text.startsWith("GET /v1/accounts/me → HTTP 200") || !text.includes('"auth_type":"oauth"')) throw new Error(`me: ${JSON.stringify(text.slice(0, 400))}`);
-      const proj = await mcp(rpc(6, "tools/call", { name: "call_api", arguments: { method: "GET", path: "/v1/projects/{projectId}", project_id: p.id } }));
+      if (!text.startsWith("me.get: GET /v1/me → HTTP 200") || !text.includes('"auth_type":"oauth"')) throw new Error(`me: ${JSON.stringify(text.slice(0, 400))}`);
+      const proj = await mcp(rpc(6, "tools/call", { name: "call_operation", arguments: { operation: "workspaces.get", project_id: p.id } }));
       const body: string = proj.json<any>().result.content[0].text;
-      if (!body.startsWith(`GET /v1/projects/${p.id} → HTTP 200`) || !body.includes(p.id)) throw new Error(`project: ${JSON.stringify(body.slice(0, 400))}`);
-      const noProject = await mcp(rpc(31, "tools/call", { name: "call_api", arguments: { method: "GET", path: "/v1/projects/{projectId}" } }));
+      if (!body.startsWith(`workspaces.get: GET /v1/workspaces/${p.id} → HTTP 200`) || !body.includes(p.id)) throw new Error(`workspace: ${JSON.stringify(body.slice(0, 400))}`);
+      const noProject = await mcp(rpc(31, "tools/call", { name: "call_operation", arguments: { operation: "workspaces.get" } }));
       noProject.status(200).body().has("$.result.isError", true);
     });
-    await ctx.step("the workspace-bound token stays in its workspace: list_projects lists only it; call_api on another workspace of the same person → 403 credential_fence_refused", async () => {
+    await ctx.step("the workspace-bound token stays in its workspace: list_projects lists only it; call_operation on another workspace of the same person → 403 credential_fence_refused", async () => {
       const other = await ctx.fixtures.project();
       const projects = JSON.parse(await toolText(32, "list_projects", {})) as Array<{ project_id: string }>;
       if (JSON.stringify(projects.map((x) => x.project_id)) !== JSON.stringify([p.id])) {
         throw new Error(`a bound token listed more than its workspace: ${JSON.stringify(projects)}`);
       }
-      const foreign = await mcp(rpc(33, "tools/call", { name: "call_api", arguments: { method: "GET", path: "/v1/workspaces/{workspaceId}", project_id: other.id } }));
+      const foreign = await mcp(rpc(33, "tools/call", { name: "call_operation", arguments: { operation: "workspaces.get", project_id: other.id } }));
       const text: string = foreign.json<any>().result.content[0].text;
-      if (!text.startsWith(`GET /v1/workspaces/${other.id} → HTTP 403`) || !text.includes("credential_fence_refused")) {
+      if (!text.startsWith(`workspaces.get: GET /v1/workspaces/${other.id} → HTTP 403`) || !text.includes("credential_fence_refused")) {
         throw new Error(`another workspace: ${JSON.stringify(text.slice(0, 400))}`);
       }
     });
-    await ctx.step("call_api refuses /v1/oauth and MCP paths; a missing session is an isError 404", async () => {
-      const oauth = await mcp(rpc(7, "tools/call", { name: "call_api", arguments: { method: "POST", path: "/v1/oauth/register" } }));
-      oauth.status(200).body().has("$.result.isError", true);
-      const loop = await mcp(rpc(8, "tools/call", { name: "call_api", arguments: { method: "POST", path: "/v1/mcp" } }));
-      loop.status(200).body().has("$.result.isError", true);
+    await ctx.step("call_operation names only operations: an OAuth or MCP endpoint is no operation; a missing session is an isError 404", async () => {
+      for (const operation of ["oauth.register", "mcp.post", "no.such.operation"]) {
+        const r = await mcp(rpc(7, "tools/call", { name: "call_operation", arguments: { operation } }));
+        r.status(200).body().has("$.result.isError", true);
+        if (!r.json<any>().result.content[0].text.startsWith(`No operation ${operation}`)) throw new Error(`${operation}: ${r.text().slice(0, 200)}`);
+      }
       const missing = await mcp(rpc(9, "tools/call", { name: "read_session", arguments: { session_id: "00000000-0000-4000-a000-000000000000" } }));
       missing.status(200).body().has("$.result.isError", true);
     });
@@ -499,7 +500,7 @@ flow(
     });
     await ctx.step("tool calls are audited by the credential the API authenticated: an oauth_app named for the client, with its client id (never a reported client)", async () => {
       const correlationId = ctx.fixtures.name("mcp-audit");
-      const r = await mcp(rpc(20, "tools/call", { name: "call_api", arguments: { method: "GET", path: "/v1/projects/{projectId}", project_id: p.id } }), {
+      const r = await mcp(rpc(20, "tools/call", { name: "call_operation", arguments: { operation: "workspaces.get", project_id: p.id } }), {
         "x-correlation-id": correlationId,
         // A self-reported client changes nothing: the API never reads it.
         "x-kortix-client": "web",
@@ -559,36 +560,37 @@ flow(
     await ctx.step("tools/list: titles, and annotations that tell an approval UI what is safe", async () => {
       const tools = (await (await mcp(rpc(45, "tools/list"))).json<any>()).result.tools as Array<{ name: string; title?: string; annotations: Record<string, boolean> }>;
       const by = (n: string) => tools.find((t) => t.name === n)!;
-      for (const n of ["list_projects", "start_session", "send_message", "read_session", "list_sessions", "read_skill", "search_api", "describe_api", "call_api"]) {
+      for (const n of ["list_projects", "start_session", "send_message", "read_session", "list_sessions", "read_skill", "find_operations", "describe_operation", "call_operation"]) {
         if (!by(n).title || typeof by(n).annotations.readOnlyHint !== "boolean") throw new Error(`${n}: ${JSON.stringify(by(n))}`);
       }
-      for (const n of ["list_projects", "read_session", "list_sessions", "read_skill", "search_api", "describe_api"]) {
+      for (const n of ["list_projects", "read_session", "list_sessions", "read_skill", "find_operations", "describe_operation"]) {
         if (by(n).annotations.readOnlyHint !== true || by(n).annotations.openWorldHint !== false) throw new Error(`${n} annotations: ${JSON.stringify(by(n).annotations)}`);
       }
       for (const n of ["start_session", "send_message"]) if (by(n).annotations.destructiveHint !== false) throw new Error(`${n} is not marked non-destructive`);
-      if (by("call_api").annotations.destructiveHint !== true) throw new Error("call_api must stay destructive");
-      const body = (by("call_api") as any).inputSchema.properties.body;
-      if (body.type !== "object") throw new Error(`call_api body schema: ${JSON.stringify(body)}`);
+      if (by("call_operation").annotations.destructiveHint !== true) throw new Error("call_operation must stay destructive");
+      const args = (by("call_operation") as any).inputSchema.properties.args;
+      if (args.type !== "object") throw new Error(`call_operation args schema: ${JSON.stringify(args)}`);
     });
-    await ctx.step("call_api: no bypass of the /v1/oauth and MCP block by dot segments, %-escapes or double slashes", async () => {
-      for (const path of ["/v1/projects/../oauth/grants", "/v1/%6fauth/grants", "/v1/projects/%2e%2e/oauth/grants", "/v1/%6dcp", "/v1//oauth/grants"]) {
-        const r = await mcp(rpc(46, "tools/call", { name: "call_api", arguments: { method: "GET", path } }));
-        const result = r.json<any>().result;
-        if (!result.isError || !result.content[0].text.startsWith("path must")) throw new Error(`${path}: ${JSON.stringify(result).slice(0, 200)}`);
+    await ctx.step("call_operation: path parameters are encoded, never interpreted: a dot-segment or %-escaped name cannot reach another route", async () => {
+      for (const name of ["../../oauth/grants", "%6fauth", "..%2F..%2Fmcp"]) {
+        const r = await mcp(rpc(46, "tools/call", { name: "call_operation", arguments: { operation: "secrets.delete", project_id: p.id, args: { name } } }));
+        const text: string = r.json<any>().result.content[0].text;
+        // The name stays one encoded segment of the secrets route: refused there (400 or 404), never routed elsewhere.
+        const onRoute = `secrets.delete: DELETE /v1/workspaces/${p.id}/secrets/${encodeURIComponent(name)} → HTTP `;
+        // Or the path guard refuses it before any route: also never routed elsewhere.
+        if (!text.startsWith(`${onRoute}400`) && !text.startsWith(`${onRoute}404`) && !text.startsWith("path must")) throw new Error(`${name}: ${text.slice(0, 200)}`);
       }
     });
-    await ctx.step("call_api: a JSON-string body is parsed (not double-encoded); an unfilled {name} is refused naming it; the result leads with METHOD path; array query values repeat", async () => {
+    await ctx.step("call_operation: a JSON-string body is parsed (not double-encoded); a missing parameter is refused naming it; the result leads with the operation and METHOD path", async () => {
       const name = `MCP_FLOW_${Date.now()}`;
-      const created = await mcp(rpc(47, "tools/call", { name: "call_api", arguments: { method: "POST", path: "/v1/projects/{projectId}/secrets", project_id: p.id, body: JSON.stringify({ name, value: "x" }) } }));
+      const created = await mcp(rpc(47, "tools/call", { name: "call_operation", arguments: { operation: "secrets.set", project_id: p.id, args: { body: JSON.stringify({ name, value: "x" }) } } }));
       const createdText: string = created.json<any>().result.content[0].text;
-      if (!createdText.startsWith(`POST /v1/projects/${p.id}/secrets → HTTP 2`)) throw new Error(`string body: ${createdText.slice(0, 300)}`);
-      const open = await mcp(rpc(48, "tools/call", { name: "call_api", arguments: { method: "DELETE", path: "/v1/projects/{projectId}/secrets/{name}", project_id: p.id } }));
+      if (!createdText.startsWith(`secrets.set: POST /v1/workspaces/${p.id}/secrets → HTTP 2`)) throw new Error(`string body: ${createdText.slice(0, 300)}`);
+      const open = await mcp(rpc(48, "tools/call", { name: "call_operation", arguments: { operation: "secrets.delete", project_id: p.id } }));
       const openResult = open.json<any>().result;
-      if (!openResult.isError || !openResult.content[0].text.includes("{name}")) throw new Error(`unfilled: ${JSON.stringify(openResult)}`);
-      const del = await mcp(rpc(49, "tools/call", { name: "call_api", arguments: { method: "DELETE", path: `/v1/projects/{projectId}/secrets/${name}`, project_id: p.id } }));
-      if (!del.json<any>().result.content[0].text.startsWith(`DELETE /v1/projects/${p.id}/secrets/${name} → HTTP 200`)) throw new Error("secret delete failed");
-      const repeat = await mcp(rpc(50, "tools/call", { name: "call_api", arguments: { method: "GET", path: "/v1/projects", query: { account_id: [team.id, team.id] } } }));
-      if (repeat.json<any>().result.isError) throw new Error(`array query: ${JSON.stringify(repeat.json<any>().result).slice(0, 200)}`);
+      if (!openResult.isError || !openResult.content[0].text.includes('"name"')) throw new Error(`missing parameter: ${JSON.stringify(openResult)}`);
+      const del = await mcp(rpc(49, "tools/call", { name: "call_operation", arguments: { operation: "secrets.delete", project_id: p.id, args: { name } } }));
+      if (!del.json<any>().result.content[0].text.startsWith(`secrets.delete: DELETE /v1/workspaces/${p.id}/secrets/${name} → HTTP 200`)) throw new Error("secret delete failed");
     });
     await ctx.step("list_sessions pages: limit=1 returns next_cursor, the cursor returns the next session; created_at and branch are present; a non-numeric limit is isError", async () => {
       const a = await ctx.fixtures.session(p);
@@ -601,10 +603,10 @@ flow(
       const bad = await mcp(rpc(53, "tools/call", { name: "list_sessions", arguments: { project_id: p.id, limit: "abc" } }));
       bad.status(200).body().has("$.result.isError", true);
     });
-    await ctx.step("list_sessions labels: a label set through call_api PATCH filters the list to that session, and each row carries labels", async () => {
+    await ctx.step("list_sessions labels: a label set through call_operation sessions.update filters the list to that session, and each row carries labels", async () => {
       const [target] = JSON.parse(await toolText(56, "list_sessions", { project_id: p.id, limit: 1 })).sessions as Array<{ session_id: string }>;
       const label = `mcp-flow-${Date.now()}`;
-      const patched = await mcp(rpc(57, "tools/call", { name: "call_api", arguments: { method: "PATCH", path: `/v1/projects/{projectId}/sessions/${target!.session_id}`, project_id: p.id, body: { labels: [label, "shared"] } } }));
+      const patched = await mcp(rpc(57, "tools/call", { name: "call_operation", arguments: { operation: "sessions.update", project_id: p.id, args: { sessionId: target!.session_id, body: { labels: [label, "shared"] } } } }));
       if (patched.json<any>().result.isError) throw new Error(`label PATCH: ${JSON.stringify(patched.json<any>().result).slice(0, 300)}`);
       const listed = JSON.parse(await toolText(58, "list_sessions", { project_id: p.id, labels: [label, "shared"] })).sessions as Array<{ session_id: string; labels: string[] }>;
       if (listed.length !== 1 || listed[0]!.session_id !== target!.session_id || !listed[0]!.labels.includes(label)) throw new Error(`labels filter: ${JSON.stringify(listed)}`);
@@ -613,11 +615,11 @@ flow(
       const bad = await mcp(rpc(60, "tools/call", { name: "list_sessions", arguments: { project_id: p.id, labels: "bug" } }));
       bad.status(200).body().has("$.result.isError", true);
     });
-    await ctx.step("search_api: a stopword or a 1-letter term matches nothing; `secret` finds the secrets routes", async () => {
-      const none = await toolText(54, "search_api", { query: "a the" });
-      if (!none.startsWith("No matching routes")) throw new Error(`stopwords: ${none.slice(0, 200)}`);
-      const hits = await toolText(55, "search_api", { query: "set a secret" });
-      if (!hits.includes("/v1/workspaces/{workspaceId}/secrets")) throw new Error(`secret: ${hits.slice(0, 300)}`);
+    await ctx.step("find_operations: a stopword or a 1-letter term matches nothing; `set a secret` finds secrets.set", async () => {
+      const none = await toolText(54, "find_operations", { query: "a the" });
+      if (!none.startsWith("No matching operations")) throw new Error(`stopwords: ${none.slice(0, 200)}`);
+      const hits = await toolText(55, "find_operations", { query: "set a secret" });
+      if (!hits.includes("secrets.set — ")) throw new Error(`secret: ${hits.slice(0, 300)}`);
     });
     await ctx.step("an unknown JSON-RPC method → -32601", async () => {
       const r = await mcp(rpc(10, "resources/list"));

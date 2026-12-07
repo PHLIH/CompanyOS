@@ -2,6 +2,7 @@
  * Gateway routes (sandbox-facing): the catalog, attachments and `/call`, on the
  * token-scoped face and the project-explicit face. One implementation, two faces.
  */
+import { withPlatformConnector } from '../kortix-agent/ensure';
 import { type OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { SLUG_RE } from '@kortix/manifest-schema';
 import type { Context } from 'hono';
@@ -229,7 +230,7 @@ const callResponse = async (deps: ConnectorRouterDeps, c: any, p: ConnectorPrinc
     ...p,
     requestedConnectorAccount: requestedAccount,
   };
-  const result = await handleCall(deps.makeGatewayDeps(callPrincipal), {
+  const result = await withPlatformConnector(p.projectId, p.accountId, connectorSlug, () => handleCall(deps.makeGatewayDeps(callPrincipal), {
     projectId: p.projectId,
     accountId: p.accountId,
     subject: p.subject,
@@ -241,7 +242,8 @@ const callResponse = async (deps: ConnectorRouterDeps, c: any, p: ConnectorPrinc
     approvalExecutionId,
     approvalContext: typeof body?.approval_context === 'string' ? body.approval_context : null,
     policySet: callPolicySetOf(p, connectorSlug),
-  });
+    agentGrant: p.agentGrant ?? null,
+  }));
   switch (result.status) {
     case 'ok':
       // The tool ran and reported a failure inside a 2xx (MCP `isError`, a
@@ -449,6 +451,9 @@ export function registerGatewayCatalogRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'get',
       path: '/catalog',
+      operationId: 'connectors.session.catalog.list',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['connector'],
       summary: 'List the connectors the connector principal can use',
       ...auth,
@@ -471,6 +476,9 @@ export function registerGatewayCatalogRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'get',
       path: '/connectors',
+      operationId: 'connectors.session.connectors.list',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['connector'],
       summary: 'List usable connectors through the legacy route',
       deprecated: true,
@@ -492,6 +500,9 @@ export function registerGatewayCatalogRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'post',
       path: '/attachments',
+      operationId: 'connectors.session.attachments.create',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['connector'],
       summary: 'Stage a private attachment from raw bytes',
       description:
@@ -520,6 +531,9 @@ export function registerProjectAttachmentRoutes(app: OpenAPIHono, deps: Connecto
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/attachments',
+      operationId: 'connectors.attachments.create',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Stage a private attachment in a project from raw bytes',
       description:
@@ -551,6 +565,9 @@ export function registerGatewayCallRoutes(app: OpenAPIHono, deps: ConnectorRoute
     createRoute({
       method: 'post',
       path: '/call',
+      operationId: 'connectors.session.call',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['connector'],
       summary: 'Run a connector action (generic connector gateway)',
       ...auth,
@@ -622,6 +639,9 @@ export function registerGatewayCallRoutes(app: OpenAPIHono, deps: ConnectorRoute
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/catalog',
+      operationId: 'connectors.catalog.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'List the connectors usable in a project (any valid principal)',
       ...auth,
@@ -644,6 +664,9 @@ export function registerGatewayCallRoutes(app: OpenAPIHono, deps: ConnectorRoute
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/call',
+      operationId: 'connectors.call',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Run a connector action in a project (any valid principal)',
       ...auth,
@@ -704,6 +727,9 @@ export function registerGatewayCallRoutes(app: OpenAPIHono, deps: ConnectorRoute
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/connectors/{slug}/accounts',
+      operationId: 'connectors.accounts.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Accounts this principal may run a connector as',
       ...auth,

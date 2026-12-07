@@ -1752,3 +1752,24 @@ test('abandoned OAuth revokes only a still-pending account', async () => {
   await revokeConnection('P1', 'pending-account', { pendingOnly: true });
   expect(last()).toMatchObject({ method: 'PUT', body: { pending_only: true } });
 });
+
+test('launchConnectionOAuth2Authorization sends the ticket with the browser cookies and returns the provider URL', async () => {
+  let init: RequestInit | undefined;
+  let url = '';
+  globalThis.fetch = mock(async (input: unknown, opts?: RequestInit) => {
+    url = String(input);
+    init = opts;
+    return Response.json({
+      authorization_url: 'https://identity.example.com/authorize?state=s',
+      expires_at: '2026-12-05T12:00:00.000Z',
+    });
+  }) as unknown as typeof fetch;
+  const { launchConnectionOAuth2Authorization } = await import('./connectors');
+  const result = await launchConnectionOAuth2Authorization('P1', 'connection-1', 'signed.ticket');
+  expect(url).toBe('http://test.local/workspaces/P1/connections/connection-1/oauth2/launch');
+  expect(init?.method).toBe('POST');
+  // The binding cookie is set on this response: without `include` the browser drops it.
+  expect(init?.credentials).toBe('include');
+  expect(JSON.parse(String(init?.body))).toEqual({ ticket: 'signed.ticket' });
+  expect(result.authorization_url).toBe('https://identity.example.com/authorize?state=s');
+});

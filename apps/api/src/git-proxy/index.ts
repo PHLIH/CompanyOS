@@ -35,6 +35,7 @@ import {
   acceptedRefsOf,
   encodeReportStatus,
   isDelete,
+  negotiatedSideband,
   packAfterCommands,
   ReceivePackCommandParser,
   wantsSideband,
@@ -703,9 +704,12 @@ async function gateReceivePack(
       outcome: gitAuditOutcome(200, true),
       refs: gitPushRefSummary(parsed.updates, denied),
     });
+    // Every ref is reported rejected: nothing of the push lands. A ref the
+    // gate allowed reported `ok` made git print it as pushed and move its
+    // remote-tracking ref.
     const report = encodeReportStatus(
-      parsed.updates.map((u) => ({ ref: u.ref, reason: denied.get(u.ref) })),
-      { sideband: wantsSideband(parsed.capabilities) },
+      parsed.updates.map((u) => ({ ref: u.ref, reason: denied.get(u.ref) ?? NOT_PUSHED_WITH_A_REFUSED_REF })),
+      { sideband: negotiatedSideband(parsed.capabilities) },
     );
     return new Response(report as unknown as BodyInit, {
       status: 200,
@@ -734,6 +738,9 @@ async function gateReceivePack(
     }),
   };
 }
+
+/** The reason git prints for a ref the gate allowed in a push it refused: the pack is one stream, so none of the push lands. */
+const NOT_PUSHED_WITH_A_REFUSED_REF = 'not pushed: another ref in this push was refused; push this ref on its own';
 
 /** The reason git prints for a push whose mark on a session could not be written. */
 const FOREIGN_PUSH_UNRECORDED_REASON =
@@ -858,6 +865,9 @@ gitProxyApp.openapi(
   createRoute({
     method: 'get',
     path: '/{project}/project-snapshot',
+    operationId: 'git.project_snapshot.get',
+    'x-kortix-action': 'project.gitops.read',
+    'x-kortix-exposure': 'internal',
     ...auth, tags: ['git'],
     summary: 'Short-lived download descriptor for a prepared project snapshot archive',
     request: {

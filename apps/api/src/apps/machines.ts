@@ -155,9 +155,8 @@ export function machineAppSpec(
   };
 }
 
-/** The size of a machine of `group`. Daytona sizes from the template, which carries the App's size. */
-export function machineSize(app: AppRow, config: AppReleaseConfig, group: string, provider: string): AppMachineSpec {
-  if (provider !== 'platinum') return { cpuCores: app.cpuCores, memoryGb: app.memoryGb, diskGb: app.diskGb };
+/** The size of a machine of `group`. */
+export function machineSize(config: AppReleaseConfig, group: string): AppMachineSpec {
   const vm = appVmFor(config, group);
   return { cpuCores: vm.cpu, memoryGb: vm.memory_gb, diskGb: vm.disk_gb };
 }
@@ -183,7 +182,7 @@ async function meterInstance(
     accountId: instance.accountId,
     actorUserId: deployment.createdBy,
     provider,
-    spec: { ...machineSize(app, config, group, provider), gpuCount: 0 },
+    spec: { ...machineSize(config, group), gpuCount: 0 },
     workloadType: 'app',
     appRuntimeId: instance.runtimeId,
     metadata: { deploymentId: deployment.deploymentId, appId: app.appId, machineId: instance.machineId, processGroup: group },
@@ -229,7 +228,7 @@ export async function createInstance(input: {
     : null;
   const runtimeId = randomUUID();
   if (volume) await acquireVolume(volume.volumeId, runtimeId);
-  const machine = machineSize(app, config, group, provider);
+  const machine = machineSize(config, group);
   const spec = machineAppSpec(config, group, deployment.runtimeSpec as Record<string, unknown>);
   let row: InstanceRow;
   try {
@@ -704,7 +703,7 @@ export async function runReleaseCommand(input: {
   const runtimeSpec = deployment.runtimeSpec as Record<string, unknown>;
   const group = Object.keys(config.processes)[0]!;
   const runtimeId = randomUUID();
-  const machine = machineSize(app, config, group, provider);
+  const machine = machineSize(config, group);
   // The supervisor runs a sleep, not the App: the temporary machine serves nothing.
   const spec = { ...runtimeSpec, command: ['sleep', 'infinity'], target_port: 0, mounts: [], checks: [] };
   const row = await registerRuntime(hosting, {

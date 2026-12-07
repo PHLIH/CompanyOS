@@ -108,6 +108,7 @@ describe('sessionBrowserSandboxEnv', () => {
     withPlatinum(() => {
       const env = sessionBrowserSandboxEnv({ experimental: { platinum_browser: true } });
       expect(env.AGENT_BROWSER_PROVIDER).toBe('kortix');
+      expect(env.AGENT_BROWSER_MAX_OUTPUT).toBe('12000');
       const plugins = JSON.parse(env.AGENT_BROWSER_PLUGINS!) as Array<{ name: string; command: string; args: string[]; capabilities: string[] }>;
       expect(plugins).toHaveLength(1);
       const baked = AGENT_BROWSER_PLUGIN_CONFIG.plugins[0]!;

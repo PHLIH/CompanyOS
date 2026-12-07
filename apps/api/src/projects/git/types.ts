@@ -30,6 +30,11 @@ export interface ProjectConfigSummary {
   /** Server-decided manifest health: what a client renders about kortix.yaml
    *  (it never parses the manifest itself). See `../lib/manifest-health`. */
   manifest_health: ManifestHealth;
+  /** The OpenCode folder a legacy manifest names (`opencode.config_dir`), when
+   *  it names one. The agent and skill scope hides a closed agent's prompt
+   *  files there too (`legacyAgentPromptFiles`). Server-side only: `GET
+   *  detail` leaves it out. */
+  legacy_opencode_dir?: string;
   env: { required: string[]; optional: string[] };
   /** The project's default agent. */
   default_agent: string | null;

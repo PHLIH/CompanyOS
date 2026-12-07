@@ -3025,7 +3025,7 @@ flow(
     const start = (sessionId: string) => owner.post('/v1/workspaces/:projectId/sessions/:sessionId/start', {}, { params: { projectId: project.id, sessionId } });
     const seed = async (
       sessionStatus: 'provisioning' | 'failed',
-      sandbox: { provider: 'platinum' | 'daytona'; status: 'provisioning' | 'error'; metadata: Record<string, unknown>; ageMinutes?: number },
+      sandbox: { provider: 'platinum'; status: 'provisioning' | 'error'; metadata: Record<string, unknown>; ageMinutes?: number },
     ): Promise<string> => {
       const sessionId = await createDatabaseSession(ctx.env, { projectId: project.id, accountId: team.id, userId: ctx.P.OWNER.userId! });
       ctx.track('session', sessionId, { projectId: project.id });
@@ -3115,8 +3115,8 @@ flow(
           reason: 'provider_transient_retries_exhausted',
         },
         {
-          label: 'a protected-delivery failure on a legacy Daytona row is actionable and not retryable',
-          provider: 'daytona',
+          label: 'a protected-delivery failure is actionable and not retryable',
+          provider: 'platinum',
           metadata: { initStatus: 'failed', initAttempts: 1, initMaxAttempts: 1, failureCategory: 'unsupported-secret-delivery', errorMessage: PROTECTED },
           category: 'unsupported-secret-delivery',
           message: PROTECTED,

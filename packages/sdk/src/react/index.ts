@@ -29,6 +29,8 @@ export { resetIdentityState } from './reset-identity-state';
 export * from './runtime-hooks';
 export { useRuntimeSupports } from './use-runtime-supports';
 export { useHasSessionDesktop } from './use-has-session-desktop';
+// Whether the session has the person's own computer (`GET /kortix/computer`).
+export { useSessionComputer } from './use-session-computer';
 // The session's one live connection (R5.3). `useSession` mounts it; a host that
 // runs its own copy of a poll (self-heal, sync) gates it on this.
 export { useSessionStreamConnected, useSessionStreamEnded } from './use-session-stream';

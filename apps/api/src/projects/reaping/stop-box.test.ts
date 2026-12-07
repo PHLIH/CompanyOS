@@ -46,6 +46,8 @@ mock.module('./box-queries', () => ({
 }));
 
 mock.module('../../platform/providers', () => ({
+  // Platinum is the only provider; a stored `daytona` / `e2b` row is not one.
+  isProviderName: (name: string) => name === 'platinum',
   getProvider: (_name: string) => ({
     stop: async (externalId: string, opts?: Record<string, unknown>) => {
       callOrder.push('provider.stop');
@@ -84,7 +86,7 @@ const row = {
   sandboxId: 'sb-1',
   sessionId: 'sess-1',
   externalId: 'ext-1',
-  provider: 'daytona' as const,
+  provider: 'platinum' as const,
 };
 
 const NOW = new Date('2026-08-15T00:05:00.000Z');
@@ -165,6 +167,15 @@ describe('stopExpiredBox — pre-stop abort', () => {
     expect(abortFetchCalls[0]?.init.method).toBe('POST');
     // Ordering: the abort call happens strictly before provider.stop().
     expect(callOrder).toEqual(['abort', 'provider.stop']);
+    expect(applyStoppedCalls).toHaveLength(1);
+    expect(applyStoppedCalls[0]?.stopReason).toBe('deadline_expired');
+  });
+
+  test('a row on a removed provider stops locally without a provider call', async () => {
+    const outcome = await stopExpiredBox({ ...row, provider: 'daytona' as never }, NOW, 'deadline_expired');
+
+    expect(outcome).toBe('stopped');
+    expect(providerStopCalls).toEqual([]);
     expect(applyStoppedCalls).toHaveLength(1);
     expect(applyStoppedCalls[0]?.stopReason).toBe('deadline_expired');
   });

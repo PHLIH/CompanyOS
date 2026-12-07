@@ -32,6 +32,8 @@ export interface SessionBrowser {
   request?: SessionBrowserRequest | null;
   /** CAPTCHA solving in this browser and its latest challenge, read from Platinum. Null until it runs; absent on an older server. */
   captcha?: SessionBrowserCaptcha | null;
+  /** What the browser does now, in one line. Null when nothing is known; absent on an older server. */
+  activity?: SessionBrowserActivity | null;
 }
 
 /** The agent's open request for the person (`request_human`). */
@@ -54,6 +56,21 @@ export interface SessionBrowserCaptcha {
   solved: number;
   /** The latest challenge the browser met: its type and `solved`, `passed`, `pending` or `failed`. */
   last: { type: string; status: string; code: string | null; host: string | null; at: string | null } | null;
+}
+
+/**
+ * What the session's browser does now. The first that holds: `waiting` (the agent asked for the
+ * person), `control` (a person holds it), `captcha_solving` / `captcha_solved` / `captcha_failed`
+ * (a challenge in the last 60 s), `page` (the page it shows; read for a person's view only).
+ */
+export interface SessionBrowserActivity {
+  kind: 'waiting' | 'control' | 'captcha_solving' | 'captcha_solved' | 'captcha_failed' | 'page';
+  /** The line in English, e.g. "On example.com". A client with its own catalog builds it from `kind` and `detail`. */
+  text: string;
+  /** The agent's reason (`waiting`) or the page's host (`page`); null otherwise. */
+  detail: string | null;
+  /** When it began (ISO). */
+  at: string;
 }
 
 /** `browser` is null until the agent first opens a page. */

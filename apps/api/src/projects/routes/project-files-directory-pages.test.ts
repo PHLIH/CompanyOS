@@ -67,7 +67,6 @@ mock.module('../lib/git', () => ({
 const realResources = await import('../lib/project-resources');
 mock.module('../lib/project-resources', () => ({
   ...realResources,
-  resourceDenierForRequest: async () => ({ isDenied: (path: string) => hidden(path), containsDenied: () => false }),
   resourceDenierAtRef: async () => ({ isDenied: (path: string) => hidden(path), containsDenied: () => false }),
 }));
 

@@ -17,7 +17,7 @@ import { withTimeout } from '../../shared/with-timeout';
 import { ttlMemo } from '../../shared/ttl-memo';
 import { templateSlugFromBuildSlug } from '../../snapshots/build-slug';
 import { TemplateNotFoundError, resolveTemplateForBuildSlug } from '../../snapshots/templates';
-import { isPlatformAdmin } from '../../shared/platform-roles';
+import { adminMfaRequiredError, platformAdminStanding } from '../../middleware/require-admin';
 import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import type { Context } from 'hono';
 import { createRoute, z } from '@hono/zod-openapi';
@@ -129,7 +129,7 @@ interface SandboxHealthPayload {
    */
   status: ReturnType<typeof serializeSandboxStatus> | null;
   provider_mode: 'automatic' | 'pinned';
-  selected_provider: 'platinum' | 'daytona' | null;
+  selected_provider: 'platinum' | null;
 }
 
 // Safe degraded payload: same shape as the happy path, surfaced when any
@@ -196,7 +196,7 @@ async function buildSandboxHealth(
  * How long one project's sandbox-health answer is reused.
  *
  * `buildSandboxHealth` is not a database read: `listSandboxTemplates` calls
- * `provider.getSnapshotState()` — a LIVE round trip to Platinum / Daytona
+ * `provider.getSnapshotState()` — a LIVE round trip to Platinum
  * — once per template, plus a git read to hash the template directory. On the
  * SampleCo corpus (2026-08-26) that made this "cheap polling endpoint" the
  * slowest non-proxy read on the box: 559 ms mean server-side over 169 calls,
@@ -269,6 +269,9 @@ export function registerSandboxesRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sandboxes',
+      operationId: 'sandboxes.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'List project sandboxes',
       ...auth,
@@ -307,6 +310,9 @@ export function registerSandboxesRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/snapshots',
+      operationId: 'snapshots.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'List project sandbox snapshots',
       ...auth,
@@ -369,6 +375,9 @@ export function registerSandboxesRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sandbox-health',
+      operationId: 'sandbox_health.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'Get project sandbox health',
       ...auth,
@@ -415,6 +424,9 @@ export function registerSandboxesRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/snapshots/rebuild',
+      operationId: 'snapshots.rebuild',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SANDBOX_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'Rebuild the project sandbox snapshot',
       ...auth,
@@ -455,13 +467,13 @@ export function registerSandboxesRoutes(): void {
       // cross-tenant in-use count on the way. Only a PERSON acting as a
       // platform admin owns the platform image: an agent session carries its
       // launcher's userId, so the session-principal predicate rides next to
-      // isPlatformAdmin (the operator gate project-settings.ts uses).
-      // Project slugs are unaffected. (KRTX-4465)
+      // the platform-admin check (the operator gate project-settings.ts uses).
+      // Project slugs are unaffected. (KRTX-4465) A platform admin whose
+      // session did not pass TOTP gets the coded step-up 403.
       const requested = await resolveTemplateForBuildSlug(project, slug);
-      if (
-        requested.isShared &&
-        (isProjectSessionPrincipal(c) || !(await isPlatformAdmin(c.get('userId'))))
-      ) {
+      const standing = requested.isShared && !isProjectSessionPrincipal(c) ? await platformAdminStanding(c) : 'none';
+      if (requested.isShared && standing === 'mfa_required') throw adminMfaRequiredError();
+      if (requested.isShared && standing !== 'verified') {
         return c.json(
           { error: 'Shared platform templates cannot be rebuilt from a project.', code: 'TEMPLATE_SHARED' },
           403,
@@ -516,7 +528,7 @@ export function registerSandboxesRoutes(): void {
       // A slug that names no template is the caller's mistake, not a provider
       // outage — folding it into 502 hid the real bug (a build slug like
       // `default-warm` being sent where a template slug was required) behind a
-      // status that reads as "Daytona is down".
+      // status that reads as "the provider is down".
       if (err instanceof TemplateNotFoundError) {
         return c.json({ error: err.message, code: 'TEMPLATE_NOT_FOUND' }, 404);
       }
@@ -536,6 +548,9 @@ export function registerSandboxesRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/snapshots/fix-with-agent',
+      operationId: 'snapshots.fix_with_agent',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SANDBOX_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['sandboxes'],
       summary: 'Ask an agent to fix a failing snapshot build',
       ...auth,

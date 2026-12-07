@@ -142,6 +142,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/all',
+      operationId: 'triggers.list_all',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'List the kortix.yaml and runtime triggers of a project',
       description:
@@ -193,6 +196,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/triggers/runtime',
+      operationId: 'triggers.runtime.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Create a runtime trigger',
       description:
@@ -284,6 +290,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/scheduling-state',
+      operationId: 'triggers.scheduling_state.get',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Whether triggers are paused, and what the caller may do',
       description:
@@ -308,6 +317,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/runtime/{id}',
+      operationId: 'triggers.runtime.get',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Read one runtime trigger',
       description: 'The runtime trigger, with `scheduling`. A session-target one takes the loop gates; an agent-target one project.trigger.read.',
@@ -337,6 +349,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/triggers/runtime/{id}',
+      operationId: 'triggers.runtime.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Pause or resume a runtime trigger, or let it run while triggers are paused',
       description:
@@ -382,6 +397,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/triggers/runtime/{id}',
+      operationId: 'triggers.runtime.delete',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_DELETE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Delete a runtime trigger',
       ...auth,
@@ -412,6 +430,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/triggers/runtime/{id}/run',
+      operationId: 'triggers.runtime.run',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Run a runtime trigger now',
       description: 'One fire with an empty payload. The schedule does not move.',

@@ -141,6 +141,7 @@ mock.module('../projects/lib/sandbox-env-sync', () => ({
 mock.module('../projects/lib/project-resources', () => ({
   ...realProjectResources,
   hiddenResourcesForRequest: async () => null,
+  hiddenResourcesForWrite: async () => null,
 }));
 
 const { projectsApp } = await import('../projects/lib/app');

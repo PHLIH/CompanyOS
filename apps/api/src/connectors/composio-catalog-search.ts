@@ -31,6 +31,12 @@ interface AuthConfigRow {
 }
 
 export interface ComposioCatalogClient {
+  tools?: {
+    list(query: { toolkit_slug: string; limit: number; cursor?: string }): Promise<{
+      items: Array<{ slug: string; description: string; input_parameters: Record<string, unknown> }>;
+      next_cursor?: string | null;
+    }>;
+  };
   toolkits: {
     list(query: { limit: number; sort_by: 'usage'; cursor?: string }): Promise<{
       items: CatalogToolkit[];

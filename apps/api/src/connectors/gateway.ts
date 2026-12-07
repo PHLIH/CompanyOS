@@ -1,4 +1,8 @@
 import { logger } from '../lib/logger';
+import { config } from '../config';
+import type { AgentGrant } from '@kortix/db';
+import { KORTIX_CONNECTOR_SLUG, decideKortixOperation, decideListOnly } from '../iam/kortix-rules';
+import { operationById } from '../shared/operation-registry';
 import { APPROVAL_RERUN_RULE, heldCallRepeatInstructions, heldRunRule } from './approval-expiry';
 import {
   APPROVAL_ENRICHERS,
@@ -60,7 +64,7 @@ import { mayRunAccountless, runsAccountless, kortixAgentServiceForUrl } from './
  * (router.ts) wires real DB/secret deps. `enforcePolicies` exists for back-compat
  * with the original allow-all engine; production sets it true.
  */
-import { type DefaultMode, type Policy, resolveEffectiveAction } from './policy';
+import { type DefaultMode, type Policy, type PolicyAction, resolveEffectiveAction, resolveEffectiveRule } from './policy';
 import { connectorRequestDigest } from './request-digest';
 import type { ShareSubject } from './share';
 import type { ActionBinding, Risk } from './types';
@@ -358,6 +362,8 @@ export interface GatewayDeps {
   loadProjectPolicies?(projectId: string): Promise<Policy[]>;
   /** Project's policy.default_mode setting (risk | allow_all). Defaults to allow_all. */
   loadDefaultMode?(projectId: string): Promise<DefaultMode>;
+  /** The calling session's trust (shared/session-trust.ts). Absent: every caller is a principal. */
+  sessionTrust?(sessionId: string): Promise<'principal' | 'untrusted'>;
   /** Records the audit row; returns the new execution id used in the approval URL. */
   recordExecution(rec: ExecutionRecord): Promise<string | null>;
   /** Set (`true`) or clear (`false`) `metadata.credential_rejected_at` on a
@@ -528,6 +534,10 @@ export interface CallInput {
   /** The approved held run (connectors/held-call-run.ts) only. The route
    *  builds `CallInput` field by field and never sets it. */
   heldApproval?: { executionId: string; approvedBy: string | null } | null;
+  /** The calling agent's grant, from its principal: the `kortix` connector
+   *  decides an operation with it exactly as the agent rule gate does for a
+   *  direct call. Absent/null for a person and for callers with no agent. */
+  agentGrant?: AgentGrant | null;
 }
 
 export type HeldApprovalVerdict =
@@ -754,6 +764,9 @@ async function postCardWithin(ms: number, post: () => Promise<{ posted: boolean 
     if (timer) clearTimeout(timer);
   }
 }
+/** A held call in a session: the card in the session is where a person decides. */
+const IN_SESSION_APPROVAL =
+  'A person approves or denies it on the approval card in this session. Do not post a link or ask them to open one. Stop this turn.';
 const CONTEXT_HINT =
   ' Next time pass approval_context (CLI: --reason) describing the effect, so the approver can judge it.';
 
@@ -1301,6 +1314,17 @@ async function selectComputerAccountForCall(
 }
 
 /**
+ * A `kortix` call's arguments as a rule reads them: the JSON body's own keys,
+ * then the parameters, which win: a body key never stands in for the
+ * parameter the request runs with. The agent rule gate builds the same view
+ * (middleware/agent-operation-gate.ts `requestArgs`).
+ */
+function kortixRuleArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const { body, ...params } = args;
+  return body && typeof body === 'object' && !Array.isArray(body) ? { ...(body as Record<string, unknown>), ...params } : params;
+}
+
+/**
  * Layered enforcement: project → connection → risk default. Returns the
  * result to answer with when policy blocks the call or holds it for approval,
  * or null when the call may run.
@@ -1327,6 +1351,15 @@ async function enforceCallPolicies(
       : Promise.resolve(undefined),
   ]);
   const setMissing = policySet !== null && setPolicies === null;
+  // `kortix` is the Kortix API: only project rules that name it apply, and it
+  // defaults to allow (the caller's IAM role decides in the handler), exactly
+  // as the agent rule gate decides a direct API call (iam/kortix-rules.ts).
+  // Identified by what it reaches, not only by its slug: no other connector
+  // reaches the Kortix API outside these rules (kortix-agent/host.ts refuses
+  // one, and a row that predates that check is still decided here).
+  const isKortix =
+    input.connectorSlug === KORTIX_CONNECTOR_SLUG ||
+    (connector.provider === 'mcp' && !!connector.baseUrl && kortixAgentServiceForUrl(connector.baseUrl) === 'kortix');
   // Built once per gated call: the redacted preview goes in the audit row and
   // the one-liner rides alongside the link, so an out-of-band relay ("approve
   // this: <url>") is still specific about what is being approved.
@@ -1339,8 +1372,13 @@ async function enforceCallPolicies(
   // no information shouldn't change it.
   // `held`: the gate stored the input, so Kortix runs the call after
   // approval. Otherwise the caller repeats it (APPROVAL_RERUN_RULE).
+  // In a session the approval card is the one place a person decides (the
+  // session's pending approvals carry their own link, a chat card gets
+  // `cardUrl`): the agent gets no bearer link to repost. A caller outside a
+  // session gets the link to share.
   const approvalExtras = async (executionId: string | null | undefined, held: boolean) => {
-    const url =
+    const inSession = Boolean(input.sessionId);
+    const minted =
       executionId && deps.mintApprovalLink
         ? await deps.mintApprovalLink({
             projectId: input.projectId,
@@ -1348,40 +1386,74 @@ async function enforceCallPolicies(
             sessionId: input.sessionId ?? null,
           })
         : null;
+    const url = inSession ? null : minted;
     const summary = summarizeArgsPreview(argsPreview);
+    const hint = approvalContext ? '' : CONTEXT_HINT;
+    const rule = held && executionId ? heldRunRule({ projectId: input.projectId, executionId, sessionId: input.sessionId ?? null }) : APPROVAL_RERUN_RULE;
+    const approvalInstructions = inSession && executionId
+      ? `${IN_SESSION_APPROVAL}${held ? '' : ' Kortix resumes the session after approve or deny.'} ${rule}${hint}`
+      : url
+        ? `Share approval_url with a human. ${rule}${hint}`
+        : null;
     return {
-      ...(url ? { approvalUrl: url } : {}),
-      ...(summary ? { approvalSummary: summary } : {}),
-      ...(url
-        ? {
-            approvalInstructions:
-              held && executionId
-                ? `Share approval_url with a human${input.sessionId ? ', then stop this turn' : ''}. ${heldRunRule({ projectId: input.projectId, executionId, sessionId: input.sessionId ?? null })}${approvalContext ? '' : CONTEXT_HINT}`
-                : input.sessionId
-                  ? `Share approval_url with a human, then stop this turn. Kortix resumes the session after approve or deny. ${APPROVAL_RERUN_RULE}${approvalContext ? '' : CONTEXT_HINT}`
-                  : `Share approval_url with a human. ${APPROVAL_RERUN_RULE}${approvalContext ? '' : CONTEXT_HINT}`,
-          }
-        : {}),
+      cardUrl: minted,
+      forCaller: {
+        ...(url ? { approvalUrl: url } : {}),
+        ...(summary ? { approvalSummary: summary } : {}),
+        ...(approvalInstructions ? { approvalInstructions } : {}),
+      },
     };
   };
 
-  const decision = resolveEffectiveAction({
-    fullPath,
-    relPath: input.actionPath,
-    projectPolicies,
-    connectorPolicies,
-    setPolicies: setPolicies ?? undefined,
-    setMissing,
-    risk: action.risk,
-    defaultMode,
-    sensitive: connector.sensitive,
-    // Rules may also condition on the ARGUMENTS ("only to these addresses"),
-    // so the engine needs the real payload. This is the post-context-injection
-    // form — the same args the call will actually execute with — so a rule
-    // can't be dodged by a field the gateway fills in later.
-    args: executionArgs,
-    argsAvailable: true,
-  });
+  // An untrusted session (shared/session-trust.ts) gets the untrusted rules first.
+  const trust = input.sessionId && deps.sessionTrust ? await deps.sessionTrust(input.sessionId) : 'principal';
+  let decision: { action: PolicyAction; source: string; rule?: Policy };
+  if (isKortix) {
+    // `kortix` is the Kortix API: the one decision the agent rule gate makes
+    // for a direct call (iam/kortix-rules.ts), with the caller's own grant, so
+    // both paths agree. The in-process request skips the gate, so this is the
+    // decision its operation gets.
+    const op = operationById(input.actionPath);
+    decision = !op
+      ? { action: 'block', source: 'exposure' }
+      : config.KORTIX_AGENT_RULES === false
+        ? // The kill switch (config.ts): people-only stays refused; the in-process call checks the list.
+          decideListOnly(op.operation, input.agentGrant ?? null)
+        : decideKortixOperation({
+          operation: op.operation,
+          grant: input.agentGrant ?? null,
+          projectPolicies,
+          setPolicies: policySet ? (setPolicies ?? null) : undefined,
+          connectorPolicies,
+          trust,
+          // A rule names the request's fields: parameters, and the body's own keys.
+          args: kortixRuleArgs(executionArgs),
+          argsAvailable: true,
+        });
+  } else {
+    decision = resolveEffectiveRule({
+      fullPath,
+      relPath: input.actionPath,
+      projectPolicies,
+      connectorPolicies,
+      setPolicies: setPolicies ?? undefined,
+      setMissing,
+      risk: action.risk,
+      defaultMode,
+      sensitive: connector.sensitive,
+      // Rules may also condition on the ARGUMENTS ("only to these addresses"),
+      // so the engine needs the real payload. This is the post-context-injection
+      // form — the same args the call will actually execute with — so a rule
+      // can't be dodged by a field the gateway fills in later.
+      args: executionArgs,
+      argsAvailable: true,
+    });
+    // On any other connector an untrusted session's write asks, except a reply
+    // through a channel connector (the thread the session answers).
+    if (trust === 'untrusted' && decision.action !== 'block' && action.risk !== 'read' && connector.provider !== 'channel') {
+      decision = { action: 'require_approval', source: 'untrusted' };
+    }
+  }
   // Audit keys naming the set that decided: the agent, the set, the manifest
   // commit the grant came from. Omitted when a project rule, a base rule,
   // `sensitive` or `default_mode` decided, so no surface credits the set.
@@ -1397,7 +1469,7 @@ async function enforceCallPolicies(
       'denied',
       action.risk,
       {
-        reason: setMissing ? 'policy_set_missing' : 'policy_block',
+        reason: setMissing ? 'policy_set_missing' : decision.source === 'untrusted' ? 'untrusted_session' : 'policy_block',
         policy_source: decision.source,
         ...setDetails,
         args_preview_complete: argsPreviewDetails.complete,
@@ -1407,6 +1479,13 @@ async function enforceCallPolicies(
       },
       requestDigest,
     );
+    if (decision.source === 'untrusted') {
+      return {
+        status: 'denied',
+        reason: 'untrusted_session',
+        message: `This session read a message from someone outside the workspace, so it may not run ${input.connectorSlug}.${input.actionPath}. A person in the workspace can do it.`,
+      };
+    }
     if (!policySet || decision.source !== 'policy_set') return { status: 'denied', reason: 'policy_block' };
     return {
       status: 'denied',
@@ -1515,7 +1594,7 @@ async function enforceCallPolicies(
           reason,
           executionId: openHeld,
           retryable: false,
-          ...(await approvalExtras(openHeld, true)),
+          ...(await approvalExtras(openHeld, true)).forCaller,
           approvalInstructions: heldCallRepeatInstructions({
             projectId: input.projectId,
             executionId: openHeld,
@@ -1565,7 +1644,7 @@ async function enforceCallPolicies(
       // The held insert is best-effort (db-deps-gateway.ts holdCallInput): ask
       // whether THIS gate holds its input, so the instructions match it.
       const held = !!executionId && (await findOpenHeld()) === executionId;
-      const extras = await approvalExtras(executionId, held);
+      const { cardUrl, forCaller: extras } = await approvalExtras(executionId, held);
       const cardPosted =
         !reuseExisting && executionId && input.sessionId && deps.postApprovalCard
           ? await postCardWithin(CARD_POST_BUDGET_MS, () =>
@@ -1584,7 +1663,7 @@ async function enforceCallPolicies(
                   ...(approvalContext ? { approval_context: approvalContext } : {}),
                   ...resolved,
                 },
-                approvalUrl: extras.approvalUrl ?? null,
+                approvalUrl: cardUrl ?? null,
               }),
             )
           : false;

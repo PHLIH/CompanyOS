@@ -30,6 +30,8 @@
     "verifyAgain": "重新验证 GitHub",
     "verify": "验证 GitHub 访问权限",
     "noInstallation": "此仓库所有者没有可用的 Kortix App 安装。请在 GitHub 中将该仓库添加到 App 安装，然后重新验证。",
+    "enterRepositoryUrl": "输入仓库 URL 以选择其 App 安装。",
+    "installApp": "在 GitHub 上安装 Kortix App",
     "installation": "GitHub App 安装",
     "selectInstallation": "选择安装",
     "manifestRequirement": "新仓库的默认分支需要包含 {manifest}。请先停止活动会话并关闭未完成的变更请求。",
@@ -361,7 +363,7 @@
       "repositoryLabel": "仓库",
       "loadingOptions": "正在加载仓库选项…",
       "managedUnavailable": "此实例无法使用由 Kortix 托管的仓库。平台管理员可在管理控制台中完成设置。",
-      "githubAfterCreate": "如需在之后的工作区中使用你自己的 GitHub，请在此工作区创建后前往「工作区设置 › Git」连接。",
+      "githubAfterCreate": "如需使用你自己的 GitHub，请在此工作区创建后打开「工作区设置 › Git › 迁移仓库」。",
       "installationUnreachable": "此 GitHub 连接已失效。请重新连接以列出仓库。",
       "reconnect": "在 Git 设置中重新连接",
       "managedImportLabel": "导入现有的托管仓库",
@@ -1100,10 +1102,6 @@
         "description": "这会从工作区中移除该模板。已经使用它的会话不受影响。",
         "confirm": "删除"
       },
-      "provider": {
-        "legacy": "旧版",
-        "legacyNote": "Daytona 是旧版后备提供商，已计划移除。现有 Daytona 会话暂时仍可运行，但 Daytona 不再获得新功能，也不提供支持保证。请使用 Platinum。"
-      },
       "loadFailed": "无法加载沙盒模板：",
       "retry": "重试",
       "descriptionStart": "每个会话都从沙盒模板启动。它是一台准备好的机器，您的仓库已检出到",
@@ -1406,6 +1404,10 @@
           "name": "变更请求自动合并",
           "description": "拥有 `project.config.automerge` 权限的智能体提交的变更请求会自动合并，无需等待审核。由 Kortix 按工作区逐个开启。"
         },
+        "untrusted_sessions": {
+          "name": "不受信任的会话",
+          "description": "读取过工作区外部人员消息（电子邮件、Telegram 或 Discord 消息、没有 Kortix 身份的聊天用户）的会话，在每次写入前都会询问人员，且无法访问密钥、令牌、成员或账单。该消息可能企图劫持智能体。关闭：会话仍会被标记，但不会被拦截。"
+        },
         "change_request_lifecycle": {
           "name": "变更请求生命周期",
           "description": "当智能体的变更请求中 kortix.yaml 未通过校验，或其分支与基础分支冲突时，Kortix 会拒绝该请求。每个智能体会话只保留一个打开的变更请求：再次打开会更新该请求，7 天无活动后由 Kortix 关闭。由 Kortix 按工作区逐个开启。"
@@ -1423,8 +1425,8 @@
           "description": "面向智能体的支付卡：由人给智能体一张卡，并附上笔记说明它可以买什么，就像把卡寄给同事一样，智能体用它在结账时付款。开发中：卡片会完整保存，包括 CVC。"
         },
         "platinum_browser": {
-          "name": "Platinum 浏览器",
-          "description": "智能体在你可以实时观看并接管的 Platinum 浏览器中浏览网页，并可在看不到密码的情况下使用你保存的网站账号。"
+          "name": "智能体浏览器",
+          "description": "智能体在你可以实时观看并接管的智能体浏览器中浏览网页，并可在看不到密码的情况下使用你保存的网站账号。"
         },
         "phone_channel": {
           "name": "电话渠道",
@@ -11058,7 +11060,6 @@
       "text05cc7bb328c6": "git commit -am \"Describe your change\"",
       "text05da7af7e394": "撤销审判失败",
       "text05dcf5ae7043": "输出 SHA-256",
-      "text888237b5222c": "会话之间从不共享文件系统、进程表或网络命名空间。在 Platinum（Kortix 自有的计算资源，也是参考提供商）上，边界是一台 Cloud Hypervisor microVM。Daytona 仍作为旧版后备保留，我们会告诉您使用的是哪一个。",
       "text05e7bb1645cd": "往返流程",
       "text05fa2e3b0a10": "页码",
       "text05fb96e3f84d": "已选中 Sign On 选项卡的应用设置页面",
@@ -11689,7 +11690,6 @@
       "text192173c3beda": "计入您自己的 provider 密钥",
       "text19229283a276": "kortix triggers",
       "text1931491100e0": "Word 文档",
-      "text9c282c968d5e": "沙盒计算运行在 Platinum 上。Daytona 仍作为旧版后备保留，已计划移除。完全隔离的拓扑需与我们共同规划，而非自助配置。",
       "text19466f874498": "了解触发器的工作方式",
       "text194e9fe656a1": "标头",
       "text1955194aaa79": "推送的用户会显示在 Members 下（首次登录前会作为待接受邀请）。",
@@ -15276,7 +15276,6 @@
       "text83536ce31c42": "gmail.send_email",
       "text8353713597b6": "先解决问题",
       "text83622a3d7d8e": "连接以谁的身份运行",
-      "text4752074ca727": "在 Platinum（Kortix 自有的计算资源，也是参考提供商）上，沙盒是一台 Cloud Hypervisor microVM。Daytona 仍作为旧版后备保留，已计划移除。我们会明确告诉您使用的是哪一个，不会混为一谈。",
       "text836cd8e8a791": "该代理可以加载到会话中的指令和脚本。单击技能即可阅读。",
       "text837988d39c32": "触发时使用哪个会话。",
       "text838198290fbc": "分配应用：Users → 打开用户 →“Applications”→“+”→ 添加“Kortix”（或将应用分配给某个 Role，以便为该 Role 中的所有人 Provision）。",
@@ -20049,7 +20048,6 @@
       "text2f117e01e356": "已执行年度积分轮换",
       "text83ab3fb9b2a2": "已对会话审计事件限流",
       "text689b17c24936": "已重新激活订阅",
-      "text9cb53a5e9417": "已接收 Daytona 沙盒生命周期事件",
       "text16fc1646649f": "已接收 Platinum 沙盒生命周期事件",
       "text195566b17137": "已接收 Slack 事件",
       "text3d6839e05f1c": "已接收 Slack 交互",
@@ -22532,13 +22530,18 @@
         "depends": "智能体仍可通过美国的 Tavily、Serper 和 Firecrawl 搜索网页和读取网页。",
         "open": "由美国的 Tavily、Serper 和 Firecrawl 处理。"
       },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "代理仍可使用 Toolbox 的付费数据工具，经由 Treg 和各工具的提供方（位于美国）。",
+        "open": "付费数据工具由 Treg 和各工具的提供方在美国运行。"
+      },
       "push_notifications": {
         "name": "推送通知",
         "depends": "发送到 Kortix 移动应用的通知。所有应用的通知都经由 Apple 送达 iPhone，经由 Google 送达 Android 手机。我们的通知经由美国的 Expo 送达。浏览器通知已加密：只有你的浏览器能读取。",
         "open": "发送到 Kortix 移动应用的通知。所有应用的通知都经由 Apple 送达 iPhone，经由 Google 送达 Android 手机。我们的通知经由美国的 Expo 送达。浏览器通知已加密：只有你的浏览器能读取。"
       },
       "browser_accounts": {
-        "name": "Browser 连接器",
+        "name": "智能体浏览器",
         "in_eu": "浏览器账号只从欧盟国家访问其网站。其他国家会被拒绝。",
         "open": "每个浏览器账号从为其选择的国家/地区访问网站。"
       }
@@ -22917,6 +22920,8 @@
     "toolsChanged": "已更改",
     "statusNeedsAccount": "需要账户",
     "toolsLockedByProject": "工作区规则已决定此工具。请在审批规则中修改。",
+    "toolsDecisionAlwaysAsks": "始终询问",
+    "toolsAlwaysAsks": "智能体执行此操作始终需要人工批准。你可以阻止它，但不能允许它。",
     "toolsProjectLockedBody": "工作区规则优先适用于每个连接器，因此无法在此修改这些工具。",
     "toolsOpenRules": "打开规则",
     "scopeConnectors": "连接器",
@@ -23106,7 +23111,7 @@
     "browserAccountsNotConnected": "未连接",
     "browserAccountsUsage": "{minutes} 分钟 · 代理 {megabytes} MB",
     "browserAccountsAddTitle": "添加浏览器账号",
-    "browserAccountsAddDescription": "一个始终登录某个网站的云端浏览器配置文件。你登录一次，代理就以此账号使用该网站。",
+    "browserAccountsAddDescription": "一个始终登录某个网站的智能体浏览器配置文件。你登录一次，代理就以此账号使用该网站。",
     "browserAccountsSignInTitle": "登录 {site}",
     "browserAccountsSignInDescription": "用代理应使用的账号登录 {site}，如果网站要求验证码，请一并输入。然后点击完成。",
     "browserAccountsSite": "登录页面",
@@ -23156,7 +23161,7 @@
     "browserAccountsRegionDefault": "默认区域",
     "browserAccountsIdle": "空闲时暂停（分钟）",
     "browserAccountsMax": "代理最长使用时间（分钟）",
-    "browserAccountsIdleHint": "空闲的代理浏览器在这些分钟后暂停（0：从不），并在代理下一次操作时唤醒。",
+    "browserAccountsIdleHint": "空闲的智能体浏览器在这些分钟后暂停（0：从不），并在代理下一次操作时唤醒。",
     "browserAccountsSettings": "设置",
     "browserAccountsSettingsTitle": "{label} 的设置",
     "browserAccountsSettingsDescription": "更改将在该账号的浏览器下次打开时生效。",
@@ -23484,7 +23489,7 @@
     "needsReconnectHint": "这台电脑已与 Kortix 断开连接。请重新连接后再使用。",
     "actionFailed": "出了点问题，请重试。",
     "alsoShareWith": "同时与 {project} 共享",
-    "approvedEverywhere": "你的电脑已连接。你可以在每个工作区的私人会话中使用它。可以关闭此标签页。",
+    "approvedEverywhere": "你的电脑已连接。你在每个工作区的私人会话现在都能打开它的文件。你可以关闭此标签页。",
     "approvedShared": "你的电脑已连接并与 {project} 共享。可以关闭此标签页。",
     "access": {
       "title": "访问",
@@ -23520,11 +23525,11 @@
     "capabilitiesHint": "随时开启或关闭任意一项。下一个请求即按此执行。",
     "capability": {
       "filesystem": "文件",
-      "filesystemDescription": "你的主文件夹",
+      "filesystemDescription": "这台电脑上的任何路径都能在你的私人会话中直接使用。绝不包括密钥或登录信息。",
       "shell": "终端",
       "shellDescription": "运行命令",
       "desktop": "屏幕和键盘",
-      "desktopDescription": "查看并使用你的应用",
+      "desktopDescription": "查看和使用你的应用，以及会话终端里的剪贴板和链接。",
       "allowed": "已允许",
       "notAllowed": "未允许",
       "needsSetup": "需要设置",
@@ -23568,7 +23573,13 @@
       "confirmTitle": "移除所有旧连接？",
       "confirmDescription": "Kortix 会将它们及其账户从所有工作区中移除。仍在使用其中之一的电脑可以重新连接。"
     },
-    "capabilitiesSaved": "访问权限已更新"
+    "capabilitiesSaved": "访问权限已更新",
+    "ready": {
+      "title": "{name} 已连接",
+      "description": "你的私人会话现在可以打开 {name} 上的文件。",
+      "tryIt": "在私人会话中试试",
+      "pasteHint": "把 {name} 上的路径粘贴到私人会话中，它会原样打开。"
+    }
   },
   "messageFrom": {
     "from": "来自",
@@ -27230,7 +27241,7 @@
     "escape": "Esc"
   },
   "sessionCloudBrowser": {
-    "title": "云浏览器",
+    "title": "智能体浏览器",
     "account": "账户：{name}",
     "residential": "住宅网络，{country}",
     "customProxy": "自定义代理",
@@ -27240,35 +27251,49 @@
     "returnControl": "交还控制",
     "takeOver": "接管控制",
     "openTab": "在新标签页中打开",
-    "none": "还没有云浏览器。",
+    "none": "还没有智能体浏览器。",
     "noneHint": "智能体打开页面时会启动。",
-    "starting": "正在启动云浏览器…",
-    "startingIn": "正在启动云浏览器…（约 {seconds} 秒）",
+    "starting": "正在启动智能体浏览器…",
+    "startingIn": "正在启动智能体浏览器…（约 {seconds} 秒）",
     "startingHint": "冷启动最多可能需要一分钟。",
-    "stopped": "云浏览器已停止。",
+    "stopped": "智能体浏览器已停止。",
     "stoppedHint": "它处于空闲状态或已关闭。智能体打开页面时会再次启动。",
     "requested": "正在等你：{reason}",
     "done": "完成",
     "captchaAuto": "验证码：自动 · 已解决 {solved} 个",
-    "captchaAsk": "验证码：会请你处理"
+    "captchaAsk": "验证码：会请你处理",
+    "captchaSolving": "正在解决验证码…",
+    "captchaSolved": "验证码已解决",
+    "captchaFailed": "验证码需要你处理",
+    "onPage": "正在浏览 {host}"
+  },
+  "browserLive": {
+    "title": "实时",
+    "artifact": "工件",
+    "port": "端口 {port}",
+    "desktop": "智能体桌面",
+    "notRunning": "未运行",
+    "browserIdle": "智能体打开页面时启动",
+    "browserStopped": "已停止",
+    "watching": "实时"
   },
   "browserRequest": {
-    "waiting": "Kortix 需要你在浏览器中操作",
-    "finished": "已交还给 Kortix",
+    "waiting": "轮到你了",
+    "finished": "完成：已交回 Kortix",
     "fallbackReason": "只有你能完成的一步",
     "subtitleWaiting": "接管浏览器，完成这一步，然后点“完成”。",
-    "subtitleHolding": "你正在控制。完成后在浏览器面板中点“完成”。",
+    "subtitleHolding": "你正在控制。完成后在智能体浏览器面板中点“完成”。",
     "subtitleDone": "Kortix 会在同一页面继续。",
     "takeOver": "接管控制",
     "preparing": "准备中…"
   },
   "browserDefaults": {
-    "title": "云浏览器",
-    "description": "每个会话的云浏览器设置：网络、显示、指纹和超时。使用浏览器账户的会话会采用该账户的设置。更改将应用于保存后启动的浏览器。",
+    "title": "智能体浏览器",
+    "description": "每个会话的智能体浏览器设置：网络、显示、指纹和超时。使用浏览器账户的会话会采用该账户的设置。更改将应用于保存后启动的浏览器。",
     "headlessHint": "无人观看的会话（触发器、计划、频道）始终以无头模式运行。规格和价格相同。",
     "save": "保存",
     "saving": "正在保存…",
-    "saved": "云浏览器默认设置已保存"
+    "saved": "智能体浏览器默认设置已保存"
   },
   "voiceCall": {
     "title": "语音通话",
@@ -28109,7 +28134,12 @@
     "doneFailedDescription": "请在 Kortix 中重新登录。如果再次失败，请将下方代码发送给支持团队。",
     "doneErrorCode": "错误代码：{code}",
     "doneOpenKortix": "打开 Kortix",
-    "doneFallbackApp": "该应用"
+    "doneFallbackApp": "该应用",
+    "launchTitle": "正在打开登录",
+    "launchForbiddenTitle": "此登录属于另一个人",
+    "launchForbiddenDescription": "请以发起登录的人的身份登录 Kortix，或在 Kortix 中重新发起登录。",
+    "launchFailedTitle": "无法开始登录",
+    "launchFailedDescription": "请在 Kortix 中重新发起登录。"
   },
   "evals": {
     "title": "Evals",

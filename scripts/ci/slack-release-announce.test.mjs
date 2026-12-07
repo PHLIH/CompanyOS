@@ -61,7 +61,7 @@ test('the channel message is a digest: headings, one line per item, +N more', ()
   const [title, added, improved, fixed] = texts(message);
   assert.equal(title, '*Widgets everywhere*');
   assert.deepEqual(added.split('\n'), [
-    '*New*',
+    '*✨ New*',
     '• *Widgets.* Widgets render on every page.',
     '• *Gadget budgets* sit next to the workspace budget.',
     '• Export a report as CSV, keeping every column header and the filter you applied when you opened the…',
@@ -70,7 +70,7 @@ test('the channel message is a digest: headings, one line per item, +N more', ()
     '_+2 more in the thread_',
   ]);
   assert.deepEqual(improved.split('\n'), [
-    '*Improved*',
+    '*⚡ Improved*',
     '• The `--fast` flag halves the start time.',
     '• The list wraps onto a second line.',
   ]);
@@ -92,11 +92,23 @@ test('the digest footer names version, commit, releaser and links the notes', ()
 test('the thread reply carries every item uncut, with pull request links', () => {
   const { thread } = dryRun();
   const body = texts(thread).join('\n');
-  assert.match(body, /^\*New\*\n• \*Widgets\.\* Widgets render on every page\. They load from one request\./);
+  assert.match(body, /^\*✨ New\*\n• \*Widgets\.\* Widgets render on every page\. They load from one request\./);
   assert.match(body, /• Feature seven\./);
   assert.match(body, new RegExp(`\\(<${REPO_URL}/pull/102\\|#102>, <${REPO_URL}/pull/103\\|#103>\\)`));
   assert.match(body, /• The list wraps onto a second line\.\n {4}◦ A nested detail\./);
-  assert.match(body, /\*Fixed\*\n• Sign-in links survive a mail scanner\./);
+  assert.match(body, /\*🐛 Fixed\*\n• Sign-in links survive a mail scanner\./);
+});
+
+test('all named sections use the same emoji in the digest and thread', () => {
+  const { message, thread } = dryRun({
+    TITLE: '',
+    NOTES: ['New', 'Improved', 'Fixed', 'Removed', 'Security', 'Internal', 'Other & updates']
+      .map((heading) => `### ${heading}\n- Item.`).join('\n\n'),
+  });
+  const headings = ['*✨ New*', '*⚡ Improved*', '*🐛 Fixed*', '*🗑️ Removed*', '*🔒 Security*', '*🧰 Internal*', '*📝 Other &amp; updates*'];
+  for (const payload of [message, thread]) {
+    assert.deepEqual(texts(payload).map((text) => text.split('\n')[0]), headings);
+  }
 });
 
 test('long notes stay inside Slack limits: 3,000 characters a block, 12,000 a reply, 50 blocks', () => {

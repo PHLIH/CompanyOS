@@ -1,4 +1,5 @@
-import { browserBoundVerifier, browserBindingMatches, isBrowserBound, unboundVerifier } from './oauth2-browser-binding';
+import { browserBoundVerifier, browserBindingMatches, unboundVerifier } from './oauth2-browser-binding';
+import { connectorSignInLaunchUrl } from './oauth2-sign-in-launch';
 import { assertGitHostingConnectionsUnreferenced } from '../shared/git-hosting-dependency';
 import { createHash } from 'node:crypto';
 import { kortixAgentServiceForUrl } from './kortix-agent/host';
@@ -392,27 +393,15 @@ export async function registerConnectionOAuth2Client(
   return application;
 }
 
-/** A return page the OAuth callback may send the browser to: the web app, or the
- *  mobile app's `kortix:` scheme. Anything else ends on the API's own "Connected" page. */
-function signInReturnUri(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  try {
-    const uri = new URL(value);
-    if (uri.protocol === 'kortix:') return uri.href;
-    const allowed = new Set([new URL(config.FRONTEND_URL).origin, 'https://kortix.com', 'https://dev.kortix.com', 'https://staging.kortix.com']);
-    return allowed.has(uri.origin) ? uri.href : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Start a one-click sign-in for a connection server-side: discover the MCP
  * authorization chain, register Kortix as a client (or take Kortix's own
- * client), start Authorization Code + PKCE. The provider URL to open, or null
- * when the server needs no sign-in or none Kortix can run in one click. The
- * same steps as the web's `startDiscoveredSignIn`, for a caller with no
- * browser of its own: an agent's connect link, a setup link.
+ * client). The URL to open is the web app's sign-in launch page
+ * (`oauth2-sign-in-launch.ts`), which starts Authorization Code + PKCE in the
+ * browser that opens it. Null when the server needs no sign-in or none Kortix
+ * can run in one click. The same steps as the web's `startDiscoveredSignIn`,
+ * for a caller with no browser of its own: an agent's connect link, a setup
+ * link, the mobile app. `redirects` are already checked (`connectorReturnUri`).
  */
 export async function startConnectionSignIn(input: {
   identity: ConnectionIdentity;
@@ -454,15 +443,14 @@ export async function startConnectionSignIn(input: {
     clientMetadataUrl,
     createdBy: input.initiatedBy,
   });
-  const started = await createAuthorizationCodeSession({
+  return connectorSignInLaunchUrl({
+    projectId: input.identity.projectId,
     connectionId: input.identity.connectionId,
-    initiatedBy: input.initiatedBy,
-    callbackUrl,
+    requestedBy: input.initiatedBy,
     ...(discovery.scopes.length ? { scopes: discovery.scopes } : {}),
-    successRedirectUri: signInReturnUri(input.redirects?.success),
-    errorRedirectUri: signInReturnUri(input.redirects?.error),
-  });
-  return started.authorizationUrl;
+    ...(input.redirects?.success ? { successRedirectUri: input.redirects.success } : {}),
+    ...(input.redirects?.error ? { errorRedirectUri: input.redirects.error } : {}),
+  }).url;
 }
 
 export async function discoverConfiguredOAuth2Application(
@@ -471,9 +459,14 @@ export async function discoverConfiguredOAuth2Application(
   return discoverOAuth2Metadata(discoveryUrl);
 }
 
+/**
+ * Create an authorization-code session bound to one browser: the caller sets
+ * `browserBinding` as that browser's cookie (`setBrowserBindingCookie`) and the
+ * callback refuses any other browser.
+ */
 export async function createAuthorizationCodeSession(input: {
   connectionId: string;
-  browserBinding?: string;
+  browserBinding: string;
   initiatedBy: string;
   callbackUrl: string;
   scopes?: string[];
@@ -688,9 +681,6 @@ async function repeatedCallbackResult(input: AuthorizationCodeCallback): Promise
     if (row.status === 'active' || row.status === 'error') {
       const ok = row.status === 'active';
       const errorCode = ok ? undefined : (row.errorCode ?? 'authorization_failed');
-      // A sign-in not bound to a browser proves nothing about who calls: the
-      // generic result page, without the stored return page or connector.
-      if (!isBrowserBound(verifier)) return { redirectUri: null, ok, ...(errorCode ? { errorCode } : {}) };
       const connector = await signInConnector(row.connectionId);
       const shown = connector ? { name: connector.name, iconSlug: connector.iconSlug } : null;
       return ok
@@ -1072,7 +1062,14 @@ async function revokeConnectionOAuth2Locked(connectionId: string, upstream: Upst
   await revokeConnections(eq(connectorConnections.connectionId, connectionId));
 }
 
-export async function handleNativeOAuth2Callback(requestUrl: string, browserBinding?: string) {
+/**
+ * The public OAuth callback. `browserBinding` reads the binding cookie this
+ * browser holds for the callback's state (`readBrowserBindingCookie`).
+ */
+export async function handleNativeOAuth2Callback(
+  requestUrl: string,
+  browserBinding: (state: string) => string | undefined,
+) {
   const url = new URL(requestUrl);
   const state = url.searchParams.get('state');
   if (!state || state.length > 1024) {
@@ -1084,7 +1081,7 @@ export async function handleNativeOAuth2Callback(requestUrl: string, browserBind
   const callback = nativeOAuth2CallbackUrl(requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
   const result = await completeAuthorizationCodeSession({
     stateHash: createHash('sha256').update(state).digest('hex'),
-    browserBinding,
+    browserBinding: browserBinding(state),
     code: url.searchParams.get('code') ?? undefined,
     providerError: url.searchParams.get('error') ?? undefined,
     callbackUrl: callback,

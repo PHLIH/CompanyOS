@@ -9,7 +9,9 @@ import {
   convertLegacyManifestAsync,
   fixManifestText,
   KORTIX_TOOL_NAMES,
+  legacyAgentPromptFiles,
   legacyFormatOf,
+  legacyOpencodeConfigDir,
   parseLegacyToml,
   parseManifestText,
   selectedKortixTools,
@@ -165,6 +167,36 @@ describe('a kortix_version 2 project', () => {
     expect(agents.helper).toMatchObject({ description: 'Helps the lead.', prompt_file: 'agents/helper.md', skills: '*' });
     expect(overlay['agents/helper.md']).toBe('You help.\n');
     expect(changes.some((c) => c.action === 'delete' && c.path === 'harnesses/opencode/agents/helper.md')).toBe(true);
+  });
+
+  test('legacyAgentPromptFiles: agents/ and agent/ in both default OpenCode folders, and in the folder the manifest names', () => {
+    const defaults = ['harnesses/opencode/agents/helper.md', 'harnesses/opencode/agent/helper.md', '.kortix/opencode/agents/helper.md', '.kortix/opencode/agent/helper.md'];
+    expect(legacyAgentPromptFiles('helper')).toEqual(defaults);
+    expect(legacyAgentPromptFiles('helper', 'custom/oc')).toEqual([...defaults, 'custom/oc/agents/helper.md', 'custom/oc/agent/helper.md']);
+    expect(legacyAgentPromptFiles('helper', 'harnesses/opencode')).toEqual(defaults);
+  });
+
+  test('legacyAgentPromptFiles names every OpenCode-folder file a conversion reads an agent prompt from', () => {
+    const prompt = '---\ndescription: Helps.\n---\nYou help.\n';
+    const projects: Array<{ text: string; from: 1 | 2; path: string; files: Record<string, string> }> = [
+      // Folder agents in both sub folders of the default folder, and a declared agent whose prompt is in the legacy folder.
+      { text: 'kortix_version: 2\nagents:\n  lead: {}\n', from: 2, path: 'kortix.yaml', files: { 'harnesses/opencode/agents/helper.md': prompt, 'harnesses/opencode/agent/scout.md': prompt, '.kortix/opencode/agents/lead.md': prompt } },
+      // The folder the manifest names.
+      { text: 'kortix_version: 2\nopencode:\n  config_dir: custom/oc\nagents:\n  lead: {}\n', from: 2, path: 'kortix.yaml', files: { 'custom/oc/agents/helper.md': prompt, 'custom/oc/agents/lead.md': prompt } },
+      // A kortix.toml: the agents of its OpenCode folder.
+      { text: 'kortix_version = 1\n\n[[agents]]\nname = "lead"\n', from: 1, path: 'kortix.toml', files: { '.kortix/opencode/agents/helper.md': prompt, '.kortix/opencode/agents/lead.md': prompt } },
+    ];
+    for (const { text, from, path, files } of projects) {
+      const input = from === 1 ? parseLegacyToml(text) : parseManifestText(text);
+      const { raw, changes } = convertLegacyManifest(input, from, path, repo(files));
+      // The file each agent's prompt was read from: the file a move deletes, else its prompt file.
+      const read = Object.entries(raw.agents as Record<string, { prompt_file?: string }>).map(([name, block]) => {
+        const source = changes.find((c) => c.action === 'delete' && c.note === `moved to agents/${name}.md`)?.path ?? block.prompt_file;
+        expect([path, name, source, legacyAgentPromptFiles(name, legacyOpencodeConfigDir(input)).includes(source!)]).toEqual([path, name, source, true]);
+        return source;
+      });
+      expect(read.sort()).toEqual(Object.keys(files).sort());
+    }
   });
 
   test('a block key the conversion does not read is kept as written: an inline prompt runs, a typo is reported at its line', () => {
