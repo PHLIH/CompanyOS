@@ -81,9 +81,19 @@ BUILD=$(kortix apps stage storefront)    # install and build here
 ```
 
 Each prints one absolute path and nothing else. Run both from the checkout
-(`/workspace`): the project folder and the stage folder hold no `kortix.yaml`,
-so they fail there. Enter `$BUILD` in a subshell, `(cd "$BUILD" && …)`, so the
-shell stays in the checkout. From inside `$BUILD`, stage again with
+(`/workspace`): the folder that holds the workspace's `kortix.yaml`. The
+project folder and the stage folder hold no `kortix.yaml`, so they fail
+there. When `/workspace` holds no `kortix.yaml`, make the checkout with
+`kortix config pull /workspace`: on a config volume it writes the config, in
+git it clones. Never `git clone` the repository yourself for it: with the
+config on a config volume, the repository is a one-way export and refuses a
+config push. When you or `launch` change `kortix.yaml`, save it with
+`kortix config push /workspace -m "<why>"` before the deploy: the deploy reads
+the App's block from that file and commits the settings the block owns (see
+Deploy) to the workspace's config, and only a push keeps the rest of the
+block (`path`, `type`) for the next session. Enter `$BUILD`
+in a subshell, `(cd "$BUILD" && …)`, so the shell stays in the checkout. From
+inside `$BUILD`, stage again with
 `BUILD=$(cd /workspace && kortix apps stage storefront)`.
 
 | The workspace | `source` prints | `stage` prints |
@@ -178,9 +188,10 @@ Deploy waits up to 1200 s for `ready`. Updates reuse `--app <slug>` or its manif
 Declare Apps in `kortix.yaml` `apps.<slug>` (`kortix schema` prints every
 key). The file owns `resources`,
 `idle_timeout_seconds`, `always_on`, `labels`, `display` and `uses`: a write
-from the web, CLI, SDK or API commits to `apps.<slug>` first, and a push
-applies them on sync without a deploy. Deleting an App removes its block. The
-release config (`env`, `processes`, `mounts`, …) applies at deploy.
+from the web, CLI, SDK or API commits to `apps.<slug>` first, and a
+`kortix config push` that lands applies them on sync without a deploy.
+Deleting an App removes its block. The release config (`env`, `processes`,
+`mounts`, …) applies at deploy.
 `kortix apps deploy` with no arguments deploys every block that has a `path`
 or `image`, used Apps first, and skips the rest; `kortix apps deploy <path>`
 uses the block whose `path` it is. The keys:
@@ -527,8 +538,9 @@ Report nothing as done until each check passed. Paste the evidence.
    the visible result after each step and that the signed-in name appears.
 4. **Realtime:** a second `agent-browser` session on a fresh access link sees
    a change from the first without a reload.
-5. **Report** the App URLs, the CR link, the flows you ran, and anything you
-   could not verify.
+5. **Report** the App URLs, what your `kortix config push` printed (the
+   version it made, or the change request it waits in), the flows you ran,
+   and anything you could not verify.
 
 ## Cost
 

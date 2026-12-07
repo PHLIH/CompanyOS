@@ -69,6 +69,7 @@ describe('IAM', () => {
       status: 'held',
       held: true,
       change_request: { cr_id: expect.any(String), number: expect.any(Number), url: expect.stringContaining(`/workspaces/${w.projectId}/review?id=cr%3A`) },
+      reason: { code: 'automerge', text: 'The agent may not apply config changes on its own.' },
       message: expect.stringContaining(`change request #${bound.body.change_request.number}`),
     });
     expect(w.head()).toBe(V3);

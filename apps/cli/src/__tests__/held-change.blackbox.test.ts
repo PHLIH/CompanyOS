@@ -24,8 +24,11 @@ const AGENT_TOKEN = 'kortix_pat_synthetic_held_change_session';
 const HELD = {
   held: true,
   change_request: { cr_id: CR_ID, number: 7, url: `https://kortix.example.test/workspaces/${PROJECT_ID}/review?id=cr%3A${CR_ID}` },
-  message: `Nothing was saved yet: a person must merge change request #7 to apply this change (https://kortix.example.test/workspaces/${PROJECT_ID}/review?id=cr%3A${CR_ID}).`,
+  reason: { code: 'automerge', text: 'The agent may not apply config changes on its own.' },
+  message: `Nothing was saved yet: a person must merge change request #7 to apply this change (https://kortix.example.test/workspaces/${PROJECT_ID}/review?id=cr%3A${CR_ID}). The agent may not apply config changes on its own.`,
 };
+/** The held answer of an API from before 2026-12-07: no `reason`. */
+const { reason: _reason, ...HELD_WITHOUT_REASON } = HELD;
 
 /** The merge route's refusal of a held trigger whose agent the merging caller may not run (`buildDenialError`'s body), synthetic. */
 const TRIGGER_REFUSAL = 'Change request #8 adds trigger "nightly". It starts the wide agent, which you may not run. Nothing was merged. A person who may run that agent can merge it.';
@@ -33,6 +36,8 @@ const TRIGGER_REFUSAL = 'Change request #8 adds trigger "nightly". It starts the
 let tmp: string;
 let server: ReturnType<typeof Bun.serve> | null = null;
 let requests: string[] = [];
+/** What the default-agent route answers. */
+let heldAnswer: Record<string, unknown> = HELD;
 
 /** The API: it knows the session token, and holds every config write. */
 function startApi() {
@@ -62,7 +67,7 @@ function startApi() {
         });
       }
       if (req.method === 'PUT' && url.pathname === `/v1/workspaces/${PROJECT_ID}/default-agent`) {
-        return Response.json({ ok: true, default_agent: 'narrow', ...HELD }, { status: 202 });
+        return Response.json({ ok: true, default_agent: 'narrow', ...heldAnswer }, { status: 202 });
       }
       if (req.method === 'PUT' && url.pathname === `/v1/workspaces/${PROJECT_ID}/agents/narrow/scope`) {
         return Response.json(HELD, { status: 202 });
@@ -139,6 +144,7 @@ async function runCli(args: string[]) {
 
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'kortix-held-change-'));
+  heldAnswer = HELD;
   server = startApi();
   seedWorkspace(`http://127.0.0.1:${server.port}`);
 });
@@ -156,8 +162,19 @@ test('a held default-agent change: exit 3, the change request and "nothing was s
   expect(run.stdout).toContain('change request #7');
   expect(run.stdout).toContain('Nothing was saved yet');
   expect(run.stdout).toContain(HELD.change_request.url);
+  // Why it waits: the agent relays the reason instead of guessing it.
+  expect(run.stdout).toContain('Why: The agent may not apply config changes on its own.');
   expect(`${run.stdout}${run.stderr}`).not.toContain('committed to kortix.yaml');
   expect(`${run.stdout}${run.stderr}`).not.toContain('Default agent →');
+});
+
+test('a held answer from an API before the reason (no reason field): exit 3, the change request, no "Why" line', async () => {
+  heldAnswer = HELD_WITHOUT_REASON;
+  const run = await runCli(['agents', 'default', 'narrow']);
+  expect(run.code).toBe(3);
+  expect(run.stdout).toContain('change request #7');
+  expect(run.stdout).toContain('Nothing was saved yet');
+  expect(run.stdout).not.toContain('Why:');
 });
 
 test('a held change with --json: exit 3, stdout is the held answer as JSON', async () => {

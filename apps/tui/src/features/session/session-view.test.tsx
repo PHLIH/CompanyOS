@@ -89,6 +89,7 @@ describe('phaseGlyph and focusHints', () => {
     expect(phaseGlyph('ready')).toBe('●');
     expect(phaseGlyph('starting')).toBe('○');
     expect(phaseGlyph('error')).toBe('!');
+    expect(phaseGlyph('error', 'stopped')).toBe('○');
   });
 
   test('the hints name the keys of the focused region', () => {

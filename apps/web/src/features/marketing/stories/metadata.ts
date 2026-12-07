@@ -2,7 +2,14 @@ import { socialMetadata } from '@/lib/seo/metadata';
 import { CANONICAL_ORIGIN } from '@kortix/ui/internal/lib/site-metadata';
 import type { Metadata } from 'next';
 
-import { getStory, storiesIndex, storyPath, storyShareImage, type StorySlug } from './registry';
+import {
+  getStory,
+  storiesIndex,
+  storiesIndexShareImage,
+  storyPath,
+  storyShareImage,
+  type StorySlug,
+} from './registry';
 
 /**
  * A story page's metadata: its title, description, canonical URL and share
@@ -30,6 +37,6 @@ export function storiesIndexMetadata(): Metadata {
     description: storiesIndex.description,
     alternates: { canonical: url },
     itunes: null,
-    ...socialMetadata(storiesIndex.title, storiesIndex.description, url),
+    ...socialMetadata(storiesIndex.title, storiesIndex.description, url, storiesIndexShareImage),
   };
 }

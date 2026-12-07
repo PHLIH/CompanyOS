@@ -345,6 +345,12 @@ export const ConfigChangeHeldResultSchema = z.object({
   status: z.literal('held'),
   held: z.literal(true),
   change_request: z.object({ cr_id: z.string(), number: z.number().int(), url: z.string() }),
+  /**
+   * Why it waits (absent from an API before 2026-12-07): `code` is `automerge`
+   * (the agent may not save it alone) or the code of the check a person
+   * decides; `text` says it in one sentence, as the change request's record.
+   */
+  reason: z.object({ code: z.string(), text: z.string() }).optional(),
   message: z.string(),
 });
 export type ConfigChangeHeldResult = z.infer<typeof ConfigChangeHeldResultSchema>;

@@ -55,6 +55,8 @@ export interface FakeVolume {
   id: string;
   name: string;
   commits: FakeCommit[];
+  /** The history setting `PATCH /v1/volumes/<id>` set (`retention`, plan task P2.2); absent is storage's default. */
+  retention?: unknown;
 }
 /** One volume mount of a fake sandbox, by its guest path. */
 export interface FakeSandboxMount {
@@ -135,15 +137,19 @@ function serve(method: string, url: URL, body: Uint8Array | string | undefined):
   const vol = platinum.volumes.get(parts[0]!) ?? [...platinum.volumes.values()].find((v) => v.id === parts[0]);
   const rest = parts.slice(1).join('/');
   if (method === 'PUT' && parts.length === 1) {
-    if (vol) return answer({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id });
+    if (vol) return answer({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id, retention: vol.retention ?? null });
     const created: FakeVolume = { id: `vol_${++seq}`, name: parts[0]!, commits: [{ id: `vc_${++seq}`, files: new Map(), on_behalf_of: null, message: null }] };
     platinum.volumes.set(created.name, created);
-    return answer({ id: created.id, type: 'block', head_commit_id: headOf(created).id }, 201);
+    return answer({ id: created.id, type: 'block', head_commit_id: headOf(created).id, retention: null }, 201);
   }
   if (!vol) return refuse(404, 'volume_not_found');
   const at = url.searchParams.get('at');
   const version = at ? vol.commits.find((c) => c.id === at) : headOf(vol);
-  if (method === 'GET' && parts.length === 1) return answer({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id });
+  if (method === 'GET' && parts.length === 1) return answer({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id, retention: vol.retention ?? null });
+  if (method === 'PATCH' && parts.length === 1) {
+    vol.retention = (JSON.parse(String(body)) as { retention?: unknown }).retention ?? null;
+    return answer({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id, retention: vol.retention });
+  }
   if (method === 'POST' && rest === 'files/upload') {
     const plan = JSON.parse(String(body)) as FakePlan;
     platinum.plans.push(plan);

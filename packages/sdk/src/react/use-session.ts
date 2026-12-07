@@ -1886,7 +1886,10 @@ export function useSession(projectId: string, sessionId: string, options: UseSes
       messageId?: string;
     },
   ): Promise<void> => {
-    if (!runtimeActionReady) throw new RuntimeNotReadyError();
+    // No box gate: the prompt is a row in the session's inbox, an API call.
+    // The server wakes a stopped box to deliver it, and the session stream's
+    // `kortix.control.runtime` frames move this view to the box as it comes
+    // up. A box the idle reaper stopped used to drop every prompt here.
     const opts = resolveSendOptions(picks, override);
     // The prompt is going out, so the optimistic message stops being `pending`.
     // Hosts own the optimistic add (they build the message id themselves), so
@@ -1895,7 +1898,7 @@ export function useSession(projectId: string, sessionId: string, options: UseSes
     // lands, `hydrate` refuses to supersede the message on an ordinal match —
     // which is what keeps it on screen for the whole of a slow upload instead
     // of being deleted by a rehydrate that only carries older turns.
-    markDispatchedForPartIds(ocSessionId, parts);
+    if (ocSessionId) markDispatchedForPartIds(ocSessionId, parts);
 
     const receipt: SendReceipt = {
       messageId: sendReceiptId(ocSessionId, parts, override?.clientMessageId),
@@ -1934,9 +1937,14 @@ export function useSession(projectId: string, sessionId: string, options: UseSes
       variant?: string | null;
     },
   ) => {
-    if (!runtimeActionReady) return;
     pendingBaseCount.current = userMsgCount;
     setSendState(sendStateOnStart(text));
+    if (!ocSessionId) {
+      // No runtime id known yet (a box that never booted): no optimistic
+      // message to key, the server mints the wire id and the stream shows it.
+      void sendParts([{ type: 'text', text }], override).catch((error) => setSendState(sendStateOnError(error)));
+      return;
+    }
     // T15 — one user bubble: the optimistic message and the outgoing
     // part share one minted id, so the server's echo can be correlated back
     // to it instead of leaving both on screen until the idle sweep.

@@ -148,9 +148,10 @@ display:
   does not exist stays a card. The tab label is the App's name without the
   `<parent>-` prefix (`backend-dashboard` → Dashboard).
 - An App with `preview: none` opens on its first tab.
-- `display` lives in the App's `kortix.yaml` block: a push applies it on
-  sync, no deploy needed. `--listed` / `--unlisted` on `deploy` or `set`, and
-  Settings → "Show on Apps page", write it to `apps.<slug>.display` first.
+- `display` lives in the App's `kortix.yaml` block: a `kortix config push`
+  that lands applies it on sync, no deploy needed. `--listed` / `--unlisted`
+  on `deploy` or `set`, and Settings → "Show on Apps page", write it to
+  `apps.<slug>.display` first.
   `kortix apps show` prints it on the `shown` row.
 
 ## Templates

@@ -199,10 +199,11 @@ describe('kortix apps source', () => {
     expect((await runCli(['apps', 'source', 'web'], { cwd: nested })).stdout).toBe(`${join(box.repo, 'apps', 'web')}\n`);
   });
 
-  test('no manifest and no git checkout above the directory (the project folder has neither): an error that says to run it from the checkout', async () => {
+  test('no manifest and no git checkout above the directory (the project folder has neither): an error that says to run it from the checkout, which kortix config pull makes', async () => {
     const r = await runCli(['apps', 'source', 'storefront'], { cwd: join(box.mount, 'Apps') });
     expect(r.code).not.toBe(0);
     expect(r.stderr).toContain('kortix.yaml');
     expect(r.stderr).toContain('checkout');
+    expect(r.stderr).toContain('kortix config pull <dir>');
   });
 });

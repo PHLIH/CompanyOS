@@ -32,6 +32,21 @@ describe('Drive provenance: only `--manifest-app <slug>` with no path, with the 
     expect(sentRef()).toBe(ref);
   });
 
+  test('live: a folder that kortix config pull made (kortix.yaml and its state file, no git, no apps/) is the checkout: source prints the Drive folder, and the deploy uploads it and records it', async () => {
+    // A config-volume box has no clone in /workspace: the kortix-apps skill makes the checkout with `kortix config pull /workspace`.
+    writeFile(join(box.repo, '.kortix', 'config-state.json'), '{"version":"vc_pulled","files":{}}');
+    writeFile(join(box.mount, 'Apps', 'storefront', 'from-drive.html'), '<!doctype html>');
+    expect(existsSync(join(box.repo, '.git'))).toBe(false);
+    expect(existsSync(join(box.repo, 'apps'))).toBe(false);
+    const source = await runCli(['apps', 'source', 'storefront']);
+    expect(source.code).toBe(0);
+    expect(source.stdout).toBe(`${join(box.mount, 'Apps', 'storefront')}\n`);
+    const r = await runCli(['apps', 'deploy', '--manifest-app', 'storefront', '--no-wait']);
+    expect(r.code).toBe(0);
+    expect(sentRef()).toBe('drive:/Project/Apps/storefront');
+    expect(await archiveEntries()).toContain('from-drive.html');
+  });
+
   test('live: an App folder that is a link to another folder of the project folder records that folder, whose files it uploads, and says so', async () => {
     writeFile(join(box.mount, 'Apps', 'shop', 'from-shop.html'), '<!doctype html>');
     symlinkSync('shop', join(box.mount, 'Apps', 'storefront'));

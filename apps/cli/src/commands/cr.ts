@@ -27,6 +27,7 @@ import {
 } from '../command-helpers.ts';
 import { C, help, pad, status } from '../style.ts';
 import { terminalName, terminalText } from '../terminal-text.ts';
+import { heldConfigReason } from '../held-change.ts';
 import { hasEnvTokenHost } from '../api/config.ts';
 import { machineErrors, writeMachineError } from '../token-denial.ts';
 import {
@@ -220,6 +221,9 @@ function crOutcomeLine(cr: ChangeRequest): string | null {
   }
   if (cr.status !== 'open') return null;
   if (isChecking(cr)) return `Not merged yet. It is still being checked: run kortix cr show ${cr.number} again.`;
+  // A held config change (a config volume workspace) says why in its record, not in `auto_merge`.
+  const heldConfig = heldConfigReason(cr.metadata);
+  if (heldConfig) return `Waits for a person to review and merge it. ${terminalText(heldConfig)}`;
   const held = cr.auto_merge?.status === 'held' ? cr.auto_merge : null;
   const reason = held?.reason ? ` ${terminalText(held.reason)}` : '';
   if (held?.retryable) return `Not merged yet.${reason} It is checked again on the next push.`;
@@ -237,6 +241,8 @@ function lsNote(cr: ChangeRequest): string | null {
   }
   if (cr.status !== 'open') return null;
   if (isChecking(cr)) return 'being checked';
+  const heldConfig = heldConfigReason(cr.metadata);
+  if (heldConfig) return `held: ${terminalText(heldConfig)}`;
   if (cr.auto_merge?.status === 'held') return cr.auto_merge.reason ? `held: ${terminalText(cr.auto_merge.reason)}` : 'held';
   return null;
 }

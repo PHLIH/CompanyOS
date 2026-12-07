@@ -316,7 +316,7 @@ export async function storeHeldChange(
     return failure(stored.status, stored.code, stored.error, stored.detail);
   }
   const changeRequest = { crId: stored.cr.crId, number: stored.cr.number };
-  const body = heldChangeAnswer(project.projectId, changeRequest);
+  const body = heldChangeAnswer(project.projectId, changeRequest, stored.record);
   logger.info('[config-save] an agent config change is held for a person', {
     projectId: project.projectId,
     crId: changeRequest.crId,

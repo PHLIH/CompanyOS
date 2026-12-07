@@ -101,8 +101,9 @@ export function transcriptRows(
   return Math.max(contentRows - reserved, TRANSCRIPT_MIN_ROWS);
 }
 
-/** The status glyph for a session's lifecycle phase. */
-export function phaseGlyph(phase: string): string {
+/** The status glyph for a session's lifecycle phase. A parked box is stopped, not failed: a message wakes it. */
+export function phaseGlyph(phase: string, stage?: string | null): string {
+  if (stage === 'stopped') return glyph.stopped;
   if (phase === 'error') return glyph.failed;
   if (phase === 'ready') return glyph.running;
   return glyph.stopped;
@@ -479,8 +480,8 @@ export function SessionView({
             {showHeader ? (
               <box flexDirection="row" height={1} justifyContent="space-between">
                 <text fg={theme.fg} wrapMode="none">
-                  <span fg={session.phase === 'error' ? theme.danger : theme.accent}>
-                    {`${phaseGlyph(session.phase)} `}
+                  <span fg={session.phase === 'error' && session.stage !== 'stopped' ? theme.danger : theme.accent}>
+                    {`${phaseGlyph(session.phase, session.stage)} `}
                   </span>
                   {clip(printable(title ?? 'Session'), Math.max(innerWidth - 28, 8))}
                   <span fg={theme.faint}>{header ? `  ${header}` : ''}</span>

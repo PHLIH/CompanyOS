@@ -216,6 +216,8 @@ describe('no managed git backend, config volumes the default', () => {
     expect(fake.volumes.size).toBe(volumesBefore + 1);
     const row = await volumeOf(projectId);
     expect(row?.headVersionId).toMatch(/^vc_/);
+    // The volume keeps every version (plan task P2.2): storage's default keeps only the newest 50 and the last 7 days.
+    expect(fake.retentions.get(row!.volumeId)).toEqual({ mode: 'never_expire' });
     const head = fake.volumes.get(row!.volumeId)!.get(row!.headVersionId!)!;
     const starter = await buildProjectSeedFiles({ projectName: 'Volume only', repoFullName: `volume-only-${projectId}`, template: DEFAULT_STARTER_TEMPLATE_ID });
     const expected = starter.files.filter((f) => !NOT_CONFIG.includes(f.path));

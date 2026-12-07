@@ -199,6 +199,19 @@ const ROWS: Array<{ name: string; response: Record<string, unknown>; line: strin
     line: 'Waits for a person to review and merge it. Branch "agent/rename-flag" moved outside this session\'s own pushes through Kortix.',
   },
   { name: 'held with an unknown code and no reason', response: { ...held('SOMETHING_NEW', null as unknown as string) }, line: 'Waits for a person to review and merge it.' },
+  {
+    name: 'a held config change: the agent may not save it alone',
+    response: { head_ref: 'held:sess_1', metadata: { held_change: { base: 'vc_1', author: { kind: 'agent', id: 'sess_1', label: 'worker' }, reason: 'automerge', detail: null } } },
+    line: 'Waits for a person to review and merge it. The agent may not apply config changes on its own.',
+  },
+  {
+    name: 'a held config change a check refused: the check\'s sentence',
+    response: {
+      head_ref: 'held:sess_1',
+      metadata: { held_change: { base: 'vc_1', author: { kind: 'agent', id: 'sess_1', label: 'worker' }, reason: 'config_secret_detected', detail: 'The change adds what looks like a secret (1 finding).' } },
+    },
+    line: 'Waits for a person to review and merge it. The change adds what looks like a secret (1 finding).',
+  },
   { name: 'open, auto-merge never ran', response: {}, line: 'Waits for a person to review and merge it.' },
   { name: 'closed', response: { status: 'closed', closed_at: AT }, line: null },
 ];

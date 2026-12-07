@@ -17,7 +17,8 @@ interface Commit {
   message: string | null;
   created_at: string;
 }
-interface Volume { id: string; name: string; commits: Commit[] }
+/** `retention`: Platinum's history setting (plan task P2.2); null is its default policy. */
+interface Volume { id: string; name: string; commits: Commit[]; retention?: unknown }
 interface Upload {
   volume: Volume;
   files: Array<{ path: string; blocks: string[] }>;
@@ -90,17 +91,23 @@ function handle(method: string, url: URL, body: string): Response {
   const rest = parts.slice(1).join('/');
   const at = url.searchParams.get('at');
   if (method === 'PUT' && parts.length === 1) {
-    if (vol) return json({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id });
-    const created: Volume = { id: `vol_${parts[0]!.replace(/[^a-z0-9]/g, '').slice(-12)}${++seq}`, name: parts[0]!, commits: [] };
+    if (vol) return json({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id, retention: vol.retention ?? null });
+    const created: Volume = { id: `vol_${parts[0]!.replace(/[^a-z0-9]/g, '').slice(-12)}${++seq}`, name: parts[0]!, commits: [], retention: null };
     expect(JSON.parse(body)).toEqual({ sync_mode: 'drive', type: 'block' });
     commit(created, 'create', new Map(), { on_behalf_of: null, message: null });
     volumes.set(created.name, created);
-    return json({ id: created.id, type: 'block', head_commit_id: headOf(created).id }, 201);
+    return json({ id: created.id, type: 'block', head_commit_id: headOf(created).id, retention: null }, 201);
   }
   if (!vol) return refuse(404, 'volume_not_found');
   // Platinum's refForRead: a ref this volume does not hold (also another volume's commit) is 404 commit_not_found.
   const version = (ref: string | null) => (ref ? vol.commits.find((c) => c.id === ref) : headOf(vol));
-  if (method === 'GET' && parts.length === 1) return json({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id });
+  if (method === 'GET' && parts.length === 1) return json({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id, retention: vol.retention ?? null });
+  if (method === 'PATCH' && parts.length === 1) {
+    const b = JSON.parse(body) as { retention?: unknown };
+    expect(Object.keys(b)).toEqual(['retention']);
+    vol.retention = b.retention ?? null;
+    return json({ id: vol.id, type: 'block', head_commit_id: headOf(vol).id, retention: vol.retention });
+  }
   if (method === 'DELETE' && parts.length === 1) {
     volumes.delete(vol.name);
     return new Response(null, { status: 204 });
@@ -292,6 +299,42 @@ describe('config volume: first use', () => {
     expect(again).toEqual({ projectId: PROJECT, volume: { name: vol.id, region: null, unfenced: true }, head: headOf(vol).id });
     // The third call read the row: no Platinum call.
     expect(requests.length).toBe(calls);
+  });
+
+  test('a new volume keeps every version: one PATCH sets never-expire after its creation, and an open that finds it set sends none', async () => {
+    await cv.ensureConfigVolume(PROJECT);
+    expect(volOf().retention).toEqual({ mode: 'never_expire' });
+    expect(count(/^PATCH \/v1\/volumes\/[^/]+$/)).toBe(1);
+    await cv.openConfigVolume(cv.configVolumeName(PROJECT));
+    expect(count(/^PATCH /)).toBe(1);
+  });
+
+  test('an open that finds a volume with the default history (one made before never-expire) sets it to never-expire', async () => {
+    await cv.ensureConfigVolume(PROJECT);
+    volOf().retention = null;
+    await cv.openConfigVolume(cv.configVolumeName(PROJECT));
+    expect(volOf().retention).toEqual({ mode: 'never_expire' });
+    expect(count(/^PATCH /)).toBe(2);
+  });
+
+  test('a storage that takes no retention setting (PATCH 400): first use still makes the volume and its row, with the default history', async () => {
+    // Both opens of a first use find the default history and send a PATCH; both are refused.
+    faults = [{ match: /^PATCH /, status: 400, code: 'bad_request' }, { match: /^PATCH /, status: 400, code: 'bad_request' }];
+    const made = await cv.ensureConfigVolume(PROJECT);
+    expect(rows.get(PROJECT)).toMatchObject({ volumeId: made.volume.name });
+    expect(volOf().retention).toBeNull();
+    expect(count(/^PATCH /)).toBe(2);
+  });
+
+  test('a PATCH that fails otherwise (500): first use throws and makes no row; the next first use sets never-expire', async () => {
+    // Not a 503 `unavailable`: the client sends that one again by itself (drives/volumes.ts `call`).
+    faults = [{ match: /^PATCH /, status: 500, code: 'internal_error' }];
+    await expect(cv.ensureConfigVolume(PROJECT)).rejects.toThrow();
+    expect(rows.get(PROJECT)).toBeUndefined();
+    expect(volOf().retention).toBeNull();
+    const made = await cv.ensureConfigVolume(PROJECT);
+    expect(volOf().retention).toEqual({ mode: 'never_expire' });
+    expect(rows.get(PROJECT)).toMatchObject({ volumeId: made.volume.name });
   });
 
   test('an insert error that is not 23503 rethrows and leaves the volume', async () => {

@@ -1103,12 +1103,50 @@ jobs:
   # them). An unchanged desktop (desktop-plan): copies the latest release's
   # installers, latest*.yml and checksums byte for byte. Both write
   # DESKTOP-FINGERPRINT, which the next release's desktop-plan compares.
+  # /changelog and /changelog/releases cache GitHub's release list for an hour
+  # (CHANGELOG_REVALIDATE_SECONDS, fetch tag `changelog`). v0.18.2 was
+  # published at 19:49Z and the pages still showed v0.18.1 at 20:40Z. Mark the
+  # tag stale once the Release exists: the next visit rebuilds both pages.
+  # Best-effort: a Vercel hiccup never turns a shipped release red.
+  refresh-changelog:
+    name: Refresh /changelog
+    needs: [github-release]
+    if: needs.github-release.result == 'success'
+    runs-on: ${{ vars.CI_RUNNER_S || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - name: Check out the aws-env action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .aws-env
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: Read credentials from AWS Secrets Manager
+        uses: ./.aws-env/.github/actions/aws-env
+        with:
+          keys: |
+            VERCEL_ORG_ID=kortix-ci-env:VERCEL_TEAM_ID
+            VERCEL_TOKEN
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Invalidate the changelog cache tag on kortix.com
+        run: |
+          set -euo pipefail
+          npx --yes vercel@latest cache invalidate --tag changelog --yes \
+            --project prj_SoUUSNJPvOTDneE0E7faWHFuWMAY --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+
   attach-desktop:
     name: Attach desktop installers
     needs: [version, github-release, desktop-plan, build-desktop]
     if: always() && needs.github-release.result == 'success' && needs.desktop-plan.result == 'success'
     runs-on: ${{ vars.CI_RUNNER_M_2204 || 'ubuntu-22.04' }}
-    timeout-minutes: 15
+    # v0.18.2: a self-hosted runner pulled the artifacts at ~0.4 MB/s, so the
+    # 480 MiB macOS one alone needed ~20 min and 15 min cancelled the job twice.
+    # The release then had no latest*.yml and installed apps saw no update.
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:

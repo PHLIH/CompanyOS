@@ -1,12 +1,3 @@
-import { createCloseTheLidScene } from '@/features/marketing/stories/art/close-the-lid-scene';
-import { createGoHomeScene } from '@/features/marketing/stories/art/go-home-scene';
-import {
-  createHouseRecipesScene,
-  HOUSE_RECIPES_STAGE,
-} from '@/features/marketing/stories/art/house-recipes-scene';
-import { createOneTableScene, ONE_TABLE_STAGE } from '@/features/marketing/stories/art/one-table-scene';
-import { createOwnRoofScene } from '@/features/marketing/stories/art/own-roof-scene';
-import { createSomedayScene } from '@/features/marketing/stories/art/someday-scene';
 import { closeTheLid } from '@/features/marketing/stories/close-the-lid/content';
 import { goHome } from '@/features/marketing/stories/go-home/content';
 import { houseRecipes } from '@/features/marketing/stories/house-recipes/content';
@@ -15,18 +6,13 @@ import { ownRoof } from '@/features/marketing/stories/own-roof/content';
 import { someday } from '@/features/marketing/stories/someday/content';
 
 import type { FilmDef } from '../../engine/film';
+import { STORY_SCENES } from './scenes';
 import {
-  CloseTheLidArt,
   DawnGlow,
-  GoHomeArt,
   HearthShade,
-  HouseRecipesArt,
-  OneTableArt,
-  OwnRoofArt,
-  PaperGlow,
   MorningGlow,
+  PaperGlow,
   RoofNightGlow,
-  SomedayArt,
   SomedayGlow,
 } from './story-art';
 import { storyFilm } from './story-film';
@@ -45,14 +31,18 @@ const goHomeFilm = storyFilm({
   story: 'go-home',
   title: 'Tonight, go home · story film',
   description: 'A 4:5 cut of the "Tonight, go home" story for social feeds.',
-  make: (part, parts, onTheme) => createGoHomeScene(part, parts, { outcome: goHome.outcome, onTheme }),
-  art: () => <GoHomeArt />,
+  ...STORY_SCENES['go-home'],
   shots: [
     { beats: 7, t: [0.1, 1.45], ...goHome.captions[0] },
     { beats: 5, t: [1.45, 2.3], delay: 1, ...goHome.captions[1] },
     { beats: 6, t: [2.35, 3.1], move: 'run', ...goHome.captions[2] },
     { beats: 6, t: [3.2, 4.08], ...goHome.captions[3] },
-    { beats: 6, t: [4.15, 4.98], ...goHome.captions[4], sfx: [{ at: 1, sfx: 'typing', gain: 0.35 }] },
+    {
+      beats: 6,
+      t: [4.15, 4.98],
+      ...goHome.captions[4],
+      sfx: [{ at: 1, sfx: 'typing', gain: 0.35 }],
+    },
     { beats: 6, t: [5.55, 6.38], dip: true, accent: 'Agents', ...goHome.captions[5] },
     { beats: 6, t: [6.48, 7.4], ...goHome.captions[6] },
   ],
@@ -71,11 +61,15 @@ const closeTheLidFilm = storyFilm({
   story: 'close-the-lid',
   title: 'Close the lid · story film',
   description: 'A 4:5 cut of the "Close the lid" story for social feeds.',
-  make: (part, parts, onTheme) => createCloseTheLidScene(part, parts, { onTheme }),
-  art: () => <CloseTheLidArt />,
+  ...STORY_SCENES['close-the-lid'],
   shots: [
     { beats: 6, t: [0.95, 1.3], ...closeTheLid.captions[0] },
-    { beats: 6, t: [1.35, 2.15], ...closeTheLid.captions[1], sfx: [{ at: 1.5, sfx: 'tick', gain: 0.45 }] },
+    {
+      beats: 6,
+      t: [1.35, 2.15],
+      ...closeTheLid.captions[1],
+      sfx: [{ at: 1.5, sfx: 'tick', gain: 0.45 }],
+    },
     { beats: 6, t: [2.3, 3.05], ...closeTheLid.captions[2] },
     { beats: 6, t: [3.2, 4.02], ...closeTheLid.captions[3] },
     {
@@ -85,7 +79,12 @@ const closeTheLidFilm = storyFilm({
       ...closeTheLid.captions[4],
       sfx: [{ at: 1, sfx: 'whoosh', gain: 0.5 }],
     },
-    { beats: 6, t: [5.1, 5.95], ...closeTheLid.captions[5], sfx: [{ at: 2, sfx: 'click', gain: 0.5 }] },
+    {
+      beats: 6,
+      t: [5.1, 5.95],
+      ...closeTheLid.captions[5],
+      sfx: [{ at: 2, sfx: 'click', gain: 0.5 }],
+    },
     { beats: 6, t: [6.25, 7.05], ...closeTheLid.captions[6] },
   ],
   turn: 4,
@@ -103,14 +102,19 @@ const somedayFilm = storyFilm({
   story: 'someday',
   title: 'The someday list · story film',
   description: 'A 4:5 cut of "The someday list" story for social feeds.',
-  make: (part, parts, onTheme) => createSomedayScene(part, parts, { copy: someday, onTheme }),
-  art: () => <SomedayArt />,
+  ...STORY_SCENES.someday,
   shots: [
     { beats: 6, t: [0, 0.8], ...someday.captions[0] },
     { beats: 8, t: [0.95, 2.7], move: 'run', ...someday.captions[1] },
     { beats: 6, t: [2.95, 3.9], ...someday.captions[2] },
     { beats: 6, t: [4.2, 5.02], ...someday.captions[3] },
-    { beats: 7, t: [5.25, 6.35], accent: 'Agents', ...someday.captions[4], sfx: [{ at: 0.5, sfx: 'whoosh', gain: 0.4 }] },
+    {
+      beats: 7,
+      t: [5.25, 6.35],
+      accent: 'Agents',
+      ...someday.captions[4],
+      sfx: [{ at: 0.5, sfx: 'whoosh', gain: 0.4 }],
+    },
     { beats: 5, t: [6.5, 7.45], move: 'run' },
   ],
   turn: 3,
@@ -128,15 +132,18 @@ const oneTableFilm = storyFilm({
   story: 'one-table',
   title: 'One table · story film',
   description: 'A 4:5 cut of the "One table" story for social feeds.',
-  make: (part, parts, onTheme) => createOneTableScene(part, parts, { copies: oneTable.copies, onTheme }),
-  art: () => <OneTableArt />,
-  stageClass: ONE_TABLE_STAGE,
+  ...STORY_SCENES['one-table'],
   shots: [
     { beats: 6, t: [0.2, 1.05], ...oneTable.captions[0] },
     { beats: 6, t: [1.3, 2.15], ...oneTable.captions[1] },
     { beats: 6, t: [2.34, 3.15], ...oneTable.captions[2] },
     { beats: 6, t: [3.36, 4.2], ...oneTable.captions[3] },
-    { beats: 6, t: [4.4, 5.3], ...oneTable.captions[4], sfx: [{ at: 1, sfx: 'whoosh', gain: 0.45 }] },
+    {
+      beats: 6,
+      t: [4.4, 5.3],
+      ...oneTable.captions[4],
+      sfx: [{ at: 1, sfx: 'whoosh', gain: 0.45 }],
+    },
     { beats: 7, t: [5.5, 6.4], accent: 'same agents', ...oneTable.captions[5] },
   ],
   turn: 4,
@@ -154,12 +161,15 @@ const ownRoofFilm = storyFilm({
   story: 'own-roof',
   title: 'Under your own roof · story film',
   description: 'A 4:5 cut of the "Under your own roof" story for social feeds.',
-  // The story is night throughout: its words take the dark tokens.
-  make: (part, parts) => createOwnRoofScene(part, parts, { art: ownRoof.art }),
-  art: () => <OwnRoofArt />,
+  ...STORY_SCENES['own-roof'],
   shots: [
     { beats: 6, t: [0.8, 1.3], ...ownRoof.captions[0] },
-    { beats: 6, t: [1.45, 2.38], ...ownRoof.captions[1], sfx: [{ at: 1, sfx: 'whoosh', gain: 0.4 }] },
+    {
+      beats: 6,
+      t: [1.45, 2.38],
+      ...ownRoof.captions[1],
+      sfx: [{ at: 1, sfx: 'whoosh', gain: 0.4 }],
+    },
     { beats: 8, t: [2.55, 3.4], ...ownRoof.captions[2] },
     // No accent here: the agents arrive as blue lights behind this line, and a blue word over them blurs.
     { beats: 8, t: [3.55, 5.08], ...ownRoof.captions[3] },
@@ -181,14 +191,17 @@ const houseRecipesFilm = storyFilm({
   story: 'house-recipes',
   title: 'House recipes · story film',
   description: 'A 4:5 cut of the "House recipes" story for social feeds.',
-  make: (part, parts, onTheme) => createHouseRecipesScene(part, parts, { copy: houseRecipes, onTheme }),
-  art: () => <HouseRecipesArt />,
-  stageClass: HOUSE_RECIPES_STAGE,
+  ...STORY_SCENES['house-recipes'],
   shots: [
     { beats: 6, t: [0.15, 0.92], ...houseRecipes.captions[0] },
     { beats: 7, t: [1.1, 1.98], ...houseRecipes.captions[1] },
     { beats: 7, t: [2.15, 3.02], ...houseRecipes.captions[2] },
-    { beats: 8, t: [3.2, 4.92], ...houseRecipes.captions[3], sfx: [{ at: 1, sfx: 'whoosh', gain: 0.4 }] },
+    {
+      beats: 8,
+      t: [3.2, 4.92],
+      ...houseRecipes.captions[3],
+      sfx: [{ at: 1, sfx: 'whoosh', gain: 0.4 }],
+    },
     { beats: 4, t: [5.1, 5.8], ...houseRecipes.captions[4] },
     { beats: 4, t: [6.0, 6.68], ...houseRecipes.captions[5] },
     { beats: 5, t: [6.85, 7.52], ...houseRecipes.captions[6] },

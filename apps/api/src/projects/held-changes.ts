@@ -189,17 +189,31 @@ export function heldHeadRef(sessionId: string): string {
 export type HeldChangeAnswer = {
   held: true;
   change_request: { cr_id: string; number: number; url: string };
+  /** Why it waits: the record's reason code and {@link heldReasonText}. */
+  reason: { code: string; text: string };
   message: string;
 };
 
-/** What a writer answers for a change held as request `cr`: the request, the page a person merges it on, one sentence. */
-export function heldChangeAnswer(projectId: string, cr: { crId: string; number: number }): HeldChangeAnswer {
+/** Why a change held because its agent may not save it alone waits: the sentence the web and mobile cards show. */
+export const HELD_FOR_AUTOMERGE_TEXT = 'The agent may not apply config changes on its own.';
+
+/** Why a held change waits, in one sentence: the check's sentence (`detail`), else the automerge sentence. */
+export function heldReasonText(record: Pick<HeldChangeRecord, 'reason' | 'detail'>): string {
+  if (record.detail) return record.detail;
+  if (record.reason === HELD_FOR_AUTOMERGE) return HELD_FOR_AUTOMERGE_TEXT;
+  return `A check of this change needs a person (${record.reason}).`;
+}
+
+/** What a writer answers for a change held as request `cr` with `record`: the request, the page a person merges it on, why it waits. */
+export function heldChangeAnswer(projectId: string, cr: { crId: string; number: number }, record: Pick<HeldChangeRecord, 'reason' | 'detail'>): HeldChangeAnswer {
   const base = (config.FRONTEND_URL || 'https://kortix.com').replace(/\/+$/, '');
   const url = `${base}${changeRequestReviewPath(projectId, cr.crId)}`;
+  const text = heldReasonText(record);
   return {
     held: true,
     change_request: { cr_id: cr.crId, number: cr.number, url },
-    message: `Nothing was saved yet: a person must merge change request #${cr.number} to apply this change (${url}).`,
+    reason: { code: record.reason, text },
+    message: `Nothing was saved yet: a person must merge change request #${cr.number} to apply this change (${url}). ${text}`,
   };
 }
 
@@ -285,7 +299,8 @@ export async function heldChangeHolds(projectId: string, sessionId: string | nul
   return rows.length > 0;
 }
 
-export type HoldResult = { ok: true; cr: ChangeRequestRow; updated: boolean } | HoldRefusal;
+/** `record`: the request's `metadata.held_change` as this hold wrote it (its reason may be an earlier check's). */
+export type HoldResult = { ok: true; cr: ChangeRequestRow; updated: boolean; record: HeldChangeRecord } | HoldRefusal;
 
 /** The advisory lock key of one session's held change in one project. */
 export function heldChangeLockKey(projectId: string, sessionId: string): string {
@@ -429,9 +444,10 @@ export async function holdConfigChange(input: {
       const reason = held.needs_person?.code ?? null;
       const detail = held.needs_person ? heldDetail(held.needs_person) : null;
       let row: ChangeRequestRow;
+      let record: HeldChangeRecord;
       if (open) {
         const prior = heldChangeOf(open);
-        const record: HeldChangeRecord = {
+        record = {
           base: prior?.base ?? held.base,
           author: prior?.author ?? held.author,
           // A reason a check gave stays until another check gives one.
@@ -451,7 +467,7 @@ export async function holdConfigChange(input: {
           .returning();
         row = updated!;
       } else {
-        const record: HeldChangeRecord = { base: held.base, author: held.author, reason: reason ?? HELD_FOR_AUTOMERGE, detail };
+        record = { base: held.base, author: held.author, reason: reason ?? HELD_FOR_AUTOMERGE, detail };
         // Inside this transaction: each number allocation is a savepoint.
         const inserted = await insertChangeRequest(
           {
@@ -491,7 +507,7 @@ export async function holdConfigChange(input: {
       if (paths > CONFIG_CHANGE_MAX_PATHS || bytes > CONFIG_CHANGE_MAX_BYTES) throw new HeldChangeTooLarge(paths, bytes);
       // Last: the hold commits only when the request answers it. A request its deadline answered rolls it back.
       if (input.claimAnswer && !input.claimAnswer()) throw new HoldAnswerLostError(project.projectId);
-      return { ok: true, cr: row, updated: open !== null };
+      return { ok: true, cr: row, updated: open !== null, record };
     });
   } catch (error) {
     if (!(error instanceof HeldChangeTooLarge)) throw error;

@@ -119,6 +119,8 @@ export interface DiffChange {
 export interface FakePlatinum {
   /** Volume id → version id → path (no leading `/`) → content. */
   volumes: Map<string, Map<string, Map<string, string | Uint8Array>>>;
+  /** Volume id → the history setting `PATCH /v1/volumes/<id>` set (`retention`); absent is storage's default. */
+  retentions: Map<string, unknown>;
   /** Every call, as `<route> <path>` (`content /kortix.yaml`, `list /`). */
   calls: string[];
   /** Every call with the version it named (`at`; a diff's `to`), in call order; a diff call also names its `from` and the `limit` it asked (null when absent). */
@@ -290,6 +292,8 @@ export function fakePlatinum(): FakePlatinum {
   const emptyFolders: string[] = [];
   /** Volume name → the id `opensByName` gave it. */
   const named = new Map<string, string>();
+  /** Volume id → its history setting (`retention`, plan task P2.2) as `PATCH /v1/volumes/<id>` set it; absent is storage's default (null). */
+  const retentions = new Map<string, unknown>();
   let createdSeq = 0;
   let commitHold: { landed: (id: string) => void; released: Promise<void> } | null = null;
   let versionSeq = 0;
@@ -368,7 +372,7 @@ export function fakePlatinum(): FakePlatinum {
     const route = rest.join('/');
     const head = headOf(versions);
     const json = (raw: unknown) => JSON.parse(typeof raw === 'string' ? raw : '{}') as Record<string, unknown>;
-    if (method === 'GET' && rest.length === 0) return Response.json({ id: volumeId, type: 'block', head_commit_id: head });
+    if (method === 'GET' && rest.length === 0) return Response.json({ id: volumeId, type: 'block', head_commit_id: head, retention: retentions.get(volumeId) ?? null });
     if (method === 'POST' && route === 'files/upload') {
       const plan = json(body) as { files: Array<{ path: string; blocks: string[] }>; removes?: string[]; base_id?: string; on_behalf_of?: { kind: string; id: string; label: string }; message?: string };
       const id = `up_${++uploadSeq}`;
@@ -523,11 +527,21 @@ export function fakePlatinum(): FakePlatinum {
       volumes.set(id, new Map([[`vc_8${String(createdSeq).padStart(25, '0')}`, new Map()]]));
     }
     const versions = volumes.get(id)!;
-    return Response.json({ id, type: 'block', head_commit_id: headOf(versions), logical_bytes: 0, file_count: 0, last_commit_at: null });
+    return Response.json({ id, type: 'block', head_commit_id: headOf(versions), logical_bytes: 0, file_count: 0, last_commit_at: null, retention: retentions.get(id) ?? null });
+  }
+
+  /** `PATCH /v1/volumes/<id>`: the volume's history setting (`retention`), which its reads then answer. */
+  function patchVolume(id: string, body: unknown): Response {
+    const versions = volumes.get(id);
+    if (!versions) return refuse(404, 'volume_not_found');
+    const { retention = null } = JSON.parse(typeof body === 'string' ? body : '{}') as { retention?: unknown };
+    retentions.set(id, retention);
+    return Response.json({ id, type: 'block', head_commit_id: headOf(versions), retention });
   }
 
   /** `DELETE /v1/volumes/<id>`: the volume and its name are gone; the next open of that name makes a new volume. */
   function deleteVolume(id: string, missingOk: boolean): Response {
+    retentions.delete(id);
     if (!volumes.delete(id)) return missingOk ? new Response(null, { status: 204 }) : refuse(404, 'volume_not_found');
     for (const [name, held] of named) if (held === id) named.delete(name);
     return new Response(null, { status: 204 });
@@ -553,6 +567,7 @@ export function fakePlatinum(): FakePlatinum {
     }
     if (knobs.opensByName && method === 'PUT' && rest.length === 0 && volumeId?.startsWith('kc-')) return openByName(volumeId);
     if (method === 'DELETE' && rest.length === 0) return deleteVolume(volumeId ?? '', url.searchParams.get('missing_ok') === 'true');
+    if (method === 'PATCH' && rest.length === 0) return patchVolume(volumeId ?? '', body);
     const versions = volumes.get(volumeId ?? '');
     if (!versions) return refuse(404, 'volume_not_found');
     const written = upload(volumeId!, rest, method, body);
@@ -630,6 +645,7 @@ export function fakePlatinum(): FakePlatinum {
 
   return {
     volumes,
+    retentions,
     calls,
     reads,
     modes,

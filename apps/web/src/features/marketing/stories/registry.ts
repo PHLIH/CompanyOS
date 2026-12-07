@@ -5,9 +5,10 @@
  * metadata and the sitemap read, in index order.
  *
  * Add a story: a record here, a folder `stories/<slug>/page.tsx`, its copy in
- * `<slug>/content.ts`, its scene under `art/`, and its poster and share card
- * in `public/marketing/stories/`. The middleware already serves every path
- * under `/stories`.
+ * `<slug>/content.ts`, its scene under `art/`, its poster in
+ * `public/marketing/stories/`, and its share card: a row in
+ * `presentations/card/cards.tsx`, rendered by `scripts/film/card.ts`. The
+ * middleware already serves every path under `/stories`.
  */
 export type Story = {
   slug: string;
@@ -104,13 +105,25 @@ export const storyPath = (slug: StorySlug) => `/stories/${slug}`;
 /** A still from the story, 1600 × 1000, for the index card. */
 export const storyPoster = (slug: StorySlug) => `/marketing/stories/${slug}-poster.webp`;
 
-/** The share card: the symbol and the story title, 1200 × 630 (art-direction.md, OG and share cards). */
+/**
+ * The share card, 1200 × 630: a still from the story with its first line and
+ * its title (art-direction.md, "Scroll-story share cards"). Rendered from
+ * `/presentations/card/<slug>` by `scripts/film/card.ts`.
+ */
 export const storyShareImage = (slug: StorySlug, title: string) => ({
-  url: `/marketing/stories/${slug}-og.png`,
+  url: `/marketing/stories/${slug}-share.png`,
   width: 1200,
   height: 630,
   alt: title,
 });
+
+/** The index page's share card: its heading beside a still from every story. */
+export const storiesIndexShareImage = {
+  url: '/marketing/stories/stories-share.png',
+  width: 1200,
+  height: 630,
+  alt: 'Kortix stories',
+} as const;
 
 export function getStory(slug: StorySlug): Story {
   const story = STORIES.find((s) => s.slug === slug);

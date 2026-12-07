@@ -467,6 +467,26 @@ export interface VolumeInfo {
    * was never written or storage could not read it; absent for a block volume.
    */
   head_stamp?: string | null;
+  /** The volume's history setting; null is storage's default policy. Absent from a storage version without the setting. */
+  retention?: VolumeRetention | null;
+}
+
+/**
+ * How much history a block volume keeps (Platinum `retention`). Storage's
+ * default (null) keeps the newest 50 commits and every commit of the last
+ * 7 days. `never_expire` keeps every commit for the life of the volume.
+ */
+export type VolumeRetention =
+  | { mode: 'never_expire'; max_stored_bytes?: number }
+  | { mode: 'window'; days: number; keep_last: number };
+
+/** Set a block volume's history setting (Platinum `PATCH /v1/volumes/{id}`). A storage version without the setting answers 400. */
+export async function setDriveVolumeRetention(volume: DriveVolume, retention: VolumeRetention, signal?: AbortSignal): Promise<VolumeInfo> {
+  return callJson<VolumeInfo>(volume, v(volume), {
+    method: 'PATCH',
+    body: JSON.stringify({ retention }),
+    ...(signal ? { signal } : {}),
+  });
 }
 
 /**

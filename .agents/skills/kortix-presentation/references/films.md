@@ -38,8 +38,13 @@ apps/web/src/app/[locale]/presentations/film/
   engine/film.tsx        Stage, Seq, useFrame, Player, render hook
   films/launch/*         the launch film: scenes, beats, cues
   films/stories/*        one 4:5 film per scroll story (see Story films)
+apps/web/src/app/[locale]/presentations/card/
+  registry.ts            CARDS: one share card per story and the index, and the PNG each writes
+  cards.tsx              the cards: a story still plus its first two lines; the index grid
+  [card]/*               the route the card script renders (noindex)
 apps/web/scripts/film/
   render.ts              frames → MP4 (Playwright + Chrome + ffmpeg)
+  card.ts                share cards → 1200 × 630 PNGs in apps/web/public
   soundtrack.py          synthesized score + SFX at cue frames → audio.wav
   sfx/                   ElevenLabs sound effects, fetched once
 ```
@@ -105,6 +110,7 @@ the ending, and its last frame sends the viewer to the story. Route:
 films/stories/
   story-scene.tsx   StoryScene: mounts the story's scene and draws it at a story time; Caption; EndCard
   story-art.tsx     each story's stage children (canvases, props), as its page renders them
+  scenes.tsx        STORY_SCENES: each story's scene factory, art and stage class (films and share cards)
   story-film.tsx    storyFilm(plan) → FilmDef: shots, camera, captions, cues, score
   index.tsx         the six plans
 ```
@@ -144,6 +150,37 @@ films/stories/
   (LinkedIn), tagged `?utm_source=x|linkedin&utm_medium=social&utm_campaign=story_video_<slug_with_underscores>`.
   The "Kortix · Stories" dashboard splits story visitors by `utm_campaign`, so
   each film's visits show on their own row.
+
+## Share cards — one per scroll story
+
+Each scroll story's Open Graph image is a still from its own scene, with its
+first two lines (brand decision D46, `kortix-brand` `art-direction.md`,
+"Scroll-story share cards"). The stories index has one too: its heading
+beside the index's grid of story stills.
+
+- **A card is a page.** `/presentations/card/<slug>` draws the card at
+  1200 × 630, top left. A story card mounts `StoryScene` with the story's
+  entry in `STORY_SCENES`, so the card is the page's picture at one story
+  time. `STORY_CARDS` in `cards.tsx` holds, per story: `t`, the theme of the
+  words, the stage (`width` wider than the card moves the art right; `zoom`
+  below 1 draws it smaller) and `shade` (the stage's background behind the
+  words).
+- **Tune in the browser.** `?t=`, `?w=` and `?zoom=` override the card's
+  values, so a new still needs no rebuild: open
+  `/presentations/card/<slug>?t=2.5`, then copy the values into `cards.tsx`.
+- **Render.** `bun apps/web/scripts/film/card.ts [slug ...] --url http://localhost:<web>`
+  captures each card at 2× and scales it to 1200 × 630 (lanczos) into
+  `apps/web/public/marketing/stories/<slug>-share.png` (the index:
+  `stories-share.png`). No slug renders all seven. A dev server works: the
+  script hides its toolbars. Commit the PNGs.
+- **Check** each card at 600 × 315 (the size a feed shows): every line reads,
+  and nothing but the title line sits in the bottom 130 px, where X lays the
+  page title over the card.
+- **New file name, new card.** X, LinkedIn and the CDN keep an image by its
+  URL for up to 7 days. To replace a card that was already shared, give it a
+  new file name in `storyShareImage` (`features/marketing/stories/registry.ts`).
+  LinkedIn's Post Inspector refetches a page on request; X refetches on its
+  own schedule.
 
 ## Sound
 

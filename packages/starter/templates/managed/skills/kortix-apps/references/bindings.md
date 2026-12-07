@@ -18,8 +18,9 @@ kortix apps unlink crm --uses backend   # remove the link
 `--uses <slugs>` on `kortix apps create` sets the list at create, and on
 `kortix apps set` replaces it (`--uses=` clears it).
 
-In `kortix.yaml`, `uses` in the App's block is the source of truth: a push
-applies it on sync, and `kortix apps link` / `set --uses` write it there first:
+In `kortix.yaml`, `uses` in the App's block is the source of truth: a
+`kortix config push` that lands applies it on sync, and `kortix apps link` /
+`set --uses` write it there first:
 
 ```yaml
 apps:

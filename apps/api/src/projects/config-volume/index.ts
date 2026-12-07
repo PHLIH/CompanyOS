@@ -24,12 +24,11 @@
  * - A save with `removes` sends them in the same plan: one commit. A
  *   Platinum without removals fails it ({@link ConfigRemovesUnsupportedError}).
  *
- * Limits until Platinum ships plan task P2.2:
- * - Retention (P2.2): a volume created before P2.2 is live keeps Platinum's
- *   default history (the newest 50 commits and every commit of the last 7
- *   days, thinned to one per 10 minutes once older than an hour). When P2.2
- *   is live, {@link CONFIG_VOLUME_CREATE} sets never-expire on new volumes,
- *   and every older volume needs a PATCH to it.
+ * Retention (plan task P2.2): a config volume keeps every version. Storage's
+ * default history keeps only the newest 50 commits and every commit of the
+ * last 7 days, so every open sets a volume that does not keep every version
+ * to never-expire ({@link keepEveryVersion}): a new volume right after its
+ * creation, and a volume made before the setting existed when it is opened.
  *
  * Nothing calls this module in production yet: the volume `ConfigSource`
  * (P3.4), the import (P3.2) and the cache (P3.3) build on it, behind the
@@ -65,9 +64,11 @@ import {
   type VolumeDiffSide,
   type VolumeEntry,
   type VolumeCommit,
+  type VolumeRetention,
   type VolumeType,
   type VolumeWriteCommit,
   VOLUME_CHANGED_PATHS_PAGE,
+  setDriveVolumeRetention,
   volumeChangesBetween,
   volumeCommitChangedPaths,
 } from '../../drives/volumes';
@@ -89,10 +90,14 @@ export { authorKindOf, configAttribution } from './attribution';
 
 /**
  * What a new config volume is created with. A block volume: every save is a
- * commit, so each one is a version. The never-expire retention setting goes
- * here when Platinum serves it (plan task P2.2).
+ * commit, so each one is a version. Its retention is set right after the
+ * open ({@link keepEveryVersion}), not here: an open that names a retention
+ * other than an existing volume's is refused (409 `retention_mismatch`).
  */
 const CONFIG_VOLUME_CREATE: { type: VolumeType } = { type: 'block' };
+
+/** Every version, for the life of the volume (plan task P2.2). */
+const NEVER_EXPIRE: VolumeRetention = { mode: 'never_expire' };
 
 /** Block PUTs in flight per save, as `writeVolumeFiles`. */
 const BLOCK_CONCURRENCY = 8;
@@ -262,14 +267,35 @@ export async function statConfigFileMode(cv: ConfigVolume, path: string, at: str
   return bits === 0 ? null : bits;
 }
 
-/** Open (create when missing) a block volume by name in `region`. */
+/** Open (create when missing) a block volume by name in `region`, set to keep every version. */
 async function openBlockVolume(name: string, region: string | null): Promise<{ volume: DriveVolume; head: string | null }> {
   const info = await openDriveVolume({ name, region, unfenced: true }, AbortSignal.timeout(30_000), { create: CONFIG_VOLUME_CREATE });
   if (info.type === 'sharedfs') {
     // A shared volume has no commits: no version could be read back.
     throw new DriveStorageError(409, `Volume ${name} is a shared volume, not a block volume`, 'config_volume_not_block');
   }
-  return { volume: { name: info.id, region, unfenced: true }, head: info.head_commit_id ?? null };
+  const volume: DriveVolume = { name: info.id, region, unfenced: true };
+  if (info.retention?.mode !== 'never_expire') await keepEveryVersion(volume);
+  return { volume, head: info.head_commit_id ?? null };
+}
+
+/**
+ * Set `volume` to keep every version. Until then it keeps storage's default
+ * history: the newest 50 commits and every commit of the last 7 days. A
+ * storage version that takes no retention setting answers 400: the volume
+ * keeps that default, and the warning says so. Any other failure throws: no
+ * row is made, and the next open sets it.
+ */
+async function keepEveryVersion(volume: DriveVolume): Promise<void> {
+  try {
+    await setDriveVolumeRetention(volume, NEVER_EXPIRE, AbortSignal.timeout(30_000));
+  } catch (err) {
+    if (!(err instanceof DriveStorageError && err.status === 400)) throw err;
+    logger.warn(
+      `[config-volume] ${volume.name}: the storage takes no retention setting, so the volume keeps only the newest 50 versions and every version of the last 7 days`,
+      { code: err.code ?? null },
+    );
+  }
 }
 
 /** A config volume by name, with no workspace row. For an operator or a live check: nothing is recorded in Postgres. */

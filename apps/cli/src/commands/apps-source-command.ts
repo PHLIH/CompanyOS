@@ -37,7 +37,12 @@ interface Located extends SourceFolder {
 async function locate(slug: string | undefined, options: ContextOptions, command: string): Promise<Located | number> {
   if (slug !== undefined && !isAppSlug(slug)) return fail(`"${slug}" is not an App slug`);
   const root = findRepoRoot(process.cwd());
-  if (!root) return fail('No kortix.yaml and no git checkout above this directory. Run the command from the workspace checkout: the project folder holds neither.');
+  if (!root) {
+    return fail(
+      'No kortix.yaml and no git checkout above this directory. Run the command from the workspace checkout: ' +
+        'kortix config pull <dir> makes one in an empty folder (never a git clone for config). The project folder holds neither.',
+    );
+  }
   const folder = await projectFolderMountFor(options, command);
   if (folder === undefined) return 1;
   // With no slug: the folder of every App. The import puts each `apps/<slug>/` in `/Project/Apps`.
