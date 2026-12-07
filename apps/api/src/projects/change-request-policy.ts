@@ -276,11 +276,15 @@ export function agentsChangedByConfig(baseText: string | null, headText: string 
     if (triggersWere.get(key)?.json === triggersNow.get(key)?.json) continue;
     for (const agent of [agentOf(triggersWere.get(key)?.json, before), agentOf(triggersNow.get(key)?.json, after)]) if (agent) changed.add(agent);
   }
-  if (defaultAgent(before) !== defaultAgent(after)) changed.add('*');
-  // Rules decide what every agent may do, the agent boundary included (the
-  // Kortix connector's `@agents`): a change to any connector's rules or rule
-  // sets, or to the workspace's, is a person's.
-  if (canonicalJson(rulesOf(before)) !== canonicalJson(rulesOf(after))) changed.add('*');
+  // Every other top-level key (`default_agent`, `builtin_agents`, connectors
+  // and their rules, the workspace's rules, and any key added later) may
+  // configure any agent: a change to one configures every agent (`*`). Rules
+  // decide what every agent may do, the agent boundary included (the Kortix
+  // connector's `@agents`), so a rule change is a person's.
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (ATTRIBUTED_KEYS.has(key)) continue;
+    if (canonicalJson(before[key]) !== canonicalJson(after[key])) changed.add('*');
+  }
   // Skills, tools, extensions and commands run in each agent that holds them:
   // a change to one configures each holder, as a direct write does
   // (projects/lib/agent-boundary-targets.ts).
@@ -312,21 +316,8 @@ export function agentsChangedByConfig(baseText: string | null, headText: string 
   return [...changed].sort();
 }
 
-/** Every rule in a manifest: the workspace's `policies`/`policy`, and each connector's `policies` and `policy_sets`, by slug. */
-function rulesOf(raw: Record<string, unknown>): unknown {
-  const connectors: Record<string, unknown> = {};
-  const list = raw.connectors;
-  const entries: [string, unknown][] = Array.isArray(list)
-    ? list.map((entry, index) => [typeof (entry as Record<string, unknown> | null)?.slug === 'string' ? ((entry as Record<string, unknown>).slug as string) : `#${index}`, entry])
-    : list && typeof list === 'object'
-      ? Object.entries(list as Record<string, unknown>)
-      : [];
-  for (const [slug, entry] of entries) {
-    const spec = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
-    connectors[slug] = { policies: spec.policies ?? null, policy_sets: spec.policy_sets ?? null };
-  }
-  return { policies: raw.policies ?? null, policy: raw.policy ?? null, connectors };
-}
+/** The top-level keys whose changes are named agent by agent above; any other key's change configures every agent. */
+const ATTRIBUTED_KEYS: ReadonlySet<string> = new Set(['agents', 'triggers', 'skills', 'tools', 'extensions', 'commands']);
 
 /** The registries whose entries run inside the agents that hold them: [registry, agent grant key, absent grant holds all]. */
 const REGISTRIES: readonly (readonly [string, string, boolean])[] = [
@@ -343,16 +334,19 @@ const REGISTRIES: readonly (readonly [string, string, boolean])[] = [
  */
 const CONFIG_FOLDER = /^(?:\.agents|\.kortix|agents|skills|tools|extensions|commands)\//;
 
-/** The repo folder or file a registry entry points at: a path string, or a command's `prompt_file` / an extension's `pi` path. */
+/** The repo folder or file a registry entry points at: a path string, a command's `prompt_file`, or an extension's `pi` (a path or `{ source }`) or `opencode` module. */
 function registryRoot(entry: unknown): string | null {
-  const raw = typeof entry === 'string'
-    ? entry
-    : entry && typeof entry === 'object'
-      ? ((entry as Record<string, unknown>).prompt_file ?? (entry as Record<string, unknown>).pi ?? (entry as Record<string, unknown>).path)
-      : undefined;
-  if (typeof raw !== 'string' || raw.startsWith('npm:')) return null;
-  const root = raw.replace(/^\.?\//, '').replace(/\/+$/, '');
-  return root || null;
+  const local = (value: unknown): string | null => {
+    if (typeof value !== 'string' || value.startsWith('npm:')) return null;
+    const root = value.replace(/^\.?\//, '').replace(/\/+$/, '');
+    return root || null;
+  };
+  if (typeof entry === 'string') return local(entry);
+  if (!entry || typeof entry !== 'object') return null;
+  const spec = entry as Record<string, unknown>;
+  // An extension's `pi` is a path, or pi's `{ source, … }` form; `opencode` is a module path.
+  const pi = spec.pi && typeof spec.pi === 'object' ? (spec.pi as Record<string, unknown>).source : spec.pi;
+  return local(spec.prompt_file) ?? local(pi) ?? local(spec.opencode) ?? local(spec.path);
 }
 
 /** Does an agent's grant hold `name`? `*`/`all`, a list naming it, or `{ exclude }` without it; absent as `absentHoldsAll`. */

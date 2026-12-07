@@ -422,6 +422,17 @@ agents:
     expect(agentsChangedByConfig(registries, registries, ['src/tools/x.ts', 'README.md'])).toEqual([]);
   });
 
+  test('an extension in pi\'s object form traces to its module folder and configures each holder', () => {
+    const withExt = registries + "extensions:\n  notes: { pi: { source: extensions/notes } }\n";
+    const held = withExt.replace('sales: { skills: [shared] }', 'sales: { skills: [shared], extensions: [notes] }');
+    expect(agentsChangedByConfig(held, held, ['extensions/notes/index.ts'])).toEqual(['sales']);
+  });
+
+  test('any other top-level key that changes (built-in agents, connectors, project) is every agent\'s config', () => {
+    expect(agentsChangedByConfig(registries, registries + 'builtin_agents: { mykortix: false }\n', [])).toEqual(['*']);
+    expect(agentsChangedByConfig(registries, registries + 'project: { name: renamed }\n', [])).toEqual(['*']);
+  });
+
   test('a change to any rule, a connector\'s or the workspace\'s, is every agent\'s config', () => {
     const withRules = registries + "connectors:\n  kortix: { policies: [] }\npolicies: []\n";
     expect(agentsChangedByConfig(withRules, withRules.replace('kortix: { policies: [] }', "kortix: { policies: [{ match: '@agents', action: always_run }] }"), [])).toEqual(['*']);
