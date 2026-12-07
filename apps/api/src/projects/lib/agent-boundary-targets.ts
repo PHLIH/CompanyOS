@@ -6,11 +6,13 @@
  *
  * One entry per operation that configures an agent: its config and scope, a
  * secret granted to it, a trigger that runs it (created, moved, changed or
- * removed), a skill it holds (created, removed, or a file of it edited), and
- * any other file a commit to the default branch changes for it (kortix.yaml
- * configures every agent; a prompt file, its agent). Using an agent (firing a
- * trigger, starting a session) is not configuring it and is not listed.
- * `null`: the operation names no agent.
+ * removed), a skill it holds (created or removed), the default agent, and
+ * any file committed straight to the default branch (every agent). Using an
+ * agent (firing a trigger, starting a session) is not configuring it and is
+ * not listed. `null`: the operation names no agent.
+ *
+ * Every agent-config write the catalog exposes to agents must be listed here:
+ * agent-boundary-targets.test.ts fails on one that is not.
  *
  * The heavy readers load on first use: the agent gate imports this module.
  */
@@ -87,26 +89,19 @@ async function skillHolders(skill: string, project: () => Promise<ProjectRow | n
 export const skillOfFolder = (folder: unknown): string =>
   typeof folder === 'string' ? (folder.replace(/\/+$/, '').split('/').pop() ?? '') : '';
 
-const MANIFEST_FILE = /^(?:.*\/)?kortix\.ya?ml$/;
-const SKILL_FILE = /(?:^|\/)skills\/([^/]+)\//;
-
 /**
- * The agents a commit of one file changes. Only the default branch is live:
- * another branch reaches it through a change request, whose merge checks
- * every agent it changes. kortix.yaml may configure any agent (`*`).
+ * A commit straight to the default branch is live at once, and a file there
+ * can configure any agent: the manifest (at any path a workspace sets), a
+ * prompt, a skill, a tool module that runs in each agent that uses it. So an
+ * agent's commit there configures every agent (`*`), whatever the path. Its
+ * own branch reaches the default branch through a change request, whose merge
+ * names each agent it changes (change-request-policy.ts).
  */
 async function fileTargets(args: Args, project: () => Promise<ProjectRow | null>): Promise<string[]> {
   const row = await project();
-  const path = typeof args.path === 'string' ? args.path.replace(/^\.?\//, '') : '';
-  if (!row || !path || args.ref !== row.defaultBranch) return [];
-  if (MANIFEST_FILE.test(path)) return ['*'];
-  const raw = await defaultManifest(project);
-  const skill = SKILL_FILE.exec(path)?.[1];
-  const holders = skill ? agentBlocks(raw).filter(([, block]) => holdsSkill(block.skills, skill)).map(([name]) => name) : [];
-  const prompted = agentBlocks(raw)
-    .filter(([, block]) => typeof block.prompt_file === 'string' && block.prompt_file.replace(/^\.?\//, '') === path)
-    .map(([name]) => name);
-  return [...new Set([...holders, ...prompted])];
+  if (!row) return ['*'];
+  const ref = typeof args.ref === 'string' ? args.ref.replace(/^refs\/heads\//, '') : '';
+  return ref === row.defaultBranch ? ['*'] : [];
 }
 
 const RESOLVERS: Record<string, Resolver> = {
@@ -125,6 +120,9 @@ const RESOLVERS: Record<string, Resolver> = {
   'skills.create': async (args, project) => skillHolders(typeof args.name === 'string' ? args.name.trim() : '', project),
   'skills.remove': async (args, project) => skillHolders(skillOfFolder(args.folder), project),
   'files.content.set': fileTargets,
+  // The default agent runs every unnamed session and `agent: default` trigger; pausing triggers stops every agent's.
+  'default_agent.set': async () => ['*'],
+  'triggers.activation.set': async () => ['*'],
 };
 
 /** The operations that configure an agent. */

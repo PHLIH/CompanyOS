@@ -57,6 +57,20 @@ async function requestArgs(c: Context, routePath: string): Promise<Record<string
   return { ...body, ...c.req.query(), ...pathParams(routePath, c.req.path) };
 }
 
+/**
+ * What the handler reads, for the boundary: the JSON body and the path
+ * parameters, which win. Never the query string: a `?agent=` the handler
+ * ignores must not name whose config the write changes.
+ */
+async function boundaryArgs(c: Context, routePath: string): Promise<Record<string, unknown>> {
+  let body: Record<string, unknown> = {};
+  if (isJson(c)) {
+    const parsed = await c.req.json().catch(() => null);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+  }
+  return { ...body, ...pathParams(routePath, c.req.path) };
+}
+
 /** The same request as `kortix` connector tool arguments: its parameters, and its JSON body as `body`. */
 async function toolArgs(c: Context, routePath: string, operation: Operation): Promise<Record<string, unknown>> {
   const declared = operationById(operation.id);
@@ -245,7 +259,7 @@ async function askThroughGateway(c: Context, operation: Operation, routePath: st
 async function boundaryOf(operationId: string, caller: string, c: Context, path: string, projectId: string | null) {
   const { AGENT_BOUNDARY_OPERATIONS, agentBoundaryTargets } = await import('../projects/surface');
   if (!AGENT_BOUNDARY_OPERATIONS.has(operationId)) return undefined;
-  const targets = await agentBoundaryTargets(operationId, await requestArgs(c, path), projectId);
+  const targets = await agentBoundaryTargets(operationId, await boundaryArgs(c, path), projectId);
   return targets ? { caller, targets } : undefined;
 }
 

@@ -1327,6 +1327,17 @@ async function selectComputerAccountForCall(
 }
 
 /**
+ * What the handler reads, for the agent boundary: the JSON body's own keys and
+ * the path parameters, which win. Never a query parameter, which the handler
+ * may not read (middleware/agent-operation-gate.ts `boundaryArgs`).
+ */
+function kortixBoundaryArgs(op: { parameters?: readonly { name: string; in: string }[] }, args: Record<string, unknown>): Record<string, unknown> {
+  const { body, ...params } = args;
+  const path = Object.fromEntries((op.parameters ?? []).filter((p) => p.in === 'path' && params[p.name] !== undefined).map((p) => [p.name, params[p.name]]));
+  return { ...(body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {}), ...path };
+}
+
+/**
  * A `kortix` call's arguments as a rule reads them: the JSON body's own keys,
  * then the parameters, which win: a body key never stands in for the
  * parameter the request runs with. The agent rule gate builds the same view
@@ -1429,7 +1440,7 @@ async function enforceCallPolicies(
     const op = operationById(input.actionPath);
     // Whose config this write changes: its own, or another agent's (iam/kortix-rules.ts decideBoundary).
     const boundaryTargets = op && deps.callerAgent && deps.boundaryTargets
-      ? await deps.boundaryTargets(op.operation.id, kortixRuleArgs(executionArgs))
+      ? await deps.boundaryTargets(op.operation.id, kortixBoundaryArgs(op, executionArgs))
       : null;
     const boundary = boundaryTargets && deps.callerAgent ? { caller: deps.callerAgent, targets: boundaryTargets } : null;
     decision = !op

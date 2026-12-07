@@ -34,8 +34,16 @@ test('a skill folder names its skill by its last segment', () => {
   expect(skillOfFolder(undefined)).toBe('');
 });
 
-test('skill writes and file commits are agent-config writes', () => {
-  for (const id of ['skills.create', 'skills.remove', 'files.content.set', 'agents.config.set', 'agents.scope.set']) {
-    expect(AGENT_BOUNDARY_OPERATIONS.has(id)).toBe(true);
-  }
+test('every agent-config write an agent may call names whose config it changes', async () => {
+  const { readFileSync } = await import('node:fs');
+  const catalog = JSON.parse(readFileSync(new URL('../../../../../tests/spec/operations.generated.json', import.meta.url), 'utf8'));
+  const ops: { operation_id?: string; method: string; action: string; exposure: string }[] = Array.isArray(catalog) ? catalog : catalog.operations;
+  const CONFIG_ACTIONS = /^project\.(agent\.write|skill\.write|trigger\.(create|update|delete))$/;
+  // Writes of an agent's own config or of something that configures one; using an agent is not configuring it.
+  const missing = ops
+    .filter((op) => op.exposure === 'agent' && op.method !== 'GET' && CONFIG_ACTIONS.test(op.action))
+    .map((op) => op.operation_id ?? '')
+    .filter((id) => !AGENT_BOUNDARY_OPERATIONS.has(id));
+  expect([...new Set(missing)]).toEqual([]);
+  expect(AGENT_BOUNDARY_OPERATIONS.has('files.content.set')).toBe(true);
 });

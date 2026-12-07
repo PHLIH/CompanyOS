@@ -1249,6 +1249,19 @@ export const PLATFORM_CONNECTORS = [
   },
 ] as const;
 
+/**
+ * A platform tool renamed: a rule that names the old name applies to the new
+ * one, so a person's Block or Ask on it survives the rename.
+ */
+const PLATFORM_TOOL_RENAMES: Record<string, Record<string, string>> = {
+  [TOOLBOX_CONNECTOR_SLUG]: { search: 'web_search' },
+};
+
+function renamedRules<T extends { match: string }>(slug: string, rules: readonly T[]): T[] {
+  const renames = PLATFORM_TOOL_RENAMES[slug];
+  return renames ? rules.map((rule) => (renames[rule.match] ? { ...rule, match: renames[rule.match]! } : rule)) : [...rules];
+}
+
 export function withPlatformConnectors(declared: ConnectorSpec[]): ConnectorSpec[] {
   const platform = PLATFORM_CONNECTORS.map(({ slug, service, name, defaultPolicies }): ConnectorSpec => {
     const own = declared.find((spec) => spec.slug === slug);
@@ -1272,8 +1285,8 @@ export function withPlatformConnectors(declared: ConnectorSpec[]): ConnectorSpec
       // The account's minted credential (kortix-agent/state.ts), as every Kortix-built server takes it.
       auth: { type: 'bearer', in: 'header', name: 'Authorization', prefix: 'Bearer', secret: null },
       headers: {},
-      policies: own ? own.policies : [...defaultPolicies],
-      ...(own?.policySets ? { policySets: own.policySets } : {}),
+      policies: renamedRules(slug, own ? own.policies : [...defaultPolicies]),
+      ...(own?.policySets ? { policySets: own.policySets.map((set) => ({ ...set, policies: renamedRules(slug, set.policies) })) } : {}),
     };
   });
   const slugs = new Set<string>(PLATFORM_CONNECTORS.map((c) => c.slug));

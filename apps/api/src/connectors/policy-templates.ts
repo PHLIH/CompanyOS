@@ -45,8 +45,11 @@ export function templatePolicies(
 ): Array<{ match: string; action: PolicyAction }> {
   if (template === 'full_access') return [{ match: '*', action: 'always_run' }];
   if (template === 'read_access') {
+    // An allow is only as safe as the risk the gateway enforces: the stored
+    // risk, never a guess from the tool's name (`findAndReplaceText…` reads as
+    // a read). A tool not stored as a read asks.
     return [
-      ...actions.filter((a) => likelyToolRisk(provider, a.path, a.risk) === 'read').map((a) => ({ match: a.path, action: 'always_run' as const })),
+      ...actions.filter((a) => a.risk === 'read').map((a) => ({ match: a.path, action: 'always_run' as const })),
       { match: '*', action: 'require_approval' },
     ];
   }

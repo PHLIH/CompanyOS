@@ -15,7 +15,7 @@ import { connectorAccountVisibility, getProjectDetail, listConnectors, type Admi
 import { contract, qk, useProjectAccountId } from '@kortix/sdk/react';
 import { CaretRightIcon, DotsThreeIcon, LockSimpleIcon, MagnifyingGlassIcon, PlusIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { KORTIX_CONNECTOR_SLUG } from '@kortix/shared/built-in-connectors';
 
@@ -39,7 +39,7 @@ import { Modal, ModalBody, ModalContent, ModalDescription, ModalHeader, ModalTit
 import { Skeleton } from '../../primitives/skeleton';
 import { errorToast, successToast } from '../../primitives/toast';
 import { agentLocationHref } from '../agents/agent-tabs';
-import { agentGrantHref } from '../connectors/add-for-agent';
+import { agentGrantHref, rememberPendingAgentGrant, takePendingAgentGrant } from '../connectors/add-for-agent';
 import { connectorHref } from '../connectors/connector-routes';
 import { AddConnectorDialog } from '../connectors/connectors-page';
 import { useAgentAccess } from '../connectors/use-agent-access';
@@ -440,9 +440,16 @@ function useConnectFlow(projectId: string, agentName: string, agentLabel: string
   const router = useUiRouter();
   const pathname = useUiPathname();
   const grantSlug = search?.get('grant') ?? null;
-  const levelParam = search?.get('level');
-  const grantLevel: Preset = levelParam === 'full' || levelParam === 'base' ? levelParam : 'read';
   const handled = useRef<string | null>(null);
+  // The level the person picks in Connect, kept for the way back (`takePendingAgentGrant`).
+  const connectingSlug = useRef<string | null>(null);
+  connectingSlug.current = connecting?.slug ?? null;
+  const rememberLevel = useCallback(
+    (level: Preset) => {
+      if (connectingSlug.current) rememberPendingAgentGrant({ projectId, agentName, slug: connectingSlug.current, level });
+    },
+    [projectId, agentName],
+  );
 
   const spareOf = (slug: string) => data.available.filter((row) => row.slug === slug);
 
@@ -469,8 +476,10 @@ function useConnectFlow(projectId: string, agentName: string, agentLabel: string
     handled.current = grantSlug;
     const spare = spareOf(grantSlug);
     const holds = data.given.some((row) => row.slug === grantSlug);
-    if (spare.length === 1 && !holds) {
-      data.give.mutateAsync({ row: spare[0]!, pick: grantLevel }).then(
+    // Only a flow this browser started gives anything, at the level picked then.
+    const pending = takePendingAgentGrant(projectId, agentName, grantSlug);
+    if (pending && spare.length === 1 && !holds) {
+      data.give.mutateAsync({ row: spare[0]!, pick: pending.level }).then(
         () => successToast(t('given', { account: spare[0]!.label, agent: agentLabel })),
         (e: unknown) => errorToast((e as Error)?.message || t('saveFailed')),
       );
@@ -479,7 +488,6 @@ function useConnectFlow(projectId: string, agentName: string, agentLabel: string
     }
     const params = new URLSearchParams(search?.toString() ?? '');
     params.delete('grant');
-    params.delete('level');
     const rest = params.toString();
     router.replace(rest ? `${pathname}?${rest}` : pathname);
     // Once per return.
@@ -500,7 +508,8 @@ function useConnectFlow(projectId: string, agentName: string, agentLabel: string
         agentLabel={agentLabel}
         agentServiceAccountId={agentId}
         canShareWithEveryone={canManage}
-        returnUrl={(level) => `${window.location.origin}${hrefFor(connecting?.slug ?? '')}&level=${level}`}
+        returnUrl={() => `${window.location.origin}${hrefFor(connecting?.slug ?? '')}`}
+        onLevel={rememberLevel}
         onAdded={(level) => connecting && startWaiting(connecting.slug, level)}
         onCredential={(target, level) => connecting && setCredential({ connector: connecting, ...target, level })}
         onOpenChange={(open) => (open ? undefined : setConnecting(null))}
@@ -538,7 +547,15 @@ function useConnectFlow(projectId: string, agentName: string, agentLabel: string
       ) : null}
     </>
   );
-  return { open: setConnecting, browse: () => setBrowsing(true), dialogs };
+  return {
+    open: setConnecting,
+    browse: () => {
+      // Add connector comes back with `?grant=<the new one>`: give it at Read access.
+      rememberPendingAgentGrant({ projectId, agentName, slug: null, level: 'read' });
+      setBrowsing(true);
+    },
+    dialogs,
+  };
 }
 
 /**

@@ -51,7 +51,7 @@ export function registerAgentAccessRoutes(app: OpenAPIHono, deps: ConnectorRoute
       const agentName = c.req.param('agentName')!;
       const admin = await deps.resolveAdmin(c, projectId);
       if (!admin) return c.json({ error: 'forbidden' }, 403);
-      const view = await agentAccessView(projectId, admin.accountId);
+      const view = await agentAccessView(projectId, admin.accountId, admin.userId);
       const agent = view?.agents.find((row) => row.agent === agentName);
       if (!view || !agent) return c.json({ error: `No agent "${agentName}" in kortix.yaml.`, code: 'agent_not_found' }, 404);
       return c.json({
@@ -78,7 +78,7 @@ export function registerAgentAccessRoutes(app: OpenAPIHono, deps: ConnectorRoute
       const projectId = workspaceIdParam(c)!;
       const admin = await deps.resolveAdmin(c, projectId);
       if (!admin) return c.json({ error: 'forbidden' }, 403);
-      const view = await agentAccessView(projectId, admin.accountId);
+      const view = await agentAccessView(projectId, admin.accountId, admin.userId);
       if (!view) return c.json({ error: 'kortix.yaml cannot be read', code: 'manifest_unreadable' }, 404);
       return c.json(view);
     },
@@ -102,7 +102,7 @@ export function registerAgentAccessRoutes(app: OpenAPIHono, deps: ConnectorRoute
       const slug = c.req.param('slug')!;
       const admin = await deps.resolveAdmin(c, projectId);
       if (!admin) return c.json({ error: 'forbidden' }, 403);
-      const view = await agentAccessView(projectId, admin.accountId);
+      const view = await agentAccessView(projectId, admin.accountId, admin.userId);
       const connector = view?.connectors.find((row) => row.slug === slug);
       if (!view || !connector) return c.json({ error: `No connector "${slug}".`, code: 'connector_not_found' }, 404);
       return c.json({ ...connector, agents: view.agents.map(({ agent, cells }) => ({ agent, ...cells[slug]! })) });

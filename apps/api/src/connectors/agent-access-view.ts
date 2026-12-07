@@ -110,7 +110,8 @@ export interface AgentAccessView {
 }
 
 /** Every declared agent × every enabled connector of a project. Null: the manifest cannot be read. */
-export async function agentAccessView(projectId: string, accountId: string): Promise<AgentAccessView | null> {
+/** `viewerUserId`: the person reading. Of the private accounts, only their own are offered. */
+export async function agentAccessView(projectId: string, accountId: string, viewerUserId: string): Promise<AgentAccessView | null> {
   const manifestGrants = await manifestAgentGrantsFor(projectId);
   if (!manifestGrants) return null;
   const connectorRows = await db
@@ -140,6 +141,7 @@ export async function agentAccessView(projectId: string, accountId: string): Pro
             connectionId: connectorConnections.connectionId,
             label: connectorConnections.label,
             ownerType: connectorConnections.ownerType,
+            ownerId: connectorConnections.ownerId,
             isDefault: connectorConnections.isDefault,
           })
           .from(connectorConnections)
@@ -163,11 +165,15 @@ export async function agentAccessView(projectId: string, accountId: string): Pro
         name: row.name,
         built_in: isBuiltInConnector(row.slug),
         policy_sets: sets.filter((set) => set.connectorId === row.connectorId).map((set) => set.name).sort(),
-        // Agent-owned rows are reachable by nobody (`connection-access.ts`): never
-        // offered. A built-in connector runs as its caller: it offers none.
+        // Shared accounts, and the reader's own private ones: another member's
+        // private account is theirs to give (and to see). Agent, subject and
+        // external rows are reachable by nobody (`connection-access.ts`). A
+        // built-in connector runs as its caller: it offers none.
         available_accounts: isBuiltInConnector(row.slug)
           ? []
-          : accountRows.filter((a) => a.connectorId === row.connectorId && a.ownerType !== 'agent').map(toAccount),
+          : accountRows
+              .filter((a) => a.connectorId === row.connectorId && (a.ownerType === 'project' || (a.ownerType === 'member' && a.ownerId === viewerUserId)))
+              .map(toAccount),
       }))
       .sort((a, b) => Number(b.built_in) - Number(a.built_in) || a.name.localeCompare(b.name)),
     agents: [],

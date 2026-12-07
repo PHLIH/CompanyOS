@@ -233,8 +233,11 @@ export function requiredManifestActions(baseText: string | null, headText: strin
 /**
  * Which agents a change to the config configures, for the agent boundary
  * (`decideAgentBoundaryFor`): an agent whose `agents.<name>` entry changes,
- * whose `prompt_file` (before or after) is among `changedPaths`, or that a
- * changed trigger runs (before or after; no `agent` = the default agent).
+ * whose `prompt_file` (before or after) is among `changedPaths`, that a
+ * changed trigger runs (before or after; no `agent` = the default agent), or
+ * that holds a skill, tool, extension or command the change edits (its
+ * registry entry or a file under it). A changed `default_agent`, and a changed
+ * file in a config folder no registry names, configure every agent (`*`).
  * `null` when a side does not parse: the caller fails closed.
  */
 export function agentsChangedByConfig(baseText: string | null, headText: string | null, changedPaths: readonly string[]): string[] | null {
@@ -273,7 +276,74 @@ export function agentsChangedByConfig(baseText: string | null, headText: string 
     if (triggersWere.get(key)?.json === triggersNow.get(key)?.json) continue;
     for (const agent of [agentOf(triggersWere.get(key)?.json, before), agentOf(triggersNow.get(key)?.json, after)]) if (agent) changed.add(agent);
   }
+  if (defaultAgent(before) !== defaultAgent(after)) changed.add('*');
+  // Skills, tools, extensions and commands run in each agent that holds them:
+  // a change to one configures each holder, as a direct write does
+  // (projects/lib/agent-boundary-targets.ts).
+  const attributed = new Set<string>();
+  for (const [registry, grantKey, absentHoldsAll] of REGISTRIES) {
+    const entries = (raw: Record<string, unknown>) => {
+      const value = raw[registry];
+      return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    };
+    const [regWas, regNow] = [entries(before), entries(after)];
+    for (const name of new Set([...Object.keys(regWas), ...Object.keys(regNow)])) {
+      const roots = [registryRoot(regWas[name]), registryRoot(regNow[name])].filter((root): root is string => root !== null);
+      const touched = [...paths].filter((path) => roots.some((root) => path === root || path.startsWith(`${root}/`)));
+      for (const path of touched) attributed.add(path);
+      if (canonicalJson(regWas[name]) === canonicalJson(regNow[name]) && touched.length === 0) continue;
+      for (const raw of [before, after]) {
+        for (const [agent, spec] of Object.entries(agentsOf(raw))) {
+          const grant = spec && typeof spec === 'object' ? (spec as Record<string, unknown>)[grantKey] : undefined;
+          if (holdsGrant(grant, name, absentHoldsAll)) changed.add(agent);
+        }
+      }
+    }
+  }
+  for (const spec of [...Object.values(was), ...Object.values(now)]) {
+    const file = promptFile(spec);
+    if (file) attributed.add(file);
+  }
+  if ([...paths].some((path) => !attributed.has(path) && CONFIG_FOLDER.test(path))) changed.add('*');
   return [...changed].sort();
+}
+
+/** The registries whose entries run inside the agents that hold them: [registry, agent grant key, absent grant holds all]. */
+const REGISTRIES: readonly (readonly [string, string, boolean])[] = [
+  ['skills', 'skills', false],
+  ['tools', 'tools', true],
+  ['extensions', 'extensions', false],
+  ['commands', 'commands', false],
+];
+
+/**
+ * A file in a top-level folder that holds agent config: a change there that no
+ * registry names configures any agent. Top level only: a workspace that is a
+ * code repository may have its own `src/tools/`.
+ */
+const CONFIG_FOLDER = /^(?:\.agents|\.kortix|agents|skills|tools|extensions|commands)\//;
+
+/** The repo folder or file a registry entry points at: a path string, or a command's `prompt_file` / an extension's `pi` path. */
+function registryRoot(entry: unknown): string | null {
+  const raw = typeof entry === 'string'
+    ? entry
+    : entry && typeof entry === 'object'
+      ? ((entry as Record<string, unknown>).prompt_file ?? (entry as Record<string, unknown>).pi ?? (entry as Record<string, unknown>).path)
+      : undefined;
+  if (typeof raw !== 'string' || raw.startsWith('npm:')) return null;
+  const root = raw.replace(/^\.?\//, '').replace(/\/+$/, '');
+  return root || null;
+}
+
+/** Does an agent's grant hold `name`? `*`/`all`, a list naming it, or `{ exclude }` without it; absent as `absentHoldsAll`. */
+function holdsGrant(grant: unknown, name: string, absentHoldsAll: boolean): boolean {
+  if (grant === undefined || grant === null) return absentHoldsAll;
+  if (typeof grant === 'string') return ['*', 'all'].includes(grant.trim().toLowerCase());
+  if (Array.isArray(grant)) return grant.some((item) => typeof item === 'string' && (item.trim() === '*' || item.trim() === name));
+  if (typeof grant === 'object' && Array.isArray((grant as { exclude?: unknown }).exclude)) {
+    return !((grant as { exclude: unknown[] }).exclude).includes(name);
+  }
+  return false;
 }
 
 /** Does `after` lack a key `before` has? A `skills` registry is a map (or a list of names). */

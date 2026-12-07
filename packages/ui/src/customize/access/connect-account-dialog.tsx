@@ -4,15 +4,16 @@
  * Connect {app} for an agent: a new account of the app, given to the agent.
  * The dialog picks the agent's access (the workspace's rules, Read access or
  * Full access) and who else may use the account, then signs in. A sign-in on the
- * provider's page returns to the agent's page with the level (`?grant=&level=`),
- * which gives the new account to the agent there.
+ * provider's page returns to the agent's page (`?grant=<slug>`), which gives
+ * the new account to the agent at the level remembered here
+ * (`rememberPendingAgentGrant`), never one from the URL.
  */
 
 import { getProjectDetail, type AdminConnector } from '@kortix/sdk';
 import { contract, qk } from '@kortix/sdk/react';
 import { ArrowUpRightIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { useUiViewer } from '../../providers/ui-provider';
@@ -38,6 +39,7 @@ export function ConnectAccountDialog({
   agentServiceAccountId,
   canShareWithEveryone,
   returnUrl,
+  onLevel,
   onAdded,
   onCredential,
   onOpenChange,
@@ -50,6 +52,8 @@ export function ConnectAccountDialog({
   canShareWithEveryone: boolean;
   /** Where the provider's sign-in returns, with the level picked here. */
   returnUrl: (level: Preset) => string;
+  /** The level picked here, each time it changes: the page remembers it for the return. */
+  onLevel?: (level: Preset) => void;
   /** The account exists and needs nothing more: give it to the agent at `level`. */
   onAdded: (level: Preset) => void;
   /** It needs a credential typed in: the page opens credential entry. */
@@ -67,6 +71,7 @@ export function ConnectAccountDialog({
           agentServiceAccountId={agentServiceAccountId}
           canShareWithEveryone={canShareWithEveryone}
           returnUrl={returnUrl}
+          onLevel={onLevel}
           onAdded={onAdded}
           onCredential={onCredential}
           onClose={() => onOpenChange(false)}
@@ -83,6 +88,7 @@ function ConnectAccountBody({
   agentServiceAccountId,
   canShareWithEveryone,
   returnUrl,
+  onLevel,
   onAdded,
   onCredential,
   onClose,
@@ -93,6 +99,7 @@ function ConnectAccountBody({
   agentServiceAccountId: string | null;
   canShareWithEveryone: boolean;
   returnUrl: (level: Preset) => string;
+  onLevel?: (level: Preset) => void;
   onAdded: (level: Preset) => void;
   onCredential: (target: { connectionId: string; owner: 'project' | 'me' }, level: Preset) => void;
   onClose: () => void;
@@ -104,6 +111,7 @@ function ConnectAccountBody({
   const workspace = project.data?.project?.name ?? '';
   const viewerId = useUiViewer()?.id ?? null;
   const [level, setLevel] = useState<Preset>('read');
+  useEffect(() => onLevel?.(level), [level, onLevel]);
   const [reach, setReach] = useState<Reach>(agentServiceAccountId ? 'agent' : 'everyone');
   const add = useAddAccount({
     projectId,

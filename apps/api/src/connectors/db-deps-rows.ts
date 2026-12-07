@@ -10,6 +10,7 @@ import {
   connectors,
   connectorProjectPolicies,
   connectorProjectSettings,
+  projectSessions,
 } from '@kortix/db';
 import { sanitizeConnectorHeaders } from '@kortix/manifest-schema';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -232,7 +233,30 @@ export async function resolveActiveConnectorConnection(principal: ConnectorPrinc
   return connection?.status === 'active' ? connection : null;
 }
 
-/** The account an agent with access rows runs as, or null: not given, ambiguous, or not active. */
+/**
+ * Giving an agent an account never widens who it acts for. A shared account
+ * runs for any session of the agent. A member's private account runs only
+ * for that member, in their own private session: never in a shared session,
+ * an unattended run, or another person's session (the rule of
+ * `connectionIsReachable`). Any other owner runs for nobody.
+ */
+async function givenAccountReachable(
+  principal: ConnectorPrincipal,
+  account: { ownerType: string; ownerId: string | null },
+): Promise<boolean> {
+  if (account.ownerType === 'project') return true;
+  if (account.ownerType !== 'member' || !account.ownerId || !principal.sessionId) return false;
+  const human = principal.agentPrincipal ? principal.agentPrincipal.onBehalfOfUserId : principal.userId;
+  if (!human || human !== account.ownerId) return false;
+  const [session] = await db
+    .select({ visibility: projectSessions.visibility })
+    .from(projectSessions)
+    .where(and(eq(projectSessions.sessionId, principal.sessionId), eq(projectSessions.projectId, principal.projectId)))
+    .limit(1);
+  return session?.visibility === 'private';
+}
+
+/** The account an agent with access rows runs as, or null: not given, ambiguous, not active, or not reachable here. */
 async function givenAccessConnection(
   principal: ConnectorPrincipal,
   row: ConnectorRow,
@@ -244,6 +268,7 @@ async function givenAccessConnection(
       label: connectorConnections.label,
       isDefault: connectorConnections.isDefault,
       ownerType: connectorConnections.ownerType,
+      ownerId: connectorConnections.ownerId,
       status: connectorConnections.status,
       metadata: connectorConnections.metadata,
     })
@@ -261,6 +286,7 @@ async function givenAccessConnection(
   if (pick.kind !== 'one') return null;
   const chosen = accounts.find((account) => account.connectionId === pick.connectionId);
   if (!chosen || chosen.status !== 'active') return null;
+  if (!(await givenAccountReachable(principal, chosen))) return null;
   return {
     connectionId: chosen.connectionId,
     connectorId: row.connectorId,

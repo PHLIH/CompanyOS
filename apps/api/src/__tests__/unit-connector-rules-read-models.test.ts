@@ -67,10 +67,9 @@ describe('templatePolicies', () => {
     ]);
     expect(templatePolicies('ask_before_writes', ACTIONS).map((p) => p.action)).toEqual(['require_approval', 'require_approval', 'require_approval']);
   });
-  test('read_access runs the reads and asks for every other tool, one added later included', () => {
+  test('read_access runs only the tools stored as reads and asks for every other one, a name that reads as a read included', () => {
     expect(templatePolicies('read_access', ACTIONS)).toEqual([
       { match: 'list_issues', action: 'always_run' },
-      { match: 'fetch_comments', action: 'always_run' },
       { match: '*', action: 'require_approval' },
     ]);
   });

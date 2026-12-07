@@ -391,4 +391,34 @@ triggers:
   test('an unreadable side fails closed with null', () => {
     expect(agentsChangedByConfig(base, 'agents: [unclosed', [])).toBeNull();
   });
+
+  const registries = yaml(`
+default_agent: worker
+skills:
+  report: skills/report
+  shared: skills/shared
+tools:
+  lookup: tools/lookup.ts
+agents:
+  worker: { skills: [report, shared], tools: none }
+  sales: { skills: [shared] }
+`);
+
+  test('a skill or tool file configures each agent that holds it; a tool grant left out holds every tool', () => {
+    expect(agentsChangedByConfig(registries, registries, ['skills/report/SKILL.md'])).toEqual(['worker']);
+    expect(agentsChangedByConfig(registries, registries, ['skills/shared/SKILL.md'])).toEqual(['sales', 'worker']);
+    expect(agentsChangedByConfig(registries, registries, ['tools/lookup.ts'])).toEqual(['sales']);
+  });
+
+  test('a changed registry entry configures its holders', () => {
+    expect(agentsChangedByConfig(registries, registries.replace('report: skills/report', 'report: skills/report2'), [])).toEqual(['worker']);
+  });
+
+  test('a changed default agent, or a config-folder file no registry names, configures every agent', () => {
+    expect(agentsChangedByConfig(registries, registries.replace('default_agent: worker', 'default_agent: sales'), [])).toEqual(['*']);
+    expect(agentsChangedByConfig(registries, registries, ['skills/unregistered/SKILL.md'])).toEqual(['*']);
+    expect(agentsChangedByConfig(registries, registries, ['.agents/notes.md'])).toEqual(['*']);
+    // A code repository's own folders are not config.
+    expect(agentsChangedByConfig(registries, registries, ['src/tools/x.ts', 'README.md'])).toEqual([]);
+  });
 });
