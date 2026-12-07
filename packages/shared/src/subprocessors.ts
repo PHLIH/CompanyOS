@@ -37,7 +37,7 @@ export const SUBPROCESSOR_NOTICE_DAYS = 30;
 /** The time a merged row has to reach prod before its notice gives fewer than 30 days. */
 export const SUBPROCESSOR_RELEASE_DAYS = 7;
 
-export const SUBPROCESSORS_UPDATED = "2026-12-05";
+export const SUBPROCESSORS_UPDATED = "2026-12-07";
 
 /** The first day `row` may process customer personal data (`YYYY-MM-DD`), or null for an established row. */
 export function subprocessorEffectiveDate(row: Subprocessor): string | null {
@@ -168,7 +168,8 @@ export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
   },
   {
     name: "Tavily; Serper; Firecrawl",
-    purpose: "Web search and page retrieval when an agent uses these tools",
+    purpose:
+      "Web search and page retrieval when an agent uses these tools, in workspaces without the EU data boundary",
     location: "United States",
   },
   {
@@ -209,6 +210,12 @@ export const SUBPROCESSORS_OPTIONAL: readonly Subprocessor[] = [
       "Speech-to-text for dictation, in workspaces with the EU data boundary on",
     location: "European Union",
     addedOn: "2026-12-03",
+  },
+  {
+    name: "European Perspective SAS (Staan)",
+    purpose: "Web search, in workspaces with the EU data boundary on",
+    location: "France",
+    addedOn: "2026-12-07",
   },
   {
     name: "Telnyx LLC",

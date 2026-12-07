@@ -8,6 +8,9 @@
  *   1. the session's selected accounts (`session_provider_secret_pools`);
  *   2. the personal-key owner's own newest account (not for a gateway API key);
  *   3. the accounts shared with the project that the principal may use.
+ * Order 2 answers the own account alone. When it refuses a request (a limit,
+ * say), the gateway's passthrough marks it and asks again: the own account
+ * now rests, so the shared accounts answer that same request.
  * Skipped: a resting account (after a rate or usage limit), one whose token
  * Anthropic refused (401: needs reconnection), and one Anthropic forbade (403,
  * for example when its organization turned Claude Code off) within the last

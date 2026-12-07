@@ -7,7 +7,6 @@ import { FolderSimpleIcon, GlobeSimpleIcon, TerminalIcon } from '@phosphor-icons
 
 import { useTranslations } from '../../i18n';
 import { Close } from '../../icons/close';
-import { AgentMark } from '../../internal/components/agent-mark';
 import { Button } from '../../primitives/button';
 import Hint from '../../primitives/hint';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../primitives/tabs';
@@ -15,14 +14,14 @@ import { useOptionalSessionPanel } from '../../session/panel/session-panel-provi
 import { BotInbox } from './bot-inbox';
 import { BotMedia } from './bot-media';
 import { BotRuns } from './bot-runs';
-import { BotNeedsYouBadge, botMarkSlug } from './bot-status';
+import { BotNeedsYouBadge } from './bot-status';
 
 export type BotPanelTab = 'needs' | 'work' | 'media';
 
 export const BOT_PANEL_TABS: ReadonlySet<BotPanelTab> = new Set(['needs', 'work', 'media']);
 
 /**
- * The Bot's details, on the right of its chat: the Bot's identity, then
+ * The Bot's details, on the right of its chat: what the Bot is for, then
  * Needs you (what the Bot asks the viewer), Work (its runs) and Media (what
  * it produced). The header opens the chat's Browser, Files and Terminal here. The Bot's configuration lives in the settings dialog the
  * header's gear opens, not here.
@@ -55,9 +54,9 @@ export function BotPanel({
   const computer = useOptionalSessionPanel();
   const tools = computer
     ? [
-        { key: 'browser', label: t('browser'), icon: <GlobeSimpleIcon className="size-4" />, open: () => computer.openBrowser() },
-        { key: 'files', label: t('files'), icon: <FolderSimpleIcon className="size-4" />, open: () => computer.openFiles() },
-        { key: 'terminal', label: t('terminal'), icon: <TerminalIcon className="size-4" />, open: () => computer.openTerminal() },
+        { key: 'browser', label: t('browser'), icon: <GlobeSimpleIcon />, open: () => computer.openBrowser() },
+        { key: 'files', label: t('files'), icon: <FolderSimpleIcon />, open: () => computer.openFiles() },
+        { key: 'terminal', label: t('terminal'), icon: <TerminalIcon />, open: () => computer.openTerminal() },
       ]
     : [];
 
@@ -81,11 +80,8 @@ export function BotPanel({
         </Hint>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col items-center gap-2 px-6 pt-6 pb-6 text-center">
-          <AgentMark slug={botMarkSlug(bot)} label={bot.name} size={28} />
-          <h3 className="w-full truncate text-lg font-semibold">{bot.name}</h3>
-          {bot.description ? <p className="text-muted-foreground line-clamp-2 text-sm text-pretty">{bot.description}</p> : null}
-        </div>
+        {/* The header already shows the Bot's mark and name: only what it is for. */}
+        {bot.description ? <p className="text-muted-foreground line-clamp-2 px-5 pt-4 pb-1 text-sm text-pretty">{bot.description}</p> : null}
         <Tabs value={current} onValueChange={(next) => onTabChange(next as BotPanelTab)} className="gap-0">
           {/* Small button tabs (the sidebar's secondary tabs) in a bordered row; `px-2.5` on the
               row puts the first label on the panel's content edge, as the header's. */}

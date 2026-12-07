@@ -97,6 +97,8 @@ export interface ConfigManifestReadOptions {
   forceRefresh?: ConfigGitRefresh;
   /** Git store only. The volume store ignores it: a head read on a memo hit is one query. Reuse this replica's last read while one `ls-remote` shows the same tip. */
   reuseAtTip?: boolean;
+  /** Volume store only: a compile this read starts lists at most this many pages per folder, and is bounded as a compile on a request path (`CONFIG_COMPILE_MAX_LIST_PAGES` pages in all, `CONFIG_COMPILE_MAX_READ_BYTES` of files); `listing_too_large` past one. The git store ignores it. */
+  maxListPages?: number;
 }
 
 /** Options of {@link ConfigSource.readManifestAt}: the ones call sites pass today. */
@@ -107,6 +109,8 @@ export interface ConfigManifestAtOptions {
   resolveImports?: boolean;
   /** Git store only. The volume store ignores it: a version never changes. Refresh the mirror before the read. */
   forceRefresh?: ConfigGitRefresh;
+  /** Volume store only: a compile this read starts lists at most this many pages per folder, and is bounded as a compile on a request path (`CONFIG_COMPILE_MAX_LIST_PAGES` pages in all, `CONFIG_COMPILE_MAX_READ_BYTES` of files); `listing_too_large` past one. The git store ignores it. */
+  maxListPages?: number;
 }
 
 /** A manifest in a legacy format (`kortix_version` 1 or 2, or `kortix.toml`), read as the latest shape. */

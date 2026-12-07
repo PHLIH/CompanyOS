@@ -174,11 +174,13 @@ export function registerSessionAttachmentsRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_SESSION_READ,
       );
+      // A message's attachment is chat: account session oversight reads it.
       const visible = await loadVisibleSession(
         loaded,
         sessionId,
         callerKortixSessionId(c),
         callerKortixSessionId(c),
+        { oversight: true },
       );
       if (!visible || sessionIsTombstoned(visible.row))
         return c.json({ error: "Not found" }, 404);

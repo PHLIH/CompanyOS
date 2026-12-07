@@ -239,6 +239,17 @@ describe('useFeatureFlag', () => {
     expect(useFeatureFlag(null, 'secrets_egress').enabled).toBe(true);
   });
 
+  test('desktop_toolbar graduated: the desktop title-bar toolbar is on for every project', () => {
+    // 2026-12-07. A stored `desktop_toolbar: false` from the flag era is inert.
+    withDetail({ desktop_toolbar: false });
+    expect(useFeatureFlag('p', 'desktop_toolbar').enabled).toBe(true);
+
+    withDetail(undefined);
+    expect(useFeatureFlag('p', 'desktop_toolbar').enabled).toBe(true);
+
+    expect(useFeatureFlag(null, 'desktop_toolbar').enabled).toBe(true);
+  });
+
   test('pooled_provider_secrets graduated: provider keys and key selection are on for every project', () => {
     // 2026-11-12. A stored `pooled_provider_secrets: false` from the flag era is inert.
     withDetail({ pooled_provider_secrets: false });
@@ -346,7 +357,6 @@ describe('useFeatureFlags', () => {
     'agent_payments',
     'platinum_browser',
     'library',
-    'desktop_toolbar',
     'volumes',
     'drives',
     'artifacts',

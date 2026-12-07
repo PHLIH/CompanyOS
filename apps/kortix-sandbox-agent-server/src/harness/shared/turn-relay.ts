@@ -17,6 +17,7 @@ import {
   type TurnPermissionRelayBody,
   type TurnQuestionRelayBody,
   type TurnStreamRelayBody,
+  type TurnTiming,
 } from '@kortix/api-contract/runtime-relay'
 import type { RuntimePermissionRequest, RuntimeQuestionRequest, TurnErrorCode } from '@kortix/api-contract/transcript'
 import { logger } from '@/lib/log/logger'
@@ -259,6 +260,8 @@ export interface TurnEndFrame {
   }
   /** The turn's last assistant text. apps/api posts it into a chat thread the agent did not answer. */
   finalText?: string
+  /** The turn's time to first output on this box (apps/api `projects/speed`). */
+  timing?: TurnTiming
 }
 
 /**
@@ -294,6 +297,7 @@ function turnEndBody(frame: TurnEndFrame): TurnStreamFrame {
     runtime_session_id: frame.runtimeSessionId,
     turn_message_id: frame.messageId ?? undefined,
     ...(frame.finalText ? { text: frame.finalText.slice(0, FINAL_TEXT_MAX) } : {}),
+    ...(frame.timing ? { timing: frame.timing } : {}),
     ...(error
       ? {
           error_name: error.name,

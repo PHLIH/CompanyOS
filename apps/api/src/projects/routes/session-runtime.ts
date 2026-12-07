@@ -412,7 +412,7 @@ export function registerSessionRuntimeRoutes(): void {
       // one end-user, narrow it". Passing it raw 404s a signed-in human on any
       // sibling `origin='backend'` session — one the same user's GET /sessions
       // list returns, because project-sessions.ts goes through the helper.
-      const visible = await loadVisibleSession(loaded, sessionId, callerKortixSessionId(c), callerKortixSessionId(c));
+      const visible = await loadVisibleSession(loaded, sessionId, callerKortixSessionId(c), callerKortixSessionId(c), { oversight: true });
       if (!visible) return c.json({ error: 'Not found' }, 404);
 
       // Server truth about the turns running right now. The read lives in

@@ -6,8 +6,10 @@
  * loading the channel graph. Status, blockers and the switch stay in
  * accounts/data-boundary.ts, which re-exports this module.
  */
+import { SUBPROCESSORS_OPTIONAL, subprocessorEffectiveDate } from '@kortix/shared/subprocessors';
 import { eq } from 'drizzle-orm';
 
+import { config } from '../config';
 import { db } from '../shared/db';
 import { errorChain } from '../shared/error-cause';
 import { accountsView, projectsView } from '../workspaces/rows';
@@ -18,11 +20,13 @@ export const DATA_BOUNDARY_CODE = 'data_boundary';
 
 /**
  * The features a data boundary refuses. Stable ids: clients branch on them.
- * Refused today: `connectors` and the sandbox placements. `dictation`,
- * `channels`, `web_search` and `push_notifications` were refused until
- * 2026-12-04 and now work through the United States (accounts/data-boundary.ts);
- * their ids stay so an older client still reads them. Models were never
- * refused: where their data goes depends on the provider.
+ * Refused today: `connectors`, the sandbox placements, and `web_search` for
+ * every search and tool that has no service in the EU (since 2026-12-06,
+ * router/routes/proxy/eu-boundary.ts). `dictation`, `channels` and
+ * `push_notifications` were refused until 2026-12-04 and now work through the
+ * United States (accounts/data-boundary.ts); their ids stay so an older client
+ * still reads them. Models were never refused: where their data goes depends
+ * on the provider.
  */
 export type DataBoundaryFeature =
   | 'dictation'
@@ -39,7 +43,7 @@ const FEATURE_NAMES: Record<DataBoundaryFeature, string> = {
   sandbox_provider: 'This sandbox provider',
   connectors: 'Composio connectors',
   channels: 'Chat channels',
-  web_search: 'Web search and page fetch',
+  web_search: 'Web search',
   push_notifications: 'Push notifications',
 };
 
@@ -50,12 +54,13 @@ export interface DataBoundaryRefusalBody {
   feature: DataBoundaryFeature;
 }
 
-/** The 403 body of every refusal. `error` is the sentence a person reads. */
-export function dataBoundaryRefusal(feature: DataBoundaryFeature): DataBoundaryRefusalBody {
+/** The 403 body of every refusal. `error` is the sentence a person reads; `error` overrides the default one. */
+export function dataBoundaryRefusal(feature: DataBoundaryFeature, error?: string): DataBoundaryRefusalBody {
   return {
     error:
+      error ??
       `${FEATURE_NAMES[feature]} would send data outside the EU, and this account keeps its data in the EU ` +
-      '(EU data boundary). An account admin can change this in Workspace settings → General → Compliance.',
+        '(EU data boundary). An account admin can change this in Workspace settings → General → Compliance.',
     code: DATA_BOUNDARY_CODE,
     boundary: 'eu',
     feature,
@@ -128,4 +133,26 @@ export async function assertNoAccountDataBoundary(accountId: string, feature: Da
 /** Throws {@link DataBoundaryError} when the project's account has a boundary. */
 export async function assertNoProjectDataBoundary(projectId: string, feature: DataBoundaryFeature): Promise<void> {
   if (await projectDataBoundary(projectId)) throw new DataBoundaryError(feature);
+}
+
+// ─── web search in the EU ──────────────────────────────────────────────────
+
+const STAAN = SUBPROCESSORS_OPTIONAL.find((row) => row.name === 'European Perspective SAS (Staan)');
+
+/** The first day prod sends a web search to Staan: its subprocessor row's effective date (`YYYY-MM-DD`). */
+export const EU_WEB_SEARCH_FROM = (STAAN && subprocessorEffectiveDate(STAAN)) ?? '9999-12-31';
+
+/**
+ * Where web search stands for an account with the boundary on. `live`: it
+ * runs on Staan. `before_date`: prod, before Staan's notice period ends (DPA
+ * section 7.3). `no_key`: no Staan key on this deployment. Off `live`, a
+ * search is refused: no search service outside the EU runs it instead.
+ */
+export function euWebSearchState(
+  now: Date = new Date(),
+  env: string = config.INTERNAL_KORTIX_ENV,
+  key: string = config.STAAN_API_KEY,
+): 'live' | 'before_date' | 'no_key' {
+  if (env === 'prod' && now.toISOString().slice(0, 10) < EU_WEB_SEARCH_FROM) return 'before_date';
+  return key ? 'live' : 'no_key';
 }

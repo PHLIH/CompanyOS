@@ -1391,7 +1391,8 @@
     },
     "type": {
       "doc": "Documento",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Arquivo"
     },
     "loadError": "Não foi possível carregar os artefatos.",
     "retry": "Tentar novamente",
@@ -1430,7 +1431,9 @@
     "askAgent": "Perguntar à IA",
     "askAgentRemove": "Remover {{title}}",
     "askAgentLoadError": "Não foi possível anexar “{{title}}”. Toque para tentar de novo ou remova.",
-    "askAgentLoading": "“{{title}}” ainda está sendo anexado. Envie de novo em instantes."
+    "askAgentLoading": "“{{title}}” ainda está sendo anexado. Envie de novo em instantes.",
+    "download": "Baixar",
+    "fileNoPreview": "Baixe o arquivo para abri-lo neste dispositivo."
   },
   "library": {
     "title": "Biblioteca",
@@ -1450,5 +1453,38 @@
     "loadError": "Não foi possível carregar a biblioteca.",
     "openAppError": "Não foi possível abrir este app",
     "clearFilter": "Mostra tudo de novo"
+  },
+  "versions": {
+    "title": "Versões",
+    "heldTitle": "Aguardando uma pessoa",
+    "heldAutomerge": "O agente não pode aplicar alterações de configuração por conta própria.",
+    "historyTitle": "Todas as versões",
+    "current": "Atual",
+    "noMessage": "Sem mensagem",
+    "showMore": "Mostrar mais",
+    "gitOnly": "Este workspace mantém a configuração no git. O histórico dele são os commits do repositório.",
+    "loadFailed": "Não foi possível carregar as versões",
+    "detailFailed": "Não foi possível carregar esta versão",
+    "filesChanged": "Arquivos alterados",
+    "status": {
+      "added": "Adicionado",
+      "removed": "Removido",
+      "changed": "Alterado"
+    },
+    "restoreVersion": "Restaurar versão",
+    "revertVersion": "Reverter versão",
+    "restoreTitle": "Restaurar esta versão?",
+    "restoreDescription": "A configuração volta a esta versão, como uma nova versão. Todas as versões continuam na lista.",
+    "restoreConfirm": "Restaurar",
+    "revertTitle": "Reverter esta versão?",
+    "revertDescription": "As alterações dela são desfeitas na configuração atual, como uma nova versão. Todas as versões continuam na lista.",
+    "revertConfirm": "Reverter",
+    "restoredToast": "Versão restaurada",
+    "revertedToast": "Versão revertida",
+    "heldToast": "Aguardando uma pessoa",
+    "noopToast": "Nada mudou",
+    "restoreFailed": "Não foi possível restaurar a versão",
+    "revertFailed": "Não foi possível reverter a versão",
+    "openReviewHint": "Abre o Review"
   }
 }

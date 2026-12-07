@@ -19,7 +19,9 @@ import {
 import { resetAiIndexRateLimitsForTests } from '@/lib/seo/rate-limit';
 import { markdownResponse } from '@/lib/seo/response';
 import { renderRobotsTxt } from '@/lib/seo/robots';
+import { SETUP_PROMPT } from '@kortix/shared/setup-guide';
 import { CANONICAL_ORIGIN } from '@kortix/ui/internal/lib/site-metadata';
+import { STORIES, storyPath } from '@/features/marketing/stories/registry';
 
 const originalUseCases = process.env.NEXT_PUBLIC_USE_CASES_ENABLED;
 const UNRESOLVED_MDX_COMPONENT =
@@ -255,6 +257,23 @@ Run the install script.
     expectCleanAgentMarkdown(markdown, 'fixture');
   });
 
+  test('renders the setup prompt tag as the prompt from @kortix/shared', () => {
+    const markdown = renderPlainMarkdownFromMdx(`---
+title: Sample
+---
+
+Paste this into your coding agent:
+
+<SetupPrompt />
+
+<SetupPrompt description="Paste it into Codex." />
+`);
+    const block = `\`\`\`text\n${SETUP_PROMPT}\n\`\`\``;
+    expect(markdown.split(block)).toHaveLength(3);
+    expect(markdown).not.toContain('<SetupPrompt');
+    expectCleanAgentMarkdown(markdown, 'fixture');
+  });
+
   test('all public Markdown outputs contain no unresolved MDX module syntax or JSX', () => {
     const records = getPublicContentRecords({ includeUseCases: true }).filter(
       (record) => record.markdownPath,
@@ -281,10 +300,11 @@ Run the install script.
     }
     expect(showsMarketingLink('/services')).toBe(false);
     expect(urls.has(absoluteUrl('/case-studies'))).toBe(true);
-    // The public pages that are not content records: two pages and the scroll stories.
+    // The public pages that are not content records: two pages, the stories index and every scroll story.
     expect(urls.has(absoluteUrl('/a1o'))).toBe(true);
     expect(urls.has(absoluteUrl('/changelog/releases'))).toBe(true);
-    expect(urls.has(absoluteUrl('/stories/go-home'))).toBe(true);
+    expect(urls.has(absoluteUrl('/stories'))).toBe(true);
+    for (const story of STORIES) expect(urls.has(absoluteUrl(storyPath(story.slug)))).toBe(true);
     expect(
       [...urls].every((url) => url.startsWith(CANONICAL_ORIGIN) && !url.includes('www.')),
     ).toBe(true);

@@ -4,14 +4,13 @@ import type { ToolCallBlock } from '@kortix/sdk';
 import type { BotRun } from '@kortix/sdk';
 import { useWorkspaceSession } from '@kortix/sdk/react';
 import { GlobeSimpleIcon, XCircleIcon } from '@phosphor-icons/react';
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { useLocale, useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
 import { useFilePreviewStore } from '../../internal/stores/file-preview-store';
 import { useSessionIds } from '../../providers/session-ids';
 import { useOptionalSessionPanel } from '../../session/panel/session-panel-provider';
-import { SessionStatusMark } from '../../session/list/session-status-mark';
 import { Bubble, BubbleContent } from '../../primitives/bubble';
 import { Button } from '../../primitives/button';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '../../primitives/item';
@@ -26,7 +25,7 @@ import { MESSAGE_TEXT_CLASS } from '../../session/turn/message-row';
 import { ThrottledMarkdown } from '../../session/turn/throttled-markdown';
 import { MessageAttachments, normalizeAttachments } from '../../session/turn/user-message';
 import { bubbleCorners, messageTime, parseReply, taskTitle, type ConversationItem, type ConversationRow } from './bot-conversation-items';
-import { runDuration } from './bot-runs';
+import { BotTaskSteps, shownSteps, type ShownStep } from './bot-task-steps';
 import { shownResultDetail, shownResultGlyph, shownResults, type BotMediaItem } from './bot-media';
 import { BotMessageActions } from './bot-message-actions';
 
@@ -74,16 +73,41 @@ export interface GroupProps {
   senderName?: (item: ConversationItem) => string | null;
 }
 
-export function RowView({
-  row,
-  unsent,
-  resend,
-  ...props
-}: GroupProps & {
+type RowViewProps = GroupProps & {
   row: ConversationRow;
   unsent: string | null;
   resend?: (text: string) => void;
-}) {
+};
+
+/** One level of `===`: two arrays or plain objects whose entries are the same values. */
+function shallowSame(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  const ak = Object.keys(a);
+  if (ak.length !== Object.keys(b).length) return false;
+  return ak.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
+}
+
+/** Two items that draw the same: every field equal, nested arrays and objects one level deep. */
+function sameItem(a: ConversationItem, b: ConversationItem): boolean {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => shallowSame((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/** A row that draws the same as before: `conversationRows` builds new objects on every pass. */
+function sameRow(a: ConversationRow, b: ConversationRow): boolean {
+  if (a === b) return true;
+  if (a.type === 'time' || b.type === 'time') return a.type === 'time' && b.type === 'time' && a.key === b.key && a.at === b.at;
+  return a.key === b.key && a.side === b.side && a.items.length === b.items.length && a.items.every((item, i) => sameItem(item, b.items[i]!));
+}
+
+/**
+ * One row of the chat. Memoized: a streamed word re-draws only the row whose
+ * items changed, not every row above it.
+ */
+export const RowView = memo(function RowView({ row, unsent, resend, ...props }: RowViewProps) {
   if (row.type === 'time') return <TimeLine at={row.at} />;
   if (row.side === 'person' || row.side === 'peer') {
     const first = row.items[0];
@@ -101,7 +125,12 @@ export function RowView({
     );
   }
   return <BotGroup {...props} items={row.items} />;
-}
+},
+(prev, next) => {
+  const keys = Object.keys(next) as (keyof RowViewProps)[];
+  if (keys.length !== Object.keys(prev).length) return false;
+  return keys.every((key) => (key === 'row' ? sameRow(prev.row, next.row) : prev[key] === next[key]));
+});
 
 /** Splice the "New" line in before the first unread item of a group (a group's first item gets it above the group). */
 function withUnread(item: ConversationItem, index: number, unread: UnreadMarker, node: ReactNode) {
@@ -438,12 +467,15 @@ function ResultItems({ items, shape, entering }: { items: BotMediaItem[]; shape:
   );
 }
 
-/** Now, re-read every 15 s while `live`: a running task's time moves without a re-render from above. */
+/**
+ * Now, re-read every second while `live`: a running task's time ("12s", then "1m") moves
+ * without a re-render from above, and is never older than the seconds it shows.
+ */
 export function useTaskClock(live: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!live) return;
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
   }, [live]);
   return now;
@@ -454,90 +486,27 @@ export function taskLabel(run: Pick<BotRun, 'title'>): string {
   return taskTitle(run.title).replace(/https?:\/\//g, '');
 }
 
-/** File rows a task card lists before "Show all". */
-const TASK_FILES_SHOWN = 3;
-
 /**
- * Work the Bot handed to a background session, as one card: the session status
- * mark (running, done, failed), the task, and how it stands ("Working · 4m",
- * "Done · 6m"). Once it reports back, the files it delivered follow as rows,
- * a page or document first; Preview opens one in the panel on the right (an
- * HTML page renders as a page), never the task's session. Its status re-reads
- * while it runs (`useBotRuns` polls). Takes its run's corners like a bubble.
+ * Work the Bot handed to a background session, as its plan: a checklist that
+ * stays live while the task runs (done steps checked, the step in progress in
+ * full ink, steps to do dashed). A task without a plan shows its goal as the
+ * one step. Nothing else: the Bot's own reply carries the result and its files.
+ * A live app the task left running follows as one row, the only way to open it.
  */
 function TaskCard({ item, shape, entering }: { item: Extract<ConversationItem, { kind: 'task' }>; shape: string; entering: boolean }) {
-  const t = useTranslations('botPage.tasks');
-  const tPreview = useTranslations('hardcodedUi.i18nComplete');
   const { run, report } = item;
-  const running = run.status === 'running';
-  const now = useTaskClock(running);
-  const [all, setAll] = useState(false);
-  const time = runDuration(run, now);
-  const state = running ? t('working', { time }) : run.status === 'failed' ? t('failed', { time }) : t('done', { time });
-  const files: BotMediaItem[] = (report?.files ?? []).map((path) => ({
-    kind: 'file',
-    key: `file:${path}`,
-    name: path.split('/').pop() || path,
-    path,
-    type: 'file',
-    at: run.finished_at ?? run.created_at,
-  }));
-  const shown = all ? files : files.slice(0, TASK_FILES_SHOWN);
-  const preview = (path: string) => useFilePreviewStore.getState().openPreview(path);
-  // A page the task delivered is its outcome; a server it left running is the
-  // outcome only when no page came with it (a Vite app, not an HTML clone).
-  const ports = files.some((file) => /\.html?$/i.test(file.name)) ? [] : (report?.ports ?? []);
-  const title = report?.title || taskLabel(run);
+  const planned = shownSteps(run);
+  const steps: ShownStep[] =
+    planned.length > 0
+      ? planned
+      : [{ title: report?.title || taskLabel(run), state: run.status === 'running' ? 'now' : run.status === 'failed' ? 'stopped' : 'done' }];
+  const ports = report?.ports ?? [];
   return (
-    <div className={cn('bg-background divide-y overflow-hidden border', shape, BUBBLE_WIDTH, 'w-full', entering && ENTER)}>
-      <Item size="sm" className="rounded-none border-0 px-3 py-2.5">
-        <ItemMedia variant="icon" className="rounded-md">
-          <SessionStatusMark status={run.status} waitingOn="answer" />
-        </ItemMedia>
-        <ItemContent className="min-w-0 gap-0.5">
-          <ItemTitle className="text-foreground block w-full truncate font-normal" title={run.title}>
-            {title}
-          </ItemTitle>
-          <ItemDescription className="truncate text-xs tabular-nums">{state}</ItemDescription>
-        </ItemContent>
-      </Item>
+    <div className={cn('bg-background overflow-hidden border', shape, BUBBLE_WIDTH, 'w-full', entering && ENTER)}>
+      <BotTaskSteps steps={steps} subagents={item.subagents ?? 0} className="px-3 py-3" />
       {ports.map((port) => (
-        <TaskAppRow key={port} sessionId={run.session_id} port={port} title={title} />
+        <TaskAppRow key={port} sessionId={run.session_id} port={port} title={report?.title || taskLabel(run)} />
       ))}
-      {shown.map((file) => (
-        <Item
-          key={file.key}
-          size="sm"
-          className="hover:bg-hover cursor-pointer rounded-none border-0 px-3 py-2"
-          onClick={() => file.kind === 'file' && preview(file.path)}
-        >
-          <ItemMedia className="text-muted-foreground w-8">{shownResultGlyph(file)}</ItemMedia>
-          <ItemContent className="min-w-0">
-            <ItemTitle className="text-foreground block w-full truncate font-normal">{file.name}</ItemTitle>
-          </ItemContent>
-          <ItemActions>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={(event) => {
-                event.stopPropagation();
-                if (file.kind === 'file') preview(file.path);
-              }}
-            >
-              {tPreview.raw('text324b134f57c7')}
-            </Button>
-          </ItemActions>
-        </Item>
-      ))}
-      {files.length > TASK_FILES_SHOWN ? (
-        <button
-          type="button"
-          onClick={() => setAll((open) => !open)}
-          className="text-muted-foreground hover:text-foreground hover:bg-hover w-full cursor-pointer px-3 py-2 text-left text-xs transition-colors duration-(--duration-fast)"
-        >
-          {all ? t('fewerFiles') : t('allFiles', { count: files.length })}
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -556,7 +525,7 @@ function TaskAppRow({ sessionId, port, title }: { sessionId: string; port: numbe
   const sandboxId = session.data?.sandbox_url?.match(/\/p\/([^/]+)\//)?.[1];
   const open = sandboxId && panel ? () => panel.openBrowser({ url: `http://localhost:${port}/`, title, sandboxId }) : undefined;
   return (
-    <Item size="sm" className={cn('rounded-none border-0 px-3 py-2', open && 'hover:bg-hover cursor-pointer')} onClick={open}>
+    <Item size="sm" className={cn('rounded-none border-0 border-t px-3 py-2', open && 'hover:bg-hover cursor-pointer')} onClick={open}>
       <ItemMedia className="text-muted-foreground w-8">
         <GlobeSimpleIcon className="size-4" />
       </ItemMedia>

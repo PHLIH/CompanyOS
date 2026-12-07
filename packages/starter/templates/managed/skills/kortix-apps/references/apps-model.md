@@ -161,8 +161,11 @@ deploys them. Templates are data: pinned images, config and files, nothing the
 platform runs specially.
 
 - **Files:** paths from the repository root (for example
-  `apps/<name>/dashboard/Dockerfile`). A file that already exists is yours:
-  `launch` keeps it.
+  `apps/<name>/dashboard/Dockerfile`). With the project folder mounted in the
+  session, `launch` writes each `apps/<name>/…` file to `Apps/<name>/…` there
+  and prints the real path (`kortix apps source <name>`); with the project
+  folder live and not mounted it stops with the reason; `kortix.yaml` keeps
+  `path: apps/<name>`. A file that already exists is yours: `launch` keeps it.
 - **Secrets:** right after the named App deploys, `launch` runs a command on
   its machine and writes the last line it prints to a workspace secret. Every
   launch rewrites it: the value belongs to the App just launched, and one left

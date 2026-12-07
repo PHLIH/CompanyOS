@@ -506,9 +506,16 @@ export interface PublicArtifact {
   artifact_id: string;
   title: string;
   description: string | null;
-  type: 'doc' | 'html';
+  /** `file`: a document (.pptx, .xlsx, .csv, .pdf, .docx) to open in a file viewer, not to frame. */
+  type: 'doc' | 'html' | 'file';
+  /** What it is (`slides`, `sheet`, `doc`, `pdf`, `page`). Older servers omit it. */
+  kind?: 'slides' | 'sheet' | 'doc' | 'pdf' | 'page';
+  /** The entry file's name in `content_url` (a file artifact's document). Older servers omit it. */
+  entry?: string;
+  /** The names at the top of the artifact's folder (a deck and its PDF copy, a doc's Markdown); a folder ends in `/`. Older servers omit it. */
+  files?: string[];
   updated_at: string;
-  /** The page itself, served as a CSP sandbox: embed it in an iframe. */
+  /** The page itself, served as a CSP sandbox: embed it in an iframe. A file artifact's files sit under it. */
   content_url: string;
 }
 

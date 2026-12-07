@@ -20,6 +20,7 @@ import {
 import { currentInstanceId, sandboxBelongsToThisInstance, sandboxInstanceId } from '../instance-scope';
 import { loadSandboxMetadataForSessions } from '../session-lifecycle/instance-release';
 import { normalizeString } from '../lib/serializers';
+import { addTimingSteps, promptTimingKey } from '../speed/session-timings';
 import { isUuid } from '../../shared/validate';
 import { readJsonObject } from '../../shared/http-body';
 import { annotateAuditEvent } from '../../shared/audit-scope';
@@ -64,6 +65,7 @@ import {
 } from '../lib/session-prompt-view';
 import { SessionPromptDeliverySchema } from '@kortix/api-contract';
 import { WIRE_MESSAGE_ID, isWireIdAheadOf, mintWireMessageId } from '../wire-message-id';
+import { analyticsSource } from '../../middleware/analytics-source';
 import { capturePersonEvent } from './product-events';
 import { produce, sessionAudience, sessionMessageEvent } from '../events/producers';
 import { workspaceIdParam } from '../../shared/route-params';
@@ -486,6 +488,18 @@ export function registerSessionPromptsRoutes(): void {
       };
       if (enqueued.deduped) return c.json(response, 200);
 
+      // The prompt's speed record starts at its arrival (projects/speed). Not awaited.
+      void addTimingSteps({
+        kind: 'prompt',
+        key: promptTimingKey(sessionId, response.message_id),
+        projectId,
+        sessionId,
+        messageId: response.message_id,
+        startedAt: new Date(receivedAtMs),
+        // `person`: the sender. Only they may add their browser's steps; never sent as a property.
+        facts: { client: analyticsSource(c), path: 'running', ...(authorSessionId ? {} : { person: loaded.userId }) },
+      });
+
       // A person's prompt; an agent's session token or an API key is not a person.
       capturePersonEvent(
         c,
@@ -555,7 +569,7 @@ export function registerSessionPromptsRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_SESSION_READ,
       );
-      const visible = await loadVisibleSession(loaded, sessionId, callerKortixSessionId(c), callerKortixSessionId(c));
+      const visible = await loadVisibleSession(loaded, sessionId, callerKortixSessionId(c), callerKortixSessionId(c), { oversight: true });
       if (!visible || sessionIsTombstoned(visible.row)) return c.json({ error: 'Not found' }, 404);
 
       // Captured BEFORE the read: an answer is only as fresh as the moment it

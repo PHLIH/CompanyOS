@@ -30,6 +30,7 @@ import {
   tokenRejectedLine,
 } from '../command-helpers.ts';
 import { authGitEnv } from '../git-ops.ts';
+import { terminalText } from '../terminal-text.ts';
 import { runGit } from '../git-run.ts';
 import { configureProjectGitAuth, resolveProjectGitTarget } from '../project-git.ts';
 import {
@@ -977,10 +978,16 @@ export function resolveProjectCloneTarget(
   };
 }
 
-async function projectsClone(
+/**
+ * Clone a workspace's repository. `captureGit` (kortix config pull) prints
+ * git's output through the terminal filter instead of handing git the
+ * terminal; the plain command keeps git's live progress.
+ */
+export async function projectsClone(
   arg?: string,
   destination?: string,
   hostArg?: string,
+  opts: { captureGit?: boolean } = {},
 ): Promise<number> {
   const id = resolveProjectId(arg, { hostScoped: !hostArg, hostArg });
   if (!id) {
@@ -1016,10 +1023,14 @@ async function projectsClone(
   if (destination) args.push(destination);
 
   const cloned = runGit(undefined, args, {
-    inheritStdio: true,
+    inheritStdio: !opts.captureGit,
     // The token travels in the environment, never in argv (see `authGitEnv`).
     env: target.token ? authGitEnv(target.repoUrl, target.token, target.username) : undefined,
   });
+  if (opts.captureGit) {
+    process.stdout.write(terminalText(cloned.stdout));
+    process.stderr.write(terminalText(cloned.stderr));
+  }
   if (cloned.error) {
     process.stderr.write(`${status.err(`Could not start git: ${cloned.error.message}`)}\n`);
     return 1;
@@ -1045,9 +1056,10 @@ async function projectsClone(
     if (target.token) configureProjectGitAuth(repoRoot, target.repoUrl);
   }
 
-  process.stdout.write(`${status.ok(`Cloned ${project.name}`)}\n`);
+  // A workspace name is anyone's words: printed terminal-safe.
+  process.stdout.write(`${status.ok(`Cloned ${terminalText(project.name)}`)}\n`);
   const sessionBranch = checkoutSessionBranch(repoRoot, project.project_id);
-  if (sessionBranch) process.stdout.write(`${status.ok(`On session branch ${sessionBranch}: \`git push\` sends it, \`kortix cr open\` proposes it`)}\n`);
+  if (sessionBranch) process.stdout.write(`${status.ok(`On session branch ${terminalText(sessionBranch)}: \`git push\` sends it, \`kortix cr open\` proposes it`)}\n`);
   return 0;
 }
 
@@ -1063,7 +1075,7 @@ function checkoutSessionBranch(repoRoot: string, projectId: string): string | nu
   const remote = runGit(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`]);
   const checkout = runGit(repoRoot, remote.ok ? ['checkout', '-q', branch] : ['checkout', '-q', '-b', branch]);
   if (!checkout.ok) {
-    process.stderr.write(`${status.err(`Could not check out the session branch ${branch}; run \`git checkout -b ${branch}\` before you push.`)}\n`);
+    process.stderr.write(`${status.err(`Could not check out the session branch ${terminalText(branch)}; run \`git checkout -b ${terminalText(branch)}\` before you push.`)}\n`);
     return null;
   }
   runGit(repoRoot, ['config', 'push.default', 'current']);

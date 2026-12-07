@@ -75,6 +75,12 @@ export const COMPOSER_KEYMAP: readonly Binding[] = [
     description: 'Complete the selected command in the menu.',
   },
   {
+    id: 'composer.pasteImage',
+    scope: 'composer',
+    chords: [chord('v', { ctrl: true })],
+    description: 'Attach the image on the clipboard (a screenshot) as [Image #n].',
+  },
+  {
     id: 'composer.model',
     scope: 'composer',
     chords: [chord('m', { alt: true })],

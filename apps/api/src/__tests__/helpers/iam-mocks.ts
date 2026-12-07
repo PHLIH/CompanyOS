@@ -175,6 +175,8 @@ export function mockIamEngineAllowAll(
       _type: string,
       ids: readonly string[],
     ) => [...ids],
+    // Allow-all: no object is reserved to a person or group, so every id passes.
+    filterUnreservedObjects: async (_projectId: string, _type: string, ids: readonly string[]) => [...ids],
     // The object-grant memo. `projects/lib/agent-access` reads it to build the
     // AGENT CANDIDATE list, so it has to be declared here — `mock.module`
     // replaces the module wholesale, and a missing name is a SyntaxError in

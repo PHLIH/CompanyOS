@@ -378,6 +378,30 @@ sandbox whose daemon does not list `terminal.resume` gets the previous
 protocol: the full screen works, without the exact resume. Before the session
 is ready the request waits, and the terminal opens when the runtime is up.
 
+### Files from this computer in a prompt
+
+A session runs in a cloud sandbox, so a path on this computer means nothing
+there. The TUI reads the file here and uploads it with the prompt (the web
+composer's prompt attachments). The sandbox gets it under
+`/workspace/uploads/`, and the model sees an image or a PDF directly. The path
+stays in the text.
+
+- **Paste or drag a path** (`/var/folders/…/Screenshot.png`, `~/Downloads/x.pdf`,
+  `'…'`, `file://…`, `\ ` escapes): the file is read and its upload starts at
+  once, so a screenshot thumbnail's temp file that macOS deletes seconds later
+  still goes out.
+- **Type a path**: it is read when you press `Enter`.
+- **`Ctrl+v`** with an image on the clipboard: `[Image #1]` lands in the draft.
+
+The row above the input lists what is attached. A pasted path or `[Image #n]`
+deleted from the draft is not sent; `Esc` drops everything. Only files in your
+own folders count (home, temp folders, `/Volumes`), and never keys, logins or
+env files (`~/.ssh`, `~/.aws`, `.env*`, `*.pem`): `/etc/hosts is broken`
+stays text. Up to 20 files, 50 MiB each.
+
+With this computer connected (below), a private session also opens the same
+path live, for a change to the real file.
+
 ### Connect this computer: `/computer`
 
 Your private sessions can use the computer the TUI runs on: its files at
@@ -608,6 +632,7 @@ _61 commands._
 | `/` | Type / at the start of the input to list every command. Keep typing to filter; /name args runs one. |
 | `↑ / ↓ / Ctrl+p / Ctrl+n` | Move the selection in the command menu. |
 | `Tab` | Complete the selected command in the menu. |
+| `Ctrl+v` | Attach the image on the clipboard (a screenshot) as [Image #n]. |
 | `Alt+m` | Pick the model. |
 | `Alt+e` | Pick the thinking effort. |
 | `Alt+g` | Pick the agent. |

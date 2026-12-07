@@ -15,8 +15,8 @@
 
 import { type SQL, and, asc, desc, eq, getTableColumns, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { ChangeRequest } from '@kortix/api-contract';
-import { changeRequests } from '@kortix/db';
-import { db } from '../shared/db';
+import { changeRequests, configHeldFiles } from '@kortix/db';
+import { db, withDbTransaction } from '../shared/db';
 import { isUniqueViolation } from '../shared/postgres-errors';
 import { qualifiedColumn } from '../shared/sql-qualified-column';
 import { type TransitionResult, transitionStatus } from '../shared/status-transition';
@@ -104,8 +104,26 @@ const LAST_ACTIVITY_KEY = 'last_activity_at';
 /** The move a merge stored before its push (`recordMergePending`). */
 const MERGE_PENDING_KEY = 'merge_pending';
 
+/**
+ * A held config change (Config Volume Plan P4.4, held-changes.ts): an agent
+ * session's config change that waits for a person. Its `head_ref` is
+ * `held:<session_id>`: a colon is in no git ref name (`validateRef`), so no
+ * git path reads it and no branch shares it. `held_change` (served) holds its
+ * base version, author and reason; `held_merge` (internal) is the claim of
+ * the merge that runs on it. Its files are rows of `config_held_files`.
+ */
+export const HELD_HEAD_REF_PREFIX = 'held:';
+export const HELD_CHANGE_KEY = 'held_change';
+export const HELD_MERGE_KEY = 'held_merge';
+
 /** Internal keys: auto-merge's are served as the top-level `auto_merge` and `merge_mode`; none is in `metadata`. */
-const INTERNAL_KEYS = [AUTO_MERGE_KEY, AUTO_MERGE_LEASE_KEY, AUTO_MERGE_ORIGIN_KEY, OPENED_BY_SESSION_KEY, LAST_ACTIVITY_KEY, MERGE_PENDING_KEY];
+const INTERNAL_KEYS = [AUTO_MERGE_KEY, AUTO_MERGE_LEASE_KEY, AUTO_MERGE_ORIGIN_KEY, OPENED_BY_SESSION_KEY, LAST_ACTIVITY_KEY, MERGE_PENDING_KEY, HELD_MERGE_KEY];
+
+/** A held config change: its `head_ref` names no branch and its metadata holds the record (P4.4). */
+export function isHeldChangeRequest(row: Pick<ChangeRequestRow, 'headRef' | 'metadata'>): boolean {
+  const record = (row.metadata as Record<string, unknown> | null)?.[HELD_CHANGE_KEY];
+  return row.headRef.startsWith(HELD_HEAD_REF_PREFIX) && typeof record === 'object' && record !== null;
+}
 
 /** A run holds the request's lease right now: it serves `checking`. */
 function autoMergeLeaseLive(row: Pick<ChangeRequestRow, 'metadata'>, now = Date.now()): boolean {
@@ -402,12 +420,12 @@ export function recordChangeRequestMerge(
 }
 
 /**
- * A merged row's metadata: the auto-merge lease and an earlier hold are gone
- * (the merge decided), and `patch` is added. A merge without auto-merge keys
- * keeps every other key exactly.
+ * A merged row's metadata: the auto-merge lease, an earlier hold and a held
+ * change's merge claim are gone (the merge decided), and `patch` is added. A
+ * merge without those keys keeps every other key exactly.
  */
 function mergedMetadata(patch?: Record<string, unknown>): SQL {
-  return sql`(coalesce(${changeRequests.metadata}, '{}'::jsonb) - ${AUTO_MERGE_LEASE_KEY}::text - 'auto_merge'::text - ${MERGE_PENDING_KEY}::text) || ${JSON.stringify(patch ?? {})}::jsonb`;
+  return sql`(coalesce(${changeRequests.metadata}, '{}'::jsonb) - ${AUTO_MERGE_LEASE_KEY}::text - 'auto_merge'::text - ${MERGE_PENDING_KEY}::text - ${HELD_MERGE_KEY}::text) || ${JSON.stringify(patch ?? {})}::jsonb`;
 }
 
 /**
@@ -701,9 +719,12 @@ export function openChangeRequestsOfSessionBranch(
 }
 
 /**
- * Close an open request. Lost race: it is merged or closed already, or
- * `guard` no longer holds. `closedBy` null: the platform closed it (the
- * expiry job, change-request-expiry.ts).
+ * Close an open request. Lost race: it is merged or closed already, `guard`
+ * no longer holds, or a merge claims it (`held_merge`, live by the real
+ * clock: a held config change whose merge runs, P4.4). `closedBy` null: the
+ * platform closed it (the expiry job, change-request-expiry.ts). A held config
+ * change loses its files in the same transaction (`config_held_files`):
+ * nothing merges it after, and no merge lands on a closed request.
  */
 export function closeChangeRequest(
   crId: string,
@@ -711,10 +732,15 @@ export function closeChangeRequest(
   options: { guard?: SQL } = {},
 ): Promise<TransitionResult<ChangeRequestRow>> {
   const now = new Date();
-  return transitionStatus(changeRequests, changeRequests.status, CHANGE_REQUEST_TRANSITIONS.close, {
-    where: eq(changeRequests.crId, crId),
-    set: { closedAt: now, closedBy, updatedAt: now },
-    guard: options.guard,
+  const unclaimed = sql`not coalesce(kortix.try_timestamptz(${changeRequests.metadata} -> ${HELD_MERGE_KEY} ->> 'expires_at') > ${now.toISOString()}::timestamptz, false)`;
+  return withDbTransaction(async () => {
+    const closed = await transitionStatus(changeRequests, changeRequests.status, CHANGE_REQUEST_TRANSITIONS.close, {
+      where: eq(changeRequests.crId, crId),
+      set: { closedAt: now, closedBy, updatedAt: now },
+      guard: options.guard ? and(options.guard, unclaimed)! : unclaimed,
+    });
+    if (closed.applied && isHeldChangeRequest(closed.row)) await db.delete(configHeldFiles).where(eq(configHeldFiles.crId, crId));
+    return closed;
   });
 }
 

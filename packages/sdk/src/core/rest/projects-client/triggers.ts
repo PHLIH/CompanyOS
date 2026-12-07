@@ -195,6 +195,8 @@ export interface ProjectTrigger {
   prompt_template: string;
   /** Session strategy — see {@link ProjectTriggerSessionMode}. */
   session_mode: ProjectTriggerSessionMode;
+  /** Enforce run caps on all fires, including manual fires. */
+  hard_run_caps?: boolean;
   /**
    * Runs the trigger may start in any 60 minutes. Null when unset: the
    * default, 60, applies. A fire past it starts nothing and is recorded as a
@@ -245,6 +247,8 @@ export interface ProjectTrigger {
   filter: Record<string, TriggerFilterValue> | null;
   /** Access policy applied to every session this trigger creates. */
   session_access: TriggerSessionAccess;
+  /** Additional read-only access for later sessions. */
+  session_readers?: { humans: 'none' | 'members'; agents: string[] };
   /**
    * The channel or DM (`ProjectSpace.space_id`) its runs post to as threads;
    * null = none, the run lands in `#general`. Present only while the project's
@@ -602,6 +606,8 @@ export interface FireProjectTriggerResponse {
   deduped?: boolean;
   /** The run this fire wrote to the trigger's history; null when the write failed. */
   run_id?: string | null;
+  /** The workspace event recorded for this fire. */
+  event_id?: string | null;
   reason?: string | null;
   error?: string;
 }
@@ -718,6 +724,8 @@ export interface ProjectTriggerRunList {
    * fewer than `limit` runs (or none) while `next_cursor` is set: follow it.
    */
   next_cursor: string | null;
+  /** Runs omitted from this page because the caller cannot open their sessions. */
+  hidden_count?: number;
 }
 
 /** The workspace name of {@link ProjectTriggerRunList}: the same type. */

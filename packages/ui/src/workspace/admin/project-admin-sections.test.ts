@@ -86,7 +86,8 @@ describe('Workspace settings rail — the shared registry', () => {
       ['agents', ['agents', 'models', 'skills', 'apps']],
       ['automation', ['triggers', 'events']],
       ['data', ['connectors', 'secrets', 'drives']],
-      ['infrastructure', ['sandbox', 'git', 'repo']],
+      // Versions (Config Volume Plan P5.1) shows only with config_volume on.
+      ['infrastructure', ['sandbox', 'git', 'versions', 'repo']],
       ['evals', ['evals', 'eval-datasets', 'eval-tasks', 'eval-jobs']],
       ['people', ['members', 'groups', 'roles', 'identity', 'audit']],
       ['billing', ['plan', 'usage']],

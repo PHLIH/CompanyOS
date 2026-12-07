@@ -14,7 +14,7 @@ UI data and server logic belong in a Convex backend (convex.md). Choose always-o
 Choose the run mode on the first deploy (Lifecycle, below):
 
 ```bash
-kortix apps deploy apps/api --slug api --type dockerfile --on-demand \
+kortix apps deploy "$(kortix apps stage api)" --slug api --type dockerfile --on-demand \
   --command '["node","server.js"]' --port 3000 --readiness-path /health
 
 kortix apps deploy --image nginx:1.27-alpine --slug nginx \

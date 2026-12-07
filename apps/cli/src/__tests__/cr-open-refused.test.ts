@@ -163,4 +163,25 @@ describe('kortix cr open prints a refused create and exits 1', () => {
       '… 3 more',
     ]);
   });
+
+  test('a refusal prints the API sentence, issue paths and messages and conflict files terminal-safe, one line each', async () => {
+    // A kortix.yaml key comes back in an issue path, and a file name in a conflict, as the branch wrote them.
+    const issues = [{ path: 'agents.evil\x1b]0;a title\x07name\nerror  agents.fake', message: 'Unknown key \x1b[31mred\nwarning  forged line', severity: 'error' }];
+    refusal = { status: 422, body: { error: `${MANIFEST_SENTENCE} \x1b]8;;https://example.test\x07link`, code: 'MANIFEST_INVALID', issues } };
+    const manifest = await runCli(OPEN, writeConfig(startServer()));
+    expect(manifest.code).toBe(1);
+    server?.stop(true);
+    refusal = { status: 409, body: { error: CONFLICT_SENTENCE, code: 'MERGE_CONFLICT', conflicts: ['kortix.yaml\n    forged.md', 'a\x1b[2Jb.md'] } };
+    const conflict = await runCli(OPEN, writeConfig(startServer()));
+    expect(conflict.code).toBe(1);
+    for (const run of [manifest, conflict]) {
+      for (const control of ['\x1b', '\x07']) expect(run.stderr).not.toContain(control);
+    }
+    const lines = [...refusalLines(manifest.stderr), ...refusalLines(conflict.stderr)];
+    // No issue or file name starts a line of its own.
+    expect(lines.filter((line) => /^(error  agents\.fake|warning  forged line|forged\.md)$/.test(line))).toEqual([]);
+    expect(lines).toContain('error  agents.evil?name?error  agents.fake: Unknown key ?red?warning  forged line');
+    expect(lines).toContain('kortix.yaml?    forged.md');
+    expect(lines).toContain('a?b.md');
+  });
 });

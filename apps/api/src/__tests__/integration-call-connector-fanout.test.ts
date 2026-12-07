@@ -298,4 +298,9 @@ test('one connector call reads a bounded number of statements', async () => {
   const res2 = await callConnector();
   expect(res2.status).toBe(200);
   expect(dbStatementCount(res2)).toBeLessThanOrEqual(CALL_STATEMENT_BUDGET);
+
+  // The header also places the time: the call's marks, ms since the request started, in the order reached.
+  const marks = [...(res2.headers.get('Server-Timing') ?? '').matchAll(/m-([\w-]+);dur=(\d+)/g)].map((m) => [m[1], Number(m[2])] as const);
+  expect(marks.map(([label]) => label)).toEqual(['principal', 'grant', 'manifest', 'manifest-end', 'grant-end', 'route', 'gw', 'exec', 'exec-end', 'route-end']);
+  expect(marks.every(([, ms], i) => i === 0 || ms >= marks[i - 1]![1])).toBe(true);
 });

@@ -16,6 +16,7 @@ export type SessionInvocationSource =
   | 'teams'
   | 'discord'
   | 'phone'
+  | 'imessage'
   | 'trigger:webhook'
   | 'trigger:cron'
   | 'trigger:manual'
@@ -245,6 +246,10 @@ export interface ContinueSessionCommand {
   /** The agent session that sent this prompt (`payload.authorSessionId`). It
    *  decides the delivery's credential binding (`deliveryCredentialBinding`). */
   authorSessionId?: string | null;
+  /** Every session whose text a notice batch carries
+   *  (`payload.noticeAuthorSessionIds`): with `authorSessionId`, the sessions
+   *  that decide the turn's reach mark (`deliveryAuthorSessions`). */
+  noticeAuthorSessionIds?: string[] | null;
   /**
    * When an automation prompt (no `clientMessageId`) was queued. A user Stop
    * after it wins: the delivery does not wake the box, and the prompt waits

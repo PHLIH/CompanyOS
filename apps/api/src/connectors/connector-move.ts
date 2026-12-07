@@ -30,7 +30,7 @@ import {
 } from '@kortix/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { logger } from '../lib/logger';
-import { decryptProjectSecret, encryptProjectSecret } from '../projects/surface';
+import { decryptProjectSecret, encryptProjectSecret, heldBodyOf, systemConfigWriter, type ConfigWriterRef } from '../projects/surface';
 import { db } from '../shared/db';
 import { ensureDefaultConnection } from './credentials';
 import { type CrudResult, type EditableManifest, upsertConnectorInManifest } from './manifest-crud';
@@ -417,7 +417,8 @@ export async function listConnectorMoves(projectId: string): Promise<ConnectorMo
 export type MoveResult =
   | { ok: true; status: 'sign_in'; connection_id: string; to: { slug: string; name: string; url: string } }
   | { ok: true; status: 'moved' }
-  | { ok: false; status: 400 | 404 | 409 | 502; error: string };
+  /** `body`: a config volume refusal's response body (`{ error, code, … }`), sent as it is; with 202, an agent's held change (P4.4). */
+  | { ok: false; status: 202 | 400 | 404 | 409 | 422 | 502 | 503; error: string; body?: Record<string, unknown> };
 
 /** Why this connector cannot move now, or null. Checked at the start and again at the switch. */
 async function moveBlocker(projectId: string, connectorId: string, slug: string, to: McpApp): Promise<string | null> {
@@ -439,6 +440,8 @@ export async function moveConnector(input: {
   slug: string;
   userId: string;
   connectionId?: string;
+  /** Who writes kortix.yaml (the request's writer). */
+  writer?: ConfigWriterRef;
 }): Promise<MoveResult> {
   const [connector] = await db
     .select({ connectorId: connectors.connectorId, providerType: connectors.providerType, config: connectors.config })
@@ -483,8 +486,18 @@ export async function moveConnector(input: {
       isMoveMark(input.projectId, connection.connectionId, to.slug, connection.metadata?.move_to),
   );
   if (signedIn) {
-    const finished = await finishMarkedMove(signedIn.connectionId);
-    if (finished && !finished.ok) return { ok: false, status: finished.status === 409 ? 409 : 502, error: finished.error };
+    const finished = await finishMarkedMove(signedIn.connectionId, input.writer);
+    if (finished && !finished.ok) {
+      // An agent's change waits for a person: its held answer alone, with 202 (P4.4).
+      const held = heldBodyOf(finished);
+      if (held) return { ok: false, status: 202, error: finished.error, body: held };
+      // A config volume refusal keeps its status, code and body (422 a secret, 503 busy, 409 no kortix.yaml); a git failure answers 409 or 502, as before.
+      const status = finished.status;
+      if (finished.body && (status === 400 || status === 404 || status === 409 || status === 422 || status === 503)) {
+        return { ok: false, status, error: finished.error, body: finished.body };
+      }
+      return { ok: false, status: status === 409 ? 409 : 502, error: finished.error };
+    }
     return { ok: true, status: 'moved' };
   }
 
@@ -550,7 +563,7 @@ async function clearOldProviderBindings(connectorId: string, options: { leftover
  * after every OAuth sign-in on a Composio connector, and by a
  * retried `moveConnector`.
  */
-export async function finishMarkedMove(connectionId: string): Promise<CrudResult | null> {
+export async function finishMarkedMove(connectionId: string, writer?: ConfigWriterRef): Promise<CrudResult | null> {
   const row = await loadMoveConnection(connectionId);
   if (!row || row.kind !== 'oauth2_delegated') return null;
   const app = markedMoveApp(row);
@@ -570,6 +583,8 @@ export async function finishMarkedMove(connectionId: string): Promise<CrudResult
     {
       alsoMutate: (manifest) => (triggers.length > 0 ? rewriteComposioTriggers(manifest, row.slug, triggers) : null),
       beforeSync: () => clearOldProviderBindings(row.connectorId, { leftoversOnly: false }),
+      // An OAuth finish has no request that may write: Kortix writes the move the person started.
+      writer: writer ?? systemConfigWriter(row.accountId),
     },
   );
   if (!result.ok) {

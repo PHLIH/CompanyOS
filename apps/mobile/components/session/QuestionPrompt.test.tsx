@@ -18,6 +18,7 @@ const host =
 
 mock.module('react-native', () => ({
   ScrollView: host('scroll-view'),
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   TextInput: host('text-input'),
   View: host('view'),
   StyleSheet: { create: (s: unknown) => s },
@@ -42,9 +43,9 @@ mock.module('@/components/ui/text', () => ({ Text: host('text') }));
 mock.module('@/components/ui/button', () => ({ Button: host('button') }));
 mock.module('@/components/ui/icon', () => ({ Icon: host('icon') }));
 mock.module('@/lib/icons', () => ({
-  ArrowUpIcon: () => null,
-  CaretDownIcon: () => null,
-  CaretUpIcon: () => null,
+  ArrowRightIcon: () => null,
+  CaretLeftIcon: () => null,
+  CaretRightIcon: () => null,
   CheckIcon: () => null,
   XIcon: () => null,
 }));
@@ -143,8 +144,7 @@ describe('QuestionPrompt', () => {
     });
     // No send yet: picks toggle, nothing replied.
     expect(replies.length).toBe(0);
-    // The send control is the control row's `Button` (a host `view`), after
-    // the option rows.
+    // The send control is the footer's last `Button`.
     const send = r.root.findAll((n: { type: unknown }) => n.type === 'button').pop() as { props: { onPress?: () => void } };
     await act(async () => {
       send.props.onPress?.();
@@ -154,30 +154,44 @@ describe('QuestionPrompt', () => {
     expect(replies[0][1]).toEqual([['a', 'b']]);
   });
 
-  test('the header skips the question and minimizes it', async () => {
+  test('Skip leaves a step to the agent and moves on; × dismisses the question', async () => {
+    replies.length = 0;
     let rejected = 0;
     let r!: ReactTestRenderer;
+    const twoSteps = request({
+      questions: [
+        { question: 'Which shell?', header: 'shell', options: [{ label: 'zsh', description: 'Z shell' }] },
+        { question: 'Which editor?', header: 'editor', options: [{ label: 'vim', description: 'Vi improved' }] },
+      ],
+    } as Partial<QuestionRequest>);
     await act(async () => {
       r = create(
         React.createElement(mod.QuestionPrompt, {
-          request: request(),
-          onReply: () => {},
+          request: twoSteps,
+          onReply: (id, answers) => { replies.push([id, answers as string[][]]); },
           onReject: () => { rejected++; },
         }),
       );
     });
     const button = (label: string) =>
       r.root.find((n: { type: unknown; props: Record<string, unknown> }) => n.type === 'button' && n.props.accessibilityLabel === label) as { props: { onPress?: () => void } };
-    expect(pressables(r).length).toBe(2);
-    await act(async () => { button('Minimize question').props.onPress?.(); });
-    expect(pressables(r).length).toBe(0);
-    await act(async () => { button('Show question').props.onPress?.(); });
-    expect(pressables(r).length).toBe(2);
-    await act(async () => { button('Skip question').props.onPress?.(); });
+    const allText = () =>
+      r.root.findAll((n: { type: unknown }) => n.type === 'text').map((n) => String((n as { props: { children?: unknown } }).props.children)).join(' | ');
+    expect(allText()).toContain('1 of 2');
+    await act(async () => { button('Skip this question').props.onPress?.(); });
+    expect(allText()).toContain('2 of 2');
+    expect(allText()).toContain('Which editor?');
+    await act(async () => { pressables(r)[0].props.onPress?.(); });
+    expect(replies).toEqual([['q1', [[], ['vim']]]]);
+    expect(rejected).toBe(0);
+
+    let r2!: ReactTestRenderer;
+    await act(async () => {
+      r2 = create(React.createElement(mod.QuestionPrompt, { request: request(), onReply: () => {}, onReject: () => { rejected++; } }));
+    });
+    const dismiss = r2.root.find((n: { type: unknown; props: Record<string, unknown> }) => n.type === 'button' && n.props.accessibilityLabel === 'Dismiss question') as { props: { onPress?: () => void } };
+    await act(async () => { dismiss.props.onPress?.(); });
     expect(rejected).toBe(1);
   });
 
-  test('option letters run A, B, … Z, AA', () => {
-    expect([0, 1, 25, 26].map(mod.optionLetter)).toEqual(['A', 'B', 'Z', 'AA']);
-  });
 });

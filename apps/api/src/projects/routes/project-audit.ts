@@ -786,11 +786,13 @@ export function registerProjectAuditRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_SESSION_READ,
       );
+      // A read of what the session did: account session oversight opens it.
       const visible = await loadVisibleSession(
         loaded,
         sessionId,
         callerKortixSessionId(c),
         callerKortixSessionId(c),
+        { oversight: true },
       );
       if (!visible) return c.json({ error: 'Not found' }, 404);
       // The historical trail is Enterprise (`auditAccess`), but this endpoint is

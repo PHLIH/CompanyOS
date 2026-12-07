@@ -19,6 +19,8 @@ const Part = z.object({
    *  depends: allowed while on; where the data goes depends on the customer's setup (AI models). */
   state: z.enum(['in_eu', 'blocked', 'open', 'depends']),
   detail: z.string(),
+  /** The day (YYYY-MM-DD) a blocked part starts to run in the EU, when one is set. */
+  available_from: z.string().optional(),
 });
 
 const Blocker = z.object({

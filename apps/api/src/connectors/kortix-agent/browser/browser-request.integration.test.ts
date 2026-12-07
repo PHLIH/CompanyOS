@@ -82,6 +82,10 @@ setPlatinumBrowsersFetchForTests(async (url, init) => {
   }
   if (method === 'GET' && path === '/v1/browsers') return Response.json({ rows: [], total: 0 });
   if (method === 'POST' && browserId && path.endsWith('/cdp-url')) return Response.json({ cdp_url: `wss://cdp.invalid/${browserId}?t=fresh`, expires_at: '2026-12-05T13:00:00Z' });
+  if (method === 'POST' && browserId && path.endsWith('/resume')) {
+    status.set(browserId, 'running');
+    return Response.json({ id: browserId, status: 'running' });
+  }
   if (method === 'POST' && browserId && path.endsWith('/live-url')) {
     if (body.handoff_id !== undefined && handoffLinkAnswer === 'unknown_key') {
       return Response.json({ error: 'body: Unrecognized key: "handoff_id"', code: 'bad_request' }, { status: 400 });
@@ -377,6 +381,21 @@ test('the person drives within the agent\'s request on the handoff\'s own link; 
   // A Platinum without hand-off links refuses the field: the same control link without it.
   handoffLinkAnswer = 'unknown_key';
   expect(await takeOverSessionBrowser({ ...person(session), personName: null })).toMatchObject({ handoff_id: requestId, live_url: `https://live.invalid/#${browserId}-control` });
+});
+
+test('a request whose browser idle-paused while it waited: the take-over resumes it and hands the person a fresh link for the request', async () => {
+  handoffLinkAnswer = 'accept';
+  const session = await newSession();
+  await launch(session);
+  const browserId = (await openRun(session))!.platinumBrowserId!;
+  const requestId = (await agent(session, 'request_human', { reason: 'Enter the code sent to your phone' })).output!.request_id as string;
+  // Platinum after a filter generation change (#4281): a paused restricted browser wakes only on its own
+  // resume, which revokes every earlier URL, the request's saved link included.
+  status.set(browserId, 'paused');
+  const held = await takeOverSessionBrowser({ ...person(session), personName: null });
+  expect(calls.filter((c) => c.method === 'POST' && c.path === `/v1/browsers/${browserId}/resume`)).toHaveLength(1);
+  expect(held).toMatchObject({ handoff_id: requestId, live_url: `https://live.invalid/#${browserId}-control-${requestId}` });
+  expect(status.get(browserId)).toBe('running');
 });
 
 test('Done on the handoff\'s own page: the panel\'s release still tells the waiting agent at once, once', async () => {

@@ -226,11 +226,7 @@ export interface RebuildSnapshotResponse {
  * historical `/sandboxes` name; the function is named for what it returns.
  */
 export async function listWorkspaceSandboxTemplates(projectId: string) {
-  return unwrap(
-    await backendApi.get<SandboxTemplatesResponse>(
-      `/workspaces/${projectId}/sandboxes`,
-    ),
-  );
+  return listWorkspaceSandboxes(projectId);
 }
 
 /** @deprecated Use `listWorkspaceSandboxTemplates`. Kept permanently. */

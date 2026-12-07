@@ -144,7 +144,7 @@ export async function visibleEvents(reader: EventReader, events: readonly Worksp
     ...[...scoped.runsByEvent.values()].flat().filter((id): id is string => Boolean(id)),
   ];
   const [visible, readableApps, held] = await Promise.all([
-    loadVisibleSessionsForList(reader.loaded, sessionIds, reader.binding, reader.binding, { triggerReaderRead: true, personRead: true }),
+    loadVisibleSessionsForList(reader.loaded, sessionIds, reader.binding, reader.binding, { triggerReaderRead: true, personRead: true, oversight: true }),
     grantedApps(projectId, scopedEvents.flatMap((event) => event.grants.apps)).then(async (rows) =>
       new Set((await filterAppsVisibleToUser(rows, reader.loaded.userId)).map((row) => row.appId))),
     heldCapabilities(reader.loaded.row, reader.loaded.actor ?? actorForUser(reader.loaded.userId, reader.loaded.row.accountId), scopedEvents.flatMap((event) => event.grants.perms)),

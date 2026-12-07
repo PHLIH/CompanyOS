@@ -34,7 +34,9 @@ import { ensureDefaultProjectBinding } from './project-bind.ts';
 import { NO_WORKSPACE_CODE, NO_WORKSPACE_LINE } from './api/no-workspace.ts';
 import { denialDetailFromBody, machineErrors, recordPermissionDenial, withIssues, writeMachineError } from './token-denial.ts';
 import { C, severityLabel, status } from './style.ts';
+import { HeldChangeError, reportHeldChange } from './held-change.ts';
 import type { MeResponse, ProjectSession, ProjectSummary } from './api/types.ts';
+import { terminalName, terminalText } from './terminal-text.ts';
 
 interface ProjectContextOpts {
   /** Override project via --project flag or KORTIX_PROJECT_ID env. */
@@ -827,7 +829,8 @@ function issueLines(err: unknown): string {
   const lines = issues.map((issue: { path?: unknown; message?: string; severity?: unknown }) => {
     const at = where(issue.path);
     const severity = issue.severity === 'error' || issue.severity === 'warning' ? `${severityLabel(issue.severity)}  ` : '';
-    return `    ${severity}${at ? `${at}: ` : ''}${issue.message ?? ''}\n`;
+    // A path and a message are anyone's words (a kortix.yaml key): one terminal-safe line each.
+    return `    ${severity}${at ? `${terminalName(at)}: ` : ''}${terminalName(String(issue.message ?? ''))}\n`;
   });
   const more = typeof details?.issue_count === 'number' ? details.issue_count - issues.length : 0;
   if (more > 0) lines.push(`    … ${more} more\n`);
@@ -845,7 +848,7 @@ export function conflictLines(err: unknown): string {
   const conflicts = (err as { details?: { conflicts?: unknown } } | null)?.details?.conflicts;
   if (!Array.isArray(conflicts)) return '';
   const files = conflicts.filter((file): file is string => typeof file === 'string');
-  const lines = files.slice(0, CONFLICT_LINE_LIMIT).map((file) => `    ${file}\n`);
+  const lines = files.slice(0, CONFLICT_LINE_LIMIT).map((file) => `    ${terminalName(file)}\n`);
   if (files.length > CONFLICT_LINE_LIMIT) lines.push(`    … ${files.length - CONFLICT_LINE_LIMIT} more\n`);
   return lines.join('');
 }
@@ -884,6 +887,12 @@ export function noWorkspace(): number {
 }
 
 export function surfaceApiError(err: unknown): number {
+  // A config write the API held for a person: nothing was saved; the change
+  // request, exit 3. Held, not failed, as a call held for approval is.
+  if (err instanceof HeldChangeError) {
+    heldCalls += 1;
+    return reportHeldChange(err.answer);
+  }
   // A write a rule held for a person: not a failure. Kortix runs it once after
   // approval, so the caller must not run it again.
   if (err instanceof PendingApprovalError) {
@@ -892,8 +901,8 @@ export function surfaceApiError(err: unknown): number {
       writeMachineError({ kind: 'pending_approval', status: 202, message: err.message, execution_id: err.executionId, approval_url: err.approvalUrl });
     } else {
       // In a session the approval card is where the person decides; outside one, the link.
-      const where = process.env.KORTIX_SESSION_ID ? ' on the approval card in this session' : err.approvalUrl ? `: ${err.approvalUrl}` : '';
-      process.stderr.write(`${status.warn(err.message)} Kortix runs it once a person approves${where}. Do not run it again.\n`);
+      const where = process.env.KORTIX_SESSION_ID ? ' on the approval card in this session' : err.approvalUrl ? `: ${terminalName(err.approvalUrl)}` : '';
+      process.stderr.write(`${status.warn(terminalText(err.message))} Kortix runs it once a person approves${where}. Do not run it again.\n`);
     }
     return EXIT_PENDING_APPROVAL;
   }
@@ -903,7 +912,7 @@ export function surfaceApiError(err: unknown): number {
   // The project's GitHub repository cannot be reached (KRTX-2955). The
   // server's sentence names the cause and who fixes it; add where to look.
   if (repositoryDisconnectedCode(err)) {
-    process.stderr.write(`${status.err((err as Error).message)}\n`);
+    process.stderr.write(`${status.err(terminalText((err as Error).message))}\n`);
     process.stderr.write(`  Run ${C.cyan}kortix workspaces info${C.reset} for the reconnect link.\n`);
     return 1;
   }
@@ -912,13 +921,13 @@ export function surfaceApiError(err: unknown): number {
   // user hunting for a role problem that does not exist.
   const featureDisabled = featureDisabledMessage(err);
   if (featureDisabled) {
-    process.stderr.write(`${status.err(featureDisabled)}\n`);
+    process.stderr.write(`${status.err(terminalText(featureDisabled))}\n`);
     return 1;
   }
   // The EU data boundary refused it: not a role problem either.
   const boundary = dataBoundaryMessage(err);
   if (boundary) {
-    process.stderr.write(`${status.err(boundary)}\n`);
+    process.stderr.write(`${status.err(terminalText(boundary))}\n`);
     return 1;
   }
   if (err instanceof ApiError) {
@@ -935,22 +944,22 @@ export function surfaceApiError(err: unknown): number {
     if (err.status === 401) {
       // The server's reason names the credential ("project token <id> is
       // revoked") when it has one; the bare line otherwise.
-      process.stderr.write(`${status.err(tokenRejectedLine(err.message))}\n`);
+      process.stderr.write(`${status.err(tokenRejectedLine(terminalText(err.message)))}\n`);
     } else if (err.status === 403) {
       // Surface the server's specific reason when it has one (e.g. the
       // backend-only secrets 403 tells you to use an API key or PAT);
       // fall back to the generic role message otherwise.
       process.stderr.write(
-        `${status.err(err.message || 'Forbidden — you may not have permission in this workspace.')}\n`,
+        `${status.err(terminalText(err.message) || 'Forbidden — you may not have permission in this workspace.')}\n`,
       );
     } else if (err.status === 404) {
-      process.stderr.write(`${status.err(err.message || 'Not found.')}\n`);
+      process.stderr.write(`${status.err(terminalText(err.message) || 'Not found.')}\n`);
     } else if (isWorkspaceDeletingError(err)) {
       // The workspace is closed and inside its restore window: a default or
       // link that still names it fails every command until it points elsewhere.
-      process.stderr.write(`${status.err(err.message)}\n  ${PICK_DEFAULT_LINE}\n`);
+      process.stderr.write(`${status.err(terminalText(err.message))}\n  ${PICK_DEFAULT_LINE}\n`);
     } else {
-      process.stderr.write(`${status.err(`HTTP ${err.status}: ${err.message}`)}\n`);
+      process.stderr.write(`${status.err(`HTTP ${err.status}: ${terminalText(err.message)}`)}\n`);
       // A typed route's 400 says only "Validation failed": the issues name
       // the field and the rule (`models: Too big: expected array to have <=50 items`).
       process.stderr.write(issueLines(err));
@@ -961,12 +970,12 @@ export function surfaceApiError(err: unknown): number {
       // actual command hides in `--help` prose.
       const remediation = (err.body as { remediation?: unknown } | null)?.remediation;
       if (typeof remediation === 'string' && remediation) {
-        process.stderr.write(`  ${C.dim}${remediation}${C.reset}\n`);
+        process.stderr.write(`  ${C.dim}${terminalText(remediation)}${C.reset}\n`);
       }
     }
     return 1;
   }
-  process.stderr.write(`${status.err((err as Error).message)}\n${issueLines(err)}`);
+  process.stderr.write(`${status.err(terminalText((err as Error).message))}\n${issueLines(err)}`);
   return 1;
 }
 

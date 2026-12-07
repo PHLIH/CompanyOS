@@ -279,6 +279,22 @@ export interface ParsedManifest {
    * revert every change since `commit`.
    */
   fallback?: ManifestFallback;
+  /**
+   * Set when an agent session read this manifest through its open held
+   * config change (Config Volume Plan P4.4, `projects/held-changes.ts`): the
+   * held files laid over the head `commit`. The save joins that held change.
+   */
+  held?: HeldRead;
+}
+
+/**
+ * The held copy a write was built on (P4.4): change request `crId`, and the
+ * sha256 of each held file the read used (null for a held remove). The hold
+ * replaces those files only while they still hold these bytes.
+ */
+export interface HeldRead {
+  crId: string;
+  files: Record<string, string | null>;
 }
 
 /** Where a last-good manifest came from, and why (`ParsedManifest.fallback`). */

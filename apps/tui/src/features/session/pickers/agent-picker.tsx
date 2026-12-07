@@ -11,26 +11,17 @@ import type { ComposerAgent } from './use-composer-selection.ts';
 export function agentPickerItems(
   agents: readonly ComposerAgent[],
   selected: string | null,
-  /** A running session's own agent: every other agent opens a new session. */
-  sessionAgent: string | null = null,
 ): ListItem[] {
   return agents.map((agent) => ({
     id: `agent:${agent.name}`,
     label: `${agent.name === selected ? '● ' : '  '}${agent.name}`,
-    right:
-      sessionAgent && agent.name !== sessionAgent
-        ? 'new session'
-        : agent.isDefault
-          ? 'default'
-          : (agent.description?.slice(0, 32) ?? ''),
+    right: agent.isDefault ? 'default' : (agent.description?.slice(0, 32) ?? ''),
   }));
 }
 
 export interface AgentPickerProps {
   agents: readonly ComposerAgent[];
   selected: string | null;
-  /** A running session's own agent. Others are labelled `new session`. */
-  sessionAgent?: string | null;
   onPick: (name: string) => void;
   onClose: () => void;
   width: number;
@@ -40,7 +31,6 @@ export interface AgentPickerProps {
 export function AgentPicker({
   agents,
   selected,
-  sessionAgent = null,
   onPick,
   onClose,
   width,
@@ -49,7 +39,7 @@ export function AgentPicker({
   return (
     <InlinePicker
       title="Agent"
-      items={agentPickerItems(agents, selected, sessionAgent)}
+      items={agentPickerItems(agents, selected)}
       initialId={selected ? `agent:${selected}` : null}
       width={width}
       maxRows={maxRows}

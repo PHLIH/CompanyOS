@@ -41,6 +41,7 @@ import { useUiComponents } from '../../providers/ui-provider';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ModelSearchEmpty } from './model-search-empty';
 import {
+  claudePlanToConnect,
   isRunnableModel,
   resolveAvailableSelectedModel,
   unavailableModelConnection,
@@ -676,6 +677,15 @@ export function ModelSelector({
     [openConnectProvider, setOpen],
   );
 
+  // The Claude tab's sign-in: the provider list's Anthropic row, the same
+  // place the composer's Claude plan offer opens. A personal login, so only
+  // interactive pickers offer it, like ChatGPT.
+  const handleOpenClaude = useCallback(() => {
+    setOpen(false);
+    openConnectProvider('providers', 'anthropic');
+  }, [openConnectProvider, setOpen]);
+  const claudeConnectable = offerProviderAccounts && canConnectProvider && claudePlanToConnect(models);
+
   const handleOpenChatGpt = useCallback(() => {
     setOpen(false);
     setChatGptOpen(true);
@@ -1073,6 +1083,7 @@ export function ModelSelector({
               emptyState={noModelsState}
               searchEmpty={searchEmptyState}
               onConnectChatGpt={chatGptAvailable ? handleOpenChatGpt : undefined}
+              onConnectClaude={claudeConnectable ? handleOpenClaude : undefined}
               onForeignDialog={closePicker}
               connectLabel={tPooled('connect')}
               effort={

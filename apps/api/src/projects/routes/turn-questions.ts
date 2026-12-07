@@ -404,6 +404,7 @@ export function registerTurnQuestionsRoutes(): void {
         sessionId,
         c.get('sessionId') ?? null,
         callerKortixSessionId(c),
+        { oversight: true },
       );
       // A deleted session reads nothing (KRTX-2744): its open question is content
       // of a session the trash model advertises as gone. Restoring brings it back.

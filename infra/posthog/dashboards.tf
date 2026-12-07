@@ -30,6 +30,20 @@ locals {
   # screen_ready measured from the browser's navigation start (a full page load).
   screen_load = [{ key = "navigation", value = ["load"], operator = "exact", type = "event" }]
   tags        = ["kortix", "terraform"]
+  # The steps of reply_started and session_started, in the order they happen (apps/api/src/projects/speed/session-timings.ts).
+  prompt_steps = ["client_send_ms", "queue_ms", "sandbox_wait_ms", "handoff_ms", "box_queue_ms", "box_prep_ms", "gateway_prep_ms", "model_first_byte_ms", "box_model_wait_ms", "first_output_ms", "network_and_render_ms"]
+  boot_steps   = ["row_ms", "image_ms", "volume_open_ms", "platinum_ms", "platinum_vm_ms", "rows_ms", "box_until_daemon_ms", "box_daemon_start_ms", "box_config_ms", "box_runtime_start_ms", "box_ready_ms", "ready_seen_ms"]
+  # A scroll story page, /stories/<slug>, with or without a locale prefix. Not the /stories index.
+  story_page = [{ key = "$pathname", value = "^/([a-z]{2}/)?stories/[a-z0-9-]+/?$", operator = "regex", type = "event" }]
+  # A button on a story or on the index: source story-<slug>-bar|end or stories-bar.
+  story_button = [{ key = "source", value = "^stor(y|ies)-", operator = "regex", type = "event" }]
+  story_progress = { for p in [25, 50, 75, 100] : p => {
+    kind        = "EventsNode"
+    event       = "story_progress"
+    name        = "story_progress"
+    custom_name = p == 100 ? "Last frame (100%)" : "${p}%"
+    properties  = [{ key = "percent", value = [tostring(p)], operator = "exact", type = "event" }]
+  } }
 
   dashboards = {
     activation = {
@@ -254,7 +268,7 @@ locals {
     setup = {
       name        = "Kortix · Setup"
       description = "Does the setup prompt (/setup.md) end in working loops, how fast, and where does it stop?"
-      intro       = "## Setup prompt\nA person copies the prompt (`setup_prompt_copied`, Loopmaxxing), their coding agent follows /setup.md, and the CLI reports each step: `kortix plan` (setup_started), `templates add` (setup_template_added), each `kortix onboard` (setup_onboard_run) and the first green doctor (setup_ready). One setup run = one `setup_id`; `agent` is the coding agent that ran it. The first real run is the first `trigger_fired`. Copies and setups are two separate numbers: a copy on loopmaxxing.sh is an anonymous visitor, and the setup reports as the signed-in person, so PostHog cannot join them."
+      intro       = "## Setup prompt\nA person copies the prompt (`setup_prompt_copied`, Loopmaxxing), their coding agent follows /setup.md, and the CLI reports each step: `kortix plan` (setup_started), `templates add` (setup_template_added), each `kortix onboard` (setup_onboard_run) and the first green doctor (setup_ready). One setup run = one `setup_id`; `agent` is the coding agent that ran it. The first real run is the first `trigger_fired`. Copies and setups are two separate numbers: a copy on loopmaxxing.sh is an anonymous visitor, and the setup reports as the signed-in person, so PostHog cannot join them.\nThe general-purpose prompt on kortix.com has its own two events: `agent_setup_cta_clicked` (the homepage's \"Set up with your coding agent\" opened) and `agent_setup_prompt_copied` (the prompt reached the clipboard), each with `source` (homepage, docs), `page_path` and `prompt_version`."
       insights = [
         {
           key         = "copies_7d"
@@ -387,6 +401,38 @@ locals {
               series             = [{ kind = "EventsNode", event = "setup_prompt_copied", name = "setup_prompt_copied", math = "total" }]
               breakdownFilter    = { breakdown = "template", breakdown_type = "event" }
               trendsFilter       = { display = "ActionsBar" }
+            }
+          }
+        },
+        {
+          key         = "agent_setup_by_source"
+          name        = "Coding-agent setup: clicks and copies by source (30 days)"
+          description = "agent_setup_cta_clicked and agent_setup_prompt_copied on kortix.com (homepage, docs), production only: events and unique visitors. A visitor is a distinct id; without cookie consent it lasts one page view, so visitors is an upper bound. HogQL ignores the test-account filter: staff are counted."
+          query = {
+            kind = "DataTableNode"
+            source = {
+              kind  = "HogQLQuery"
+              query = "SELECT event, properties.source AS source, count() AS events, count(DISTINCT distinct_id) AS visitors FROM events WHERE event IN ('agent_setup_cta_clicked', 'agent_setup_prompt_copied') AND properties.environment = 'production' AND timestamp >= now() - INTERVAL 30 DAY GROUP BY event, source ORDER BY event, source"
+            }
+          }
+        },
+        {
+          key         = "agent_setup_per_day"
+          name        = "Coding-agent setup per day, by source"
+          description = "agent_setup_cta_clicked (homepage dialog opened) and agent_setup_prompt_copied (clipboard write succeeded) per day, by source."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series = [
+                { kind = "EventsNode", event = "agent_setup_cta_clicked", name = "agent_setup_cta_clicked", math = "total" },
+                { kind = "EventsNode", event = "agent_setup_prompt_copied", name = "agent_setup_prompt_copied", math = "total" },
+              ]
+              breakdownFilter = { breakdown = "source", breakdown_type = "event" }
+              trendsFilter    = { display = "ActionsBar" }
             }
           }
         },
@@ -878,6 +924,192 @@ locals {
               series             = [{ kind = "EventsNode", event = "session_stopped", name = "session_stopped", math = "total" }]
               breakdownFilter    = { breakdown = "reason", breakdown_type = "event" }
               trendsFilter       = { display = "ActionsBar" }
+            }
+          }
+        },
+      ]
+    }
+
+    session_speed = {
+      name        = "Kortix · Session speed"
+      description = "Where the wait goes: each prompt from Send to the reply's first output, and each boot, step by step."
+      intro       = "## Session speed\nEvery prompt and every boot has a speed record in Postgres (`kortix.session_timings`); PostHog gets one event per record, once it is complete. `reply_started` (one per prompt to a person's session): queue_ms → sandbox_wait_ms → handoff_ms → box_queue_ms → box_prep_ms → box_model_wait_ms (gateway_prep_ms + model_first_byte_ms at the gateway) → first_output_ms; server_first_output_ms is their sum. The web and desktop apps add client_send_ms, client_post_ms and client_visible_ms (Send → first content on screen); network_and_render_ms is what the other steps do not explain. `session_started` (one per boot a person opened): row_ms, image_ms, volume_open_ms, platinum_ms (platinum_vm_ms inside), rows_ms, box_until_daemon_ms, box_daemon_start_ms, box_config_ms, box_runtime_start_ms, box_ready_ms, ready_seen_ms. p75 is the number to move."
+      insights = [
+        {
+          key         = "visible"
+          name        = "Send → first content on screen, p75 / p90 (ms, web and desktop)"
+          description = "reply_started.client_visible_ms percentiles per day: the wait a person sees, measured in their browser."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series = [for pct in ["p75", "p90"] : {
+                kind = "EventsNode", event = "reply_started", name = "reply_started", custom_name = pct, math = pct, math_property = "client_visible_ms"
+              }]
+              trendsFilter = { display = "ActionsLineGraph" }
+            }
+          }
+        },
+        {
+          key         = "server"
+          name        = "Prompt arrived → first output, p75 / p90 by path (ms, every app)"
+          description = "reply_started.server_first_output_ms per day, by path: new (the prompt came with the session create, so it waits for the boot) or running."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series = [for pct in ["p75", "p90"] : {
+                kind = "EventsNode", event = "reply_started", name = "reply_started", custom_name = pct, math = pct, math_property = "server_first_output_ms"
+              }]
+              breakdownFilter = { breakdown = "path", breakdown_type = "event" }
+              trendsFilter    = { display = "ActionsLineGraph" }
+            }
+          }
+        },
+        {
+          key         = "prompt_steps_median"
+          name        = "Where a reply's wait goes, median per step (ms, 7 days)"
+          description = "Median of each reply_started step over 7 days. The gateway steps sit inside box_model_wait_ms."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_7d
+              interval           = "day"
+              series = [for step in local.prompt_steps : {
+                kind = "EventsNode", event = "reply_started", name = "reply_started", custom_name = step, math = "median", math_property = step
+              }]
+              trendsFilter = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "prompt_steps_p90"
+          name        = "Where a slow reply's wait goes, p90 per step (ms, 7 days)"
+          description = "p90 of each reply_started step over 7 days."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_7d
+              interval           = "day"
+              series = [for step in local.prompt_steps : {
+                kind = "EventsNode", event = "reply_started", name = "reply_started", custom_name = step, math = "p90", math_property = step
+              }]
+              trendsFilter = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "model_first_byte"
+          name        = "Model first byte, p75 by model (ms, 30 days)"
+          description = "reply_started.model_first_byte_ms: the gateway's request to the model provider until its response started, top 15 models."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series             = [{ kind = "EventsNode", event = "reply_started", name = "reply_started", math = "p75", math_property = "model_first_byte_ms" }]
+              breakdownFilter    = { breakdown = "model", breakdown_type = "event", breakdown_limit = 15 }
+              trendsFilter       = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "prompts_by_client"
+          name        = "Timed prompts by app"
+          description = "reply_started per day by client (web, desktop, cli, mobile, sdk)."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series             = [{ kind = "EventsNode", event = "reply_started", name = "reply_started", math = "total" }]
+              breakdownFilter    = { breakdown = "client", breakdown_type = "event" }
+              trendsFilter       = { display = "ActionsBar" }
+            }
+          }
+        },
+        {
+          key         = "boot_steps_median"
+          name        = "Where a boot's time goes, median per step (ms, 7 days)"
+          description = "Median of each session_started step over 7 days. platinum_vm_ms sits inside platinum_ms."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_7d
+              interval           = "day"
+              series = [for step in local.boot_steps : {
+                kind = "EventsNode", event = "session_started", name = "session_started", custom_name = step, math = "median", math_property = step
+              }]
+              trendsFilter = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "boot_steps_p90"
+          name        = "Where a slow boot's time goes, p90 per step (ms, 7 days)"
+          description = "p90 of each session_started step over 7 days."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_7d
+              interval           = "day"
+              series = [for step in local.boot_steps : {
+                kind = "EventsNode", event = "session_started", name = "session_started", custom_name = step, math = "p90", math_property = step
+              }]
+              trendsFilter = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "boot_by_path"
+          name        = "Boot time p75 by path (ms)"
+          description = "session_started.boot_ms p75 per day by path: new (a new box), wake (a stopped box restored), restart."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series             = [{ kind = "EventsNode", event = "session_started", name = "session_started", math = "p75", math_property = "boot_ms" }]
+              breakdownFilter    = { breakdown = "path", breakdown_type = "event" }
+              trendsFilter       = { display = "ActionsLineGraph" }
+            }
+          }
+        },
+        {
+          key         = "provider_create"
+          name        = "Sandbox create and volume open, p75 / p90 (ms)"
+          description = "session_started.platinum_ms (the provider's create call), platinum_vm_ms (its VM step) and volume_open_ms, per day."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series = flatten([for step in ["platinum_ms", "platinum_vm_ms", "volume_open_ms"] : [for pct in ["p75", "p90"] : {
+                kind = "EventsNode", event = "session_started", name = "session_started", custom_name = "${step} ${pct}", math = pct, math_property = step
+              }]])
+              trendsFilter = { display = "ActionsLineGraph" }
             }
           }
         },
@@ -1410,6 +1642,205 @@ locals {
                 { kind = "EventsNode", event = "user_signed_up", name = "user_signed_up" },
               ]
               funnelsFilter = { funnelVizType = "steps", funnelWindowInterval = 7, funnelWindowIntervalUnit = "day" }
+            }
+          }
+        },
+      ]
+    }
+
+    stories = {
+      name        = "Kortix · Stories"
+      description = "The scroll stories at /stories/<slug>: who comes, how far they scroll, and what they press."
+      intro       = "## Stories\nThe scroll stories (`/stories/<slug>`), one ad landing page each. `story_progress` marks 25, 50 and 75 percent of the way to the last frame, and 100 when the last frame with both buttons shows. Buttons carry `source` = `story-<slug>-bar` (top bar) or `story-<slug>-end` (last frame). Start for free is `cta_signup_clicked`, Book a call is `demo_opened`, then `demo_requested` and `demo_booked`. Production only; the web reports on kortix.com."
+      insights = [
+        {
+          key         = "at_a_glance"
+          name        = "Stories at a glance (30 days)"
+          description = "Per story: unique visitors, how many reached half and the last frame, and how many pressed each button, requested a demo and booked a call."
+          query = {
+            kind = "DataTableNode"
+            source = {
+              kind    = "HogQLQuery"
+              filters = { filterTestAccounts = true, dateRange = local.last_30d }
+              query   = <<-SQL
+                SELECT
+                  extract(properties.$pathname, '/stories/([a-z0-9-]+)') AS story,
+                  uniqIf(person_id, event = '$pageview') AS visitors,
+                  uniqIf(person_id, event = 'story_progress' AND toString(properties.percent) = '50') AS reached_half,
+                  uniqIf(person_id, event = 'story_progress' AND toString(properties.percent) = '100') AS reached_end,
+                  round(100 * reached_end / nullIf(visitors, 0), 1) AS end_pct,
+                  uniqIf(person_id, event = 'cta_signup_clicked') AS start_clicks,
+                  uniqIf(person_id, event = 'demo_opened') AS call_clicks,
+                  uniqIf(person_id, event = 'demo_requested') AS demo_requests,
+                  uniqIf(person_id, event = 'demo_booked') AS calls_booked
+                FROM events
+                WHERE {filters}
+                  AND event IN ('$pageview', 'story_progress', 'cta_signup_clicked', 'demo_opened', 'demo_requested', 'demo_booked')
+                  AND match(properties.$pathname, '^/([a-z]{2}/)?stories/[a-z0-9-]+/?$')
+                GROUP BY story
+                ORDER BY visitors DESC
+              SQL
+            }
+          }
+        },
+        {
+          key         = "visitors"
+          name        = "Story visitors per day"
+          description = "Unique visitors per day on each story page."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series             = [{ kind = "EventsNode", event = "$pageview", name = "$pageview", math = "dau", properties = local.story_page }]
+              breakdownFilter    = { breakdown = "$pathname", breakdown_type = "event" }
+            }
+          }
+        },
+        {
+          key         = "depth"
+          name        = "How far people scroll, per story"
+          description = "Story page → 25% → 50% → 75% → last frame, within one hour, split by story."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "FunnelsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series = concat(
+                [{ kind = "EventsNode", event = "$pageview", name = "$pageview", custom_name = "Story page", properties = local.story_page }],
+                [for p in [25, 50, 75, 100] : local.story_progress[p]],
+              )
+              breakdownFilter = { breakdown = "$pathname", breakdown_type = "event" }
+              funnelsFilter   = { funnelVizType = "steps", funnelWindowInterval = 1, funnelWindowIntervalUnit = "hour" }
+            }
+          }
+        },
+        {
+          key         = "depth_device"
+          name        = "How far people scroll, phone vs desktop"
+          description = "The same funnel, split by device type: a story that loses phones and keeps desktops needs a phone fix."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "FunnelsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series = concat(
+                [{ kind = "EventsNode", event = "$pageview", name = "$pageview", custom_name = "Story page", properties = local.story_page }],
+                [for p in [25, 50, 75, 100] : local.story_progress[p]],
+              )
+              breakdownFilter = { breakdown = "$device_type", breakdown_type = "event" }
+              funnelsFilter   = { funnelVizType = "steps", funnelWindowInterval = 1, funnelWindowIntervalUnit = "hour" }
+            }
+          }
+        },
+        {
+          key         = "buttons"
+          name        = "Button presses by story and spot"
+          description = "Start for free (cta_signup_clicked) and Book a call (demo_opened) per button, last 30 days. -bar is the top bar, -end the last frame."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series = [
+                { kind = "EventsNode", event = "cta_signup_clicked", name = "cta_signup_clicked", math = "total", custom_name = "Start for free", properties = local.story_button },
+                { kind = "EventsNode", event = "demo_opened", name = "demo_opened", math = "total", custom_name = "Book a call", properties = local.story_button },
+              ]
+              breakdownFilter = { breakdown = "source", breakdown_type = "event" }
+              trendsFilter    = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "demo_funnel"
+          name        = "Book a call: opened → requested → booked"
+          description = "From a story button: the demo form opened, the form was stored, a call was booked in the calendar. Within one day, split by button."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "FunnelsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_90d
+              series = [
+                { kind = "EventsNode", event = "demo_opened", name = "demo_opened", properties = local.story_button },
+                { kind = "EventsNode", event = "demo_requested", name = "demo_requested", properties = local.story_button },
+                { kind = "EventsNode", event = "demo_booked", name = "demo_booked", properties = local.story_button },
+              ]
+              breakdownFilter = { breakdown = "source", breakdown_type = "event" }
+              funnelsFilter   = { funnelVizType = "steps", funnelWindowInterval = 1, funnelWindowIntervalUnit = "day" }
+            }
+          }
+        },
+        {
+          key         = "signup_funnel"
+          name        = "Story visitor → signup (7-day window)"
+          description = "Visitors of a story who created an account within 7 days, split by the story they saw. A sign-up through Google before the visitor accepted cookies can lose the link to the visit."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "FunnelsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series = [
+                { kind = "EventsNode", event = "$pageview", name = "$pageview", custom_name = "Story page", properties = local.story_page },
+                { kind = "EventsNode", event = "user_signed_up", name = "user_signed_up" },
+              ]
+              breakdownFilter = { breakdown = "$pathname", breakdown_type = "event" }
+              funnelsFilter   = { funnelVizType = "steps", funnelWindowInterval = 7, funnelWindowIntervalUnit = "day" }
+            }
+          }
+        },
+        {
+          key         = "first_touch_signups"
+          name        = "Signups whose first page was a story"
+          description = "user_signed_up per week, split by the person's first page ($initial_pathname), for people who landed on a story."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_90d
+              interval           = "week"
+              series             = [{ kind = "EventsNode", event = "user_signed_up", name = "user_signed_up", math = "total" }]
+              properties         = [{ key = "$initial_pathname", value = "^/([a-z]{2}/)?stories", operator = "regex", type = "person" }]
+              breakdownFilter    = { breakdown = "$initial_pathname", breakdown_type = "person" }
+            }
+          }
+        },
+        {
+          key         = "utm_source"
+          name        = "Story visitors by UTM source"
+          description = "Unique story visitors in the last 30 days, split by utm_source (the ad platform or channel)."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series             = [{ kind = "EventsNode", event = "$pageview", name = "$pageview", math = "dau", properties = local.story_page }]
+              breakdownFilter    = { breakdown = "utm_source", breakdown_type = "event" }
+              trendsFilter       = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "utm_campaign"
+          name        = "Story visitors by UTM campaign"
+          description = "Unique story visitors in the last 30 days, split by utm_campaign (one per ad campaign)."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series             = [{ kind = "EventsNode", event = "$pageview", name = "$pageview", math = "dau", properties = local.story_page }]
+              breakdownFilter    = { breakdown = "utm_campaign", breakdown_type = "event" }
+              trendsFilter       = { display = "ActionsBarValue" }
             }
           }
         },

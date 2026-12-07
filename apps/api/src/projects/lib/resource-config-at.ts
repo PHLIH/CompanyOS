@@ -31,7 +31,7 @@ import { canonicalTreePath } from '../git/mirror';
 import type { ProjectConfigSummary } from '../git/types';
 import { configSourceFor, type ConfigManifestFile, type ConfigSource } from '../config-source';
 import { VOLUME_VERSION_ID } from '../config-source/volume';
-import { findConfigVolume, listConfigVersions } from '../config-volume';
+import { CONFIG_LIST_MAX_PAGES, findConfigVolume, listConfigVersions } from '../config-volume';
 import { lastGoodManifestCommit, parsesAsYaml } from '../manifest-io';
 import { sessionReadRef } from './session-read-ref';
 
@@ -44,6 +44,16 @@ export type DeclaredResources = {
   skills?: ReadonlyArray<{ name: string; path: string }>;
   opencodeDir?: string;
 };
+
+/**
+ * How every manifest here is read: a version that does not exist throws, and
+ * a compile a config volume read starts is a compile on a request path (a
+ * scope read): it lists each folder in at most `CONFIG_LIST_MAX_PAGES` pages,
+ * all its folders in at most `CONFIG_COMPILE_MAX_LIST_PAGES`, and reads at
+ * most `CONFIG_COMPILE_MAX_READ_BYTES` of files; past one of them the read
+ * throws, and the caller hides that version's paths.
+ */
+const AT_VERSION = { strictRef: true, maxListPages: CONFIG_LIST_MAX_PAGES } as const;
 
 /** A config that cannot decide the agent and skill scope; the message says why. The scope then fails closed. */
 export class UndecidedScopeError extends Error {
@@ -64,8 +74,14 @@ const READ_STATES: ReadonlySet<string> = new Set(['ok', 'issues', 'missing']);
  * manifest: imports that do not resolve (it reads the root file alone), a
  * legacy file that does not convert (it reads an empty manifest). The loader
  * lists them before every validation issue, so the issue limit never drops one.
+ *
+ * A function, not a module-level set: `git/config` and this module import each
+ * other (through the config source and held changes), so a module-level read
+ * of `LEGACY_SYNTAX_ISSUE_PATH` can run before `git/config` sets it.
  */
-const PARTIAL_READS: ReadonlySet<string> = new Set([MANIFEST_IMPORTS_KEY, LEGACY_SYNTAX_ISSUE_PATH]);
+function isPartialRead(path: string): boolean {
+  return path === MANIFEST_IMPORTS_KEY || path === LEGACY_SYNTAX_ISSUE_PATH;
+}
 
 /**
  * The resources the head config declares (`loadConfigWithFiles`), with the
@@ -75,7 +91,7 @@ const PARTIAL_READS: ReadonlySet<string> = new Set([MANIFEST_IMPORTS_KEY, LEGACY
  *   or `missing`);
  * - the ref it was read at does not resolve (`signals.refResolved` false):
  *   `missing` there is no answer;
- * - it was read in part ({@link PARTIAL_READS});
+ * - it was read in part ({@link isPartialRead});
  * - it does not parse, and the loader read no version that parses (repair mode);
  * - a declaration has a shape no reader takes ({@link scopeDeclarations}).
  * A manifest that does not parse decides by the last version that parses,
@@ -88,7 +104,7 @@ export function headDeclaredResources(
   const health = config.manifest_health;
   if (!READ_STATES.has(health.state)) throw new UndecidedScopeError(`the manifest was not read (${health.state})`);
   if (config.signals?.refResolved === false) throw new UndecidedScopeError('the ref the manifest was read at does not resolve');
-  const partial = health.issues.find((issue) => issue.severity === 'error' && PARTIAL_READS.has(issue.path));
+  const partial = health.issues.find((issue) => issue.severity === 'error' && isPartialRead(issue.path));
   if (partial) throw new UndecidedScopeError(`the manifest was read in part: ${partial.message}`);
   const syntaxError = health.issues.some((issue) => issue.path === MANIFEST_SYNTAX_ISSUE_PATH);
   if (syntaxError && Object.keys(config.manifest).length === 0) throw new UndecidedScopeError('the manifest does not parse, and no version that parses was read');
@@ -161,7 +177,7 @@ export async function declaredResourcesAt(
     return withKortixSkills(
       await resourcesAt(source, ref, (at) =>
         lastVolumeVersion(row.projectId, at, async (version) => {
-          const root = await source.readManifestAt(version, { strictRef: true, resolveImports: false });
+          const root = await source.readManifestAt(version, { ...AT_VERSION, resolveImports: false });
           return root && parsesAsYaml(root.content);
         }),
       ),
@@ -170,6 +186,19 @@ export async function declaredResourcesAt(
   const authed = await git();
   const sha = await resolveCommitSha(authed, await sessionReadRef(authed, ref));
   return withKortixSkills(await resourcesAt(configSourceFor(authed), sha, (at, path) => lastGoodManifestCommit(authed, path, at)));
+}
+
+/**
+ * The resources a compiled manifest file declares, as {@link declaredResourcesAt}
+ * answers a version: for a config that is no version, such as a held change's
+ * files compiled over the head (held-changes.ts). A null manifest declares the
+ * Kortix skills alone. Null for a root that is not YAML. Throws
+ * `UndecidedScopeError` when the file cannot decide the scope.
+ */
+export function declaredResourcesOf(found: ConfigManifestFile | null): DeclaredResources | null {
+  if (!found) return withKortixSkills({});
+  const raw = wholeDocument(found);
+  return raw && withKortixSkills(scopeDeclarations(raw, found.legacy?.opencodeDir));
 }
 
 /**
@@ -184,12 +213,12 @@ async function resourcesAt(
   at: string,
   lastParsing: (at: string, path: string) => Promise<string | null>,
 ): Promise<DeclaredResources> {
-  const found = await source.readManifestAt(at, { strictRef: true });
+  const found = await source.readManifestAt(at, AT_VERSION);
   if (!found) return {};
   const raw = wholeDocument(found);
   if (raw) return scopeDeclarations(raw, found.legacy?.opencodeDir);
   const good = await lastParsing(at, found.path);
-  const goodFound = good ? await source.readManifestAt(good, { strictRef: true }) : null;
+  const goodFound = good ? await source.readManifestAt(good, AT_VERSION) : null;
   const goodRaw = goodFound ? wholeDocument(goodFound) : null;
   if (!goodRaw) throw new UndecidedScopeError(`the manifest at ${at} does not parse, and no earlier version that parses was read`);
   return scopeDeclarations(goodRaw, goodFound?.legacy?.opencodeDir);

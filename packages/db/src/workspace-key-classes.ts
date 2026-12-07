@@ -215,6 +215,7 @@ export const WORKSPACE_KEY_CLASSES = {
     'chrome_grants',
     // A config volume's compiled config per version (Config Volume Plan P3.3, 2026-12-02).
     'config_compiled',
+    'config_git_exports',
     'config_release_failures',
     'config_release_heads',
     'config_releases',
@@ -251,6 +252,8 @@ export const WORKSPACE_KEY_CLASSES = {
     'room_members',
     'session_peer_messages',
     'session_tasks',
+    // Step timings of a session's boots and prompts (2026-12-07); deleted after 90 days.
+    'session_timings',
     'session_tool_approvals',
     'teams_pending_uploads',
     'trigger_watchers',

@@ -64,6 +64,12 @@ export const BOT_CONTEXT_KEYS = {
    * session starts (`botChildRuntimeContext`).
    */
   skills: 'kortix.bot.skills',
+  /**
+   * `true` on every child a Bot session starts (`botChildRuntimeContext`):
+   * kortixd gives the session `update_plan`, and its plan shows as the task's
+   * steps in the Bot's chat (`PUT …/sessions/:id/plan`).
+   */
+  task: 'kortix.bot.task',
 } as const;
 
 /** Every `BOT_CONTEXT_KEYS` key starts with this. */

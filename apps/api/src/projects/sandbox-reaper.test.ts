@@ -17,6 +17,14 @@ mock.module('./reaping/orphan-box-references', () => ({
 }));
 // `terminal` is a real provider answer (Platinum `failed`), so
 // the fixture has to be able to express it — see decideReconcile.
+let removalOutcome: 'recovered' | 'recovery-in-flight' | 'preserve-lost' = 'preserve-lost';
+let removalRecoveryCalls: string[] = [];
+mock.module('./reaping/parked-runtime-verification', () => ({
+  recoverRemovedParkedRuntime: async (row: unknown, externalId: string) => {
+    removalRecoveryCalls.push(externalId);
+    return { outcome: removalOutcome, row };
+  },
+}));
 let statusByExternal: Record<
   string,
   'running' | 'stopped' | 'removed' | 'terminal' | 'unknown'
@@ -25,6 +33,7 @@ let stopErrorByExternal: Record<string, Error> = {};
 let stops: string[] = [];
 let stopsByProvider: Array<{ provider: string; externalId: string }> = [];
 let managedBoxes: Array<{ externalId: string; createdAt: Date | null }> = [];
+let managedListings = 0;
 let cacheInvalidations: string[] = [];
 let pausedCompute: string[] = [];
 let endedCompute: string[] = [];
@@ -364,7 +373,10 @@ mock.module('../platform/providers', () => ({
       const err = lifecycleRenewErrorByExternal[externalId];
       if (err) throw err;
     },
-    listManagedRunningSandboxes: async () => managedBoxes,
+    listManagedRunningSandboxes: async () => {
+      managedListings += 1;
+      return managedBoxes;
+    },
   }),
 }));
 
@@ -401,6 +413,7 @@ const {
   hasFailedRuntimeStart,
   reconcileOrphanComputeSessions,
   reapOrphanProviderBoxes,
+  resetOrphanPassClockForTests,
   reconcileStuckActiveSessions,
   observeSandboxTurn,
 } = sandboxReaper;
@@ -518,6 +531,8 @@ const HOUR = 3_600_000;
 
 beforeEach(() => {
   candidates = [];
+  removalOutcome = 'preserve-lost';
+  removalRecoveryCalls = [];
   appRuntimeKeepRows = [];
   monitorKeepRows = [];
   freshReference = async () => false;
@@ -3224,6 +3239,21 @@ describe('reapAndReconcileSandboxes — the one rule: deadline_at <= now', () =>
     expect(pausedCompute).toEqual([]);
   });
 
+  for (const outcome of ['recovered', 'recovery-in-flight'] as const) {
+    test(`a removed active runtime is not condemned when recovery is ${outcome}`, async () => {
+      candidates = [candidate({ provider: 'platinum' })];
+      statusByExternal['ext-1'] = 'removed';
+      removalOutcome = outcome;
+
+      const result = await reapAndReconcileSandboxes(NOW);
+
+      expect(removalRecoveryCalls).toEqual(['ext-1']);
+      expect(endedCompute).toEqual([]);
+      expect(result.billingClosed).toBe(0);
+      expect(rowUpdates()).toEqual([]);
+    });
+  }
+
   test('provider-removed preserves the established external identity', async () => {
     candidates = [candidate()];
     statusByExternal['ext-1'] = 'removed';
@@ -3231,6 +3261,7 @@ describe('reapAndReconcileSandboxes — the one rule: deadline_at <= now', () =>
     const r = await reapAndReconcileSandboxes(NOW);
 
     expect(r.reconciled).toBe(1);
+    expect(removalRecoveryCalls).toEqual(['ext-1']);
     expect(endedCompute).toEqual(['sb-1']);
     const sbUpdate = updateCalls.find((c) => c.table === sessionSandboxes);
     expect(sbUpdate?.updates.status).toBe('stopped');
@@ -3249,6 +3280,7 @@ describe('reapAndReconcileSandboxes — the one rule: deadline_at <= now', () =>
 
     expect(r.reconciled).toBe(1);
     expect(statusCalls).toEqual([]);
+    expect(removalRecoveryCalls).toEqual([]);
     expect(endedCompute).toEqual(['sb-1']);
     expect(updateCalls.find((c) => c.table === sessionSandboxes)?.updates.status).toBe('stopped');
     expect(stops).toEqual([]);
@@ -3298,6 +3330,8 @@ describe('reapAndReconcileSandboxes — the one rule: deadline_at <= now', () =>
 // ── orphan-box reaper: stops provider boxes the DB sweep can't see ────────────
 describe('reapOrphanProviderBoxes', () => {
   const NOW2 = new Date('2026-06-21T12:00:00Z');
+  // Each test is its own pass; the 15-minute pass interval has its own test below.
+  beforeEach(() => resetOrphanPassClockForTests());
   const hoursAgo = (h: number) => new Date(NOW2.getTime() - h * 3_600_000);
 
   test('keeps monitor boxes', async () => {
@@ -3345,6 +3379,19 @@ describe('reapOrphanProviderBoxes', () => {
     expect(r.orphans).toBe(2);
     expect(r.stopped).toBe(2);
     expect(r.errors).toBe(0);
+  });
+
+  test('lists the org at most every 15 minutes: the 5-minute maintenance cycle in between skips the pass', async () => {
+    candidates = [];
+    managedBoxes = [{ externalId: 'orphan-late', createdAt: hoursAgo(10) }];
+    const at = (minutes: number) => new Date(NOW2.getTime() + minutes * 60_000);
+    managedListings = 0;
+    expect((await reapOrphanProviderBoxes(at(0))).listed).toBe(1);
+    expect(await reapOrphanProviderBoxes(at(5))).toMatchObject({ listed: 0, stopped: 0 });
+    expect(await reapOrphanProviderBoxes(at(10))).toMatchObject({ listed: 0, stopped: 0 });
+    expect(managedListings).toBe(1);
+    expect((await reapOrphanProviderBoxes(at(15))).listed).toBe(1);
+    expect(managedListings).toBe(2);
   });
 
   test('continues past a stop failure (bad box never sinks the sweep)', async () => {

@@ -53,7 +53,7 @@ import { accountMayUseManagedModels } from '../../billing/services/entitlements'
 import { DEFAULT_AGENT_SENTINEL } from '../agents';
 import { admitSessionSharingChange } from '../lib/session-model-keys';
 import { callerKortixSessionId } from '../../middleware/caller-session';
-import { loadLifecycleSession } from './lib/route-bindings';
+import { loadLifecycleSession, readOnlySessionResponse } from './lib/route-bindings';
 import { projectReadView } from '../lib/project-read-view';
 import { getImpersonationContext } from '../../shared/impersonation';
 import { peekSessionListPollEtag, storeSessionListPollEtag } from '../lib/session-list-poll-memo';
@@ -65,6 +65,8 @@ import {
   PATCH_SERVER_MANAGED_SESSION_METADATA_KEYS,
   SERVER_MANAGED_SESSION_METADATA_KEYS,
 } from '../lib/session-metadata-keys';
+import { mayPromptSessions } from '../../notifications/access';
+import { SESSION_INBOUND_KEY } from '@kortix/api-contract/multi-agent';
 import { loadSessionUserStates } from '../lib/session-user-state';
 import { personUserId } from './session-watch';
 import { collectMessageLinksInBackground } from '../lib/project-space-links';
@@ -109,6 +111,7 @@ async function sessionReadResponse(c: Context<AppEnv>, projectId: string, sessio
     peerRead: true,
     triggerReaderRead: true,
     personRead: true,
+    oversight: true,
   });
   if (!visible) {
     const refusal = await agentSessionReadRefusal(loaded, sessionId, callerKortixSessionId(c));
@@ -781,6 +784,8 @@ export function registerProjectSessionsRoutes(): void {
       'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Set who can see a session',
+      description:
+        'A personal drive leaves the sandbox of the session, and of each session it started, before a share is written: 409 `PERSONAL_DRIVE_DETACH_FAILED` when one stays, and the session stays private. A session that started a chain of more than 32 sessions: 409 `SESSION_CHAIN_TOO_DEEP`, and the session stays private. Once another person could reach a session, it never mounts its creator\'s personal folders again, even after it is made private.',
       ...auth,
         request: {
           params: z.object({ workspaceId: z.string(), sessionId: z.string() }),
@@ -806,7 +811,7 @@ export function registerProjectSessionsRoutes(): void {
     if (!loaded) return c.json({ error: 'Not found' }, 404);
 
     const visible = await loadVisibleSession(loaded, sessionId, c.get('sessionId') ?? null, callerKortixSessionId(c));
-    if (!visible) return c.json({ error: 'Not found' }, 404);
+    if (!visible) return (await readOnlySessionResponse(c, loaded, sessionId, 'change the sharing of')) ?? c.json({ error: 'Not found' }, 404);
     // Owner-governed, NOT manager-tier — see mayManageSessionSharing. A manager
     // cannot read another human's private session, so letting them rewrite its
     // visibility would hand them the content the read gate just denied.
@@ -922,11 +927,25 @@ export function registerProjectSessionsRoutes(): void {
       }
     }
 
-    // Others prompt a shared session, and a personal drive is its owner's alone:
-    // it leaves the running sandbox first, or the session stays private.
-    if (intent.mode !== 'private') {
+    // Others prompt a shared session, and through its agent the sessions it
+    // started, and a personal drive is its owner's alone: it leaves the running
+    // sandboxes of the session and of the sessions it started first, or the
+    // session stays private. A box
+    // being created reads the share before its row records the mounts
+    // (drives/service.ts `widenSessionReach`, `recordBootedBox`).
+    const share = () => setSessionSharing(sessionId, intent);
+    if (intent.mode === 'private') {
+      await share();
+    } else {
       const { detachPersonalDrives } = await import('../../drives/service');
-      if (!(await detachPersonalDrives(sessionId))) {
+      const refused = await detachPersonalDrives(projectId, sessionId, share);
+      if (refused === 'session_chain_too_deep') {
+        return c.json(
+          { error: 'This session started a chain of more than 32 sessions, so it was not shared.', code: 'SESSION_CHAIN_TOO_DEEP' },
+          409,
+        );
+      }
+      if (refused) {
         return c.json(
           {
             error: 'Your personal drive could not be removed from this session. Try again in a moment.',
@@ -936,8 +955,6 @@ export function registerProjectSessionsRoutes(): void {
         );
       }
     }
-
-    await setSessionSharing(sessionId, intent);
     // "Shared with you" for the people this change newly names (KRTX-1742).
     // `visible.grants` and `visible.row.visibility` were read BEFORE the change.
     // Fire-and-forget: it never throws and never delays or fails the share.
@@ -983,12 +1000,12 @@ export function registerProjectSessionsRoutes(): void {
           body: { content: { 'application/json': { schema: lenientBody({
               name: z.string().optional().openapi({ description: 'New display name. Empty string or null clears the rename.' }),
               labels: z.array(z.string()).optional().openapi({ description: 'Replaces the session labels. Each is trimmed, 1..64 characters; at most 20; duplicates drop. [] clears them.' }),
-              metadata: z.record(z.string(), z.any()).optional().openapi({ description: 'Keys merged into the session metadata; a null value removes that key. Server-managed keys are rejected. At most 16,384 characters of JSON.' }),
+              metadata: z.record(z.string(), z.any()).optional().openapi({ description: 'Keys merged into the session metadata; a null value removes that key. Server-managed keys are rejected. `initial_prompt` is set by the creator of the session only (403 `session_owner_only`), with the right to prompt it (403 `session_prompt_forbidden`), on a session that has not started (409 `session_started`). `inbound` is the decision of a person: a session credential gets 403 `person_only`. At most 16,384 characters of JSON.' }),
             }) } } },
         },
       responses: {
           200: json(SessionSchema, 'The updated session'),
-          ...errors(400, 403, 404),
+          ...errors(400, 403, 404, 409, 502),
       },
     }),
     async (c) => {
@@ -1052,14 +1069,48 @@ export function registerProjectSessionsRoutes(): void {
         ? (body.metadata as Record<string, unknown>)
         : null;
 
-    const visible = await loadVisibleSession(loaded, sessionId, c.get('sessionId') ?? null, callerKortixSessionId(c));
-    if (!visible) return c.json({ error: 'Not found' }, 404);
+    // A rename exposes no content: account session oversight opens it, and
+    // nothing else. Labels and metadata change what the session's people see
+    // and what the server decides for it (`inbound`, `agent_handle`), so a
+    // caller who reaches the session only through oversight gets 403
+    // `session_read_only` for any field but `name`, and nothing changes.
+    const renameOnly = Object.keys(body).every((field) => field === 'name');
+    const visible = await loadVisibleSession(loaded, sessionId, c.get('sessionId') ?? null, callerKortixSessionId(c), { oversight: renameOnly });
+    if (!visible) return (await readOnlySessionResponse(c, loaded, sessionId, 'change the labels or metadata of')) ?? c.json({ error: 'Not found' }, 404);
 
     // Seeing a session is not owning it: an owner-managed key changes what the
     // server decides for this session, so only its creator or its own token may set it.
     const ownerKey = metadata && OWNER_MANAGED_SESSION_METADATA_KEYS.find((key) => hasOwn(metadata, key));
     if (ownerKey && loaded.userId !== visible.row.createdBy && callerKortixSessionId(c) !== sessionId) {
       return c.json({ error: `metadata key ${ownerKey} can be set only by the session's owner or the session itself` }, 403);
+    }
+
+    // Only the session's person decides who may message it: its own route
+    // (`PUT …/inbound`) answers `person_only` to a session credential, and so
+    // does this one, for the session's own token too.
+    if (metadata && hasOwn(metadata, SESSION_INBOUND_KEY) && callerKortixSessionId(c) !== null) {
+      return c.json({ error: "Only the session's person decides who may message it", code: 'person_only' }, 403);
+    }
+
+    // `initial_prompt` is the session's first user turn: its first box claims
+    // it at boot (session-open-provision.ts) and runs it under the credential
+    // of whoever opens that box, not of the key's writer. So only the session's
+    // creator writes it, as only the creator sets the owner-managed keys, and
+    // with the right to prompt (`mayPromptSessions`); another member prompts
+    // the session once it runs. A session whose runtime exists ran its first
+    // turn; the key would only rewrite what the transcript shows as that turn
+    // (sent-prompts.ts), so it is refused.
+    if (metadata && hasOwn(metadata, 'initial_prompt')) {
+      if (loaded.userId !== visible.row.createdBy) {
+        return c.json({ error: "Only the session's creator sets its first prompt; prompt it once it runs", code: 'session_owner_only' }, 403);
+      }
+      const mayPrompt = (await mayPromptSessions(loaded.userId, loaded.row.accountId, [sessionId])).has(sessionId);
+      if (!mayPrompt) {
+        return c.json({ error: "Only a person who may prompt this session can set its first prompt", code: 'session_prompt_forbidden' }, 403);
+      }
+      if (visible.row.runtimeSessionId !== null) {
+        return c.json({ error: 'This session has started: its first prompt is fixed', code: 'session_started' }, 409);
+      }
     }
 
     const updates: Partial<typeof projectSessions.$inferInsert> = { updatedAt: new Date() };

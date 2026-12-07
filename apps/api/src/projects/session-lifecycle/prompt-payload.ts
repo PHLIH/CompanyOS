@@ -212,6 +212,9 @@ export interface QueuedContinueSessionPayload {
   /** The Kortix session whose agent sent this prompt. Absent when a person
    *  sent it. Set by the server from the caller's credential, never the body. */
   authorSessionId?: string;
+  /** A notice batch (session-notice-batch.ts): every session whose notice it
+   *  carries. `authorSessionId` names only the first notice's. */
+  noticeAuthorSessionIds?: string[];
   /** Deliver as `noReply`: the message joins the transcript and no
    *  turn starts. The first message of a conversation with people. */
   noReply?: boolean;

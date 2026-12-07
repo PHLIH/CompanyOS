@@ -155,8 +155,35 @@ const DURABLE_ACCESS_PATHS = [
   // login, App deploys.
   '/v1/projects/p1/sandbox-templates/t1/build',
   '/v1/projects/p1/change-requests/cr1/merge',
+  // A revert pushes a commit that rewrites the same files on the base branch, as a merge does.
+  '/v1/projects/p1/change-requests/cr1/revert',
   '/v1/projects/p1/oauth/codex/start',
   '/v1/projects/p1/apps',
+  // Config versions: a change, a restore or a revert saves `kortix.yaml` and
+  // the config files as a new version at once, as a change-request merge does.
+  '/v1/projects/p1/config/changes',
+  '/v1/projects/p1/config/restore',
+  '/v1/projects/p1/config/versions/vc_x/revert',
+  // The file editor writes any file, kortix.yaml included: a commit, or a new config version.
+  '/v1/projects/p1/files/content',
+  // Every other route that writes the config: the agent editor (a whole agent block, its permissions
+  // included), the default agent, the skills form, a connector's catalog install and move, the export settings.
+  '/v1/projects/p1/agents/a1/config',
+  '/v1/projects/p1/default-agent',
+  '/v1/projects/p1/skills',
+  '/v1/projects/p1/skills/remove',
+  '/v1/projects/p1/config/export',
+  '/v1/projects/p1/config/export/run',
+  '/v1/projects/p1/connectors/c1/move',
+  '/v1/connectors/projects/p1/discover/install',
+  // Every git write: a collaborator invite (push access to the repository), a provider connect, a repository
+  // created on the provider, a migration, a repository replacement, a stored git credential.
+  '/v1/projects/p1/git/collaborators',
+  '/v1/projects/p1/git/providers/github/connect',
+  '/v1/projects/p1/git/providers/github/repositories',
+  '/v1/projects/p1/git/migrate',
+  '/v1/projects/p1/git/repository',
+  '/v1/projects/p1/git-credential',
   // Machine credentials minted per workspace or account.
   `${ACC_PREFIX}/iam/service-accounts`,
   '/v1/projects/p1/cli-token',
@@ -417,6 +444,18 @@ describe('decideImpersonation', () => {
       ['/v1/projects/p1', 'POST'],
       ['/v1/projects/p1/apps/a1/access-session', 'POST'],
       ['/v1/projects/p1/change-requests/cr1/close', 'POST'],
+      // Reading config versions and files creates nothing.
+      ['/v1/projects/p1/config/versions', 'GET'],
+      ['/v1/projects/p1/config/versions/vc_x', 'GET'],
+      ['/v1/projects/p1/files/content', 'GET'],
+      ['/v1/projects/p1/files', 'GET'],
+      ['/v1/projects/p1/agents/a1/config', 'GET'],
+      ['/v1/projects/p1/skills', 'GET'],
+      ['/v1/projects/p1/config/export', 'GET'],
+      ['/v1/accounts/a1', 'GET'],
+      ['/v1/projects/p1/git/connection', 'GET'],
+      ['/v1/projects/p1/git/collaborators', 'GET'],
+      ['/v1/projects/p1/git/providers', 'GET'],
       // The web app's permission probe: a read sent as POST. Refusing it 403s
       // every page the operator opens and toasts "Impersonation grant is not valid".
       ['/v1/accounts/a1/iam/members/u1/effective:batch', 'POST'],
@@ -717,6 +756,37 @@ describe('applyImpersonation', () => {
   test('an impersonated request may not mint a durable credential', async () => {
     await expectDenied({ header: GRANT, path: '/v1/accounts/tokens', method: 'POST' });
     await expectDenied({ header: GRANT, path: '/v1/projects/p1/cli-token', method: 'POST' });
+  });
+
+  test('an impersonated request may not save a config version: 403 on each write, the file editor included, on both spellings, before the handler runs', async () => {
+    for (const prefix of ['/v1/projects/p1', '/v1/workspaces/p1']) {
+      for (const leaf of ['config/changes', 'config/restore', 'config/versions/vc_x/revert', 'skills', 'skills/remove', 'config/export/run', 'connectors/c1/move', 'change-requests/cr1/revert']) {
+        await expectDenied({ header: GRANT, path: `${prefix}/${leaf}`, method: 'POST' });
+      }
+      for (const leaf of ['files/content', 'agents/a1/config', 'default-agent', 'config/export']) {
+        await expectDenied({ header: GRANT, path: `${prefix}/${leaf}`, method: 'PUT' });
+      }
+      // Every git write, the same on both spellings.
+      for (const leaf of ['git/collaborators', 'git/providers/github/connect', 'git/providers/github/repositories', 'git/migrate']) {
+        await expectDenied({ header: GRANT, path: `${prefix}/${leaf}`, method: 'POST' });
+      }
+      for (const leaf of ['git/repository', 'git-credential']) {
+        await expectDenied({ header: GRANT, path: `${prefix}/${leaf}`, method: 'PUT' });
+      }
+    }
+    // The account rename renames the account's one workspace in its config; the catalog install adds a connector.
+    await expectDenied({ header: GRANT, path: '/v1/accounts/a1', method: 'PATCH' });
+    for (const prefix of ['/v1/connectors/projects/p1', '/v1/connectors/workspaces/p1']) {
+      await expectDenied({ header: GRANT, path: `${prefix}/discover/install`, method: 'POST' });
+    }
+    // The handler is the only code that saves: it never ran.
+    expect(state.handlerRan).toBe(0);
+    // Reading a version and a file stays open.
+    const read = await run({ header: GRANT, path: '/v1/workspaces/p1/config/versions/vc_x' });
+    expect(read.ok).toBe(true);
+    const file = await run({ header: GRANT, path: '/v1/workspaces/p1/files/content' });
+    expect(file.ok).toBe(true);
+    expect(state.handlerRan).toBe(2);
   });
 
   test('an impersonated request gets 403 on every Browser account write, and its reads still run', async () => {

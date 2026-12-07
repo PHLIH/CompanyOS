@@ -1,3 +1,4 @@
+import { getTranslations } from '@/i18n/get-translations';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { markSessionCookiesHttpOnly, toPublicSession } from '@/lib/auth/server-session';
@@ -21,20 +22,21 @@ const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 
 export async function POST(request: NextRequest) {
+  const t = await getTranslations('auth.routeErrors');
   if (!sameOriginRequest(request)) {
-    return NextResponse.json({ error: { message: 'Cross-site request refused' } }, { status: 403, headers: NO_STORE });
+    return NextResponse.json({ error: { message: t('crossSite') } }, { status: 403, headers: NO_STORE });
   }
   let body: { factorId?: unknown; challengeId?: unknown; code?: unknown };
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: { message: 'Invalid request' } }, { status: 400, headers: NO_STORE });
+    return NextResponse.json({ error: { message: t('invalidRequest') } }, { status: 400, headers: NO_STORE });
   }
   const factorId = text(body.factorId);
   const code = text(body.code);
   const challengeId = text(body.challengeId);
   if (!factorId || !code) {
-    return NextResponse.json({ error: { message: 'Invalid request' } }, { status: 400, headers: NO_STORE });
+    return NextResponse.json({ error: { message: t('invalidRequest') } }, { status: 400, headers: NO_STORE });
   }
 
   const supabase = await createClient();
@@ -50,7 +52,7 @@ export async function POST(request: NextRequest) {
 
   const { data } = await supabase.auth.getSession();
   if (!data.session) {
-    return NextResponse.json({ error: { message: 'No session after verification' } }, { status: 401, headers: NO_STORE });
+    return NextResponse.json({ error: { message: t('missingSession') } }, { status: 401, headers: NO_STORE });
   }
   await markSessionCookiesHttpOnly();
   return NextResponse.json({ session: toPublicSession(data.session) }, { headers: NO_STORE });

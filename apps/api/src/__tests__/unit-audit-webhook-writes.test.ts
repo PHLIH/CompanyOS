@@ -86,7 +86,8 @@ mock.module('../iam/actor', () => ({
   isAgentSessionToken: (_actor: Actor, _binding: TokenBinding | null): boolean => false,
   credentialAgentGrant: (_actor: Actor) => null,
   credentialOnBehalfOf: (_actor: Actor): string | null => null,
-  loadTokenBinding: async (_tokenId: string): Promise<TokenBinding | null> => null,
+  // projects/lib/session-token-grant.ts calls loadTokenBinding.invalidate; inert in this suite.
+  loadTokenBinding: Object.assign(async (_tokenId: string): Promise<TokenBinding | null> => null, { invalidate: () => {}, clear: () => {} }),
   tokenCredential: async (tokenId: string, _accountId: string, _sessionId: string | null): Promise<Credential> => ({ kind: 'pat', tokenId, projectId: null }),
   pendingPrincipalId: (email: string): string => `pending:${email.trim().toLowerCase()}`,
 }));

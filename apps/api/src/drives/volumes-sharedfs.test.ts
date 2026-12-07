@@ -127,7 +127,10 @@ async function fakeStorage(path: string, init: RequestInit = {}): Promise<Respon
   return refuse(404, 'not_found');
 }
 
+// Spread the real module: a hand-listed stub loses every export added later.
+const realPlatinum = await import('../shared/platinum');
 mock.module('../shared/platinum', () => ({
+  ...realPlatinum,
   isPlatinumConfigured: () => true,
   platinumRegionControlPlane: () => null,
   platinumFetch: fakeStorage,

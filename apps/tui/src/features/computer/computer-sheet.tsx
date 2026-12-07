@@ -46,18 +46,22 @@ export function ComputerOfferSheet({
   onConnect,
   onNotNow,
   onDismiss,
+  promptEmpty = true,
 }: {
   width: number;
   onConnect(): void;
   onNotNow(): void;
   /** The person started typing: the offer steps aside for this run. */
   onDismiss(): void;
+  /** The prompt has no text. Enter over a draft sends the draft, never connects. */
+  promptEmpty?: boolean;
 }) {
   // A hint, not a dialog: the prompt input keeps the keyboard. Typing or
   // pasting moves the offer out of the way and the key still reaches the input,
   // so Enter afterwards sends the prompt instead of connecting.
   useKeyboard((key) => {
     if (key.name === 'return') {
+      if (!promptEmpty) return onDismiss();
       key.preventDefault();
       onConnect();
       return;

@@ -257,6 +257,8 @@ export const agentSegmentOf = (layer: Pick<Layer, 'root' | 'agentFolder'>) => (l
  * how many other files (not pages, not hidden) the folder holds.
  */
 export async function layerFiles(layer: Layer): Promise<{ pages: PageFile[]; otherFiles: number }> {
+  // Workspace memory before its import: empty, whatever a person put in the folder first.
+  if (layer.notImported) return { pages: [], otherFiles: 0 };
   const entries = await volumeOps().list(layer.drive, layer.root);
   const pages: PageFile[] = [];
   let otherFiles = 0;
@@ -349,7 +351,7 @@ export async function layerView(layer: Layer): Promise<MemoryLayer> {
 /** A page path of the layer: 404 for a path that is not one of its pages. */
 export function pagePath(layer: Layer, rel: string): string {
   const path = `${layer.root}/${rel}`;
-  if (!safeRel(rel) || !isPageRel(rel) || layer.skip.some((folder) => pathWithinFolder(path, folder))) throw notFound();
+  if (layer.notImported || !safeRel(rel) || !isPageRel(rel) || layer.skip.some((folder) => pathWithinFolder(path, folder))) throw notFound();
   return path;
 }
 

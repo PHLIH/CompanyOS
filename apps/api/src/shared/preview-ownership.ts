@@ -27,7 +27,6 @@ import {
 } from '../connectors/share';
 import { authorize } from '../iam';
 import { actorForServiceAccount, actorForUser } from '../iam/actor';
-import { hasAccountSessionOversight } from '../iam/session-oversight';
 import { accountMembers, projectSessions, serviceAccounts, sessionSandboxes } from '@kortix/db';
 import { and, eq, or, sql } from 'drizzle-orm';
 import type { KortixUserContext } from './kortix-user-context';
@@ -213,22 +212,9 @@ async function readSandboxSessionAccess(
     if (!allowed && input.spawnAncestorRead && spaceVisible) {
       allowed = await input.spawnAncestorRead();
     }
-    // Account session oversight — the same rule `loadVisibleSession` applies,
-    // so an admin who may open a session's transcript may also reach its
-    // runtime. Human credentials only.
-    if (
-      !allowed &&
-      input.boundCredentialSessionId === null &&
-      (await hasAccountSessionOversight(input.userId, input.accountId))
-    ) {
-      allowed = isProjectSessionVisibleTo(visibility, row.createdBy, grants, subject, ownership, {
-        metadata: row.metadata,
-        initiatorType: row.initiatorType,
-        canManageProject: managerVerdict.allowed,
-        accountSessionOversight: true,
-        spaceVisible,
-      });
-    }
+    // Account session oversight never opens the box: oversight reads the chat
+    // only (`SessionReadOptions.oversight`), and the box holds the creator's
+    // files, secrets and runtime.
     // A Space the caller sees shares the sessions in it: the same rule
     // `loadVisibleSession` applies, so who may open the transcript may reach
     // its runtime. Never across a hidden channel or to a sibling backend session.

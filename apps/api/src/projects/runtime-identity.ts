@@ -141,6 +141,7 @@ export async function claimInPlaceRuntimeRecovery(
     },
     guard: and(
       eq(sessionSandboxes.externalId, externalId),
+      noLiveStopClaim(now),
       sql`CASE WHEN jsonb_typeof(${sessionSandboxes.metadata}->'runtimeRecoveryLeaseExpiresAtMs') = 'number' THEN (${sessionSandboxes.metadata}->>'runtimeRecoveryLeaseExpiresAtMs')::numeric ELSE 0 END < ${now.getTime()}`,
     ),
   });

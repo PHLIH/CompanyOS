@@ -81,7 +81,16 @@ type NoticePayload = {
   parts?: { type: string; text: string; synthetic?: boolean }[];
   noticeBatch?: boolean;
   noticeKeys?: string[];
+  /** Every session whose notice the batch carries: `authorSessionId` names only the first notice's. */
+  noticeAuthorSessionIds?: string[];
 };
+
+/** The batch's author sessions with `author` added, each once. */
+function noticeAuthors(seen: string[] | undefined, author: string | null | undefined): string[] {
+  const out = [...(seen ?? [])];
+  if (author && !out.includes(author)) out.push(author);
+  return out;
+}
 
 /** Enqueue one notice, appended to the session's waiting notice row when one exists. */
 export async function enqueueSessionNotice(notice: SessionNotice): Promise<EnqueuedNotice> {
@@ -126,6 +135,8 @@ export async function enqueueSessionNotice(notice: SessionNotice): Promise<Enque
         text,
         parts: [{ type: 'text', text, synthetic: true }],
         noticeKeys: [...(payload.noticeKeys ?? []), notice.key],
+        // Every session whose text the batch carries decides the turn's reach mark (`deliveryAuthorSessions`).
+        noticeAuthorSessionIds: noticeAuthors(payload.noticeAuthorSessionIds, notice.authorSessionId),
       };
       await tx.update(sessionLifecycleCommands)
         .set({ payload: next as Record<string, unknown>, updatedAt: new Date() })
@@ -152,7 +163,7 @@ export async function enqueueSessionNotice(notice: SessionNotice): Promise<Enque
       availableAt: new Date(Date.now() + holdMs),
     });
     await tx.insert(sessionLifecycleCommands)
-      .values({ ...values, payload: { ...values.payload, noticeBatch: true, noticeKeys: [notice.key] } })
+      .values({ ...values, payload: { ...values.payload, noticeBatch: true, noticeKeys: [notice.key], noticeAuthorSessionIds: noticeAuthors([], notice.authorSessionId) } })
       .onConflictDoNothing({ target: sessionLifecycleCommands.idempotencyKey });
     return { rowKey: notice.key, deduped: false, coalesced: false };
   });

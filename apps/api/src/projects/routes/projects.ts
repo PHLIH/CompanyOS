@@ -460,7 +460,10 @@ export function registerProjectsRoutes(): void {
       tags: ['projects'],
       summary: 'Create a project with a new managed repository',
       description:
-        'Create a project with a new managed repository. Send an Idempotency-Key header to make retries safe.',
+        'Create a project with a new managed repository. Send an Idempotency-Key header to make retries safe. ' +
+        'A server with no managed Git backend and config volumes on (`KORTIX_CONFIG_VOLUMES=on`) creates the project with no repository: ' +
+        'the starter config is the first version of its config volume, and `repo_url` is empty. ' +
+        'There, `provider` or `seed_starter: false` answers 503, as on a server without config volumes.',
       ...auth,
         request: {
           body: { content: { 'application/json': { schema: lenientBody({
@@ -523,6 +526,9 @@ export function registerProjectsRoutes(): void {
       'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Create a project with a new managed repository (streamed progress)',
+      description:
+        'POST /provision with its phases streamed as Server-Sent Events. ' +
+        'A server with no managed Git backend and config volumes on creates the project with no repository, as POST /provision does.',
       ...auth,
         request: {
           body: { content: { 'application/json': { schema: lenientBody({

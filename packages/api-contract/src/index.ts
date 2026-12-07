@@ -93,8 +93,6 @@ export const FeatureFlagMapSchema = z.object({
   platinum_browser: z.boolean(),
   /** Library: Apps and artifacts in one page at /apps. Client-only, off by default. */
   library: z.boolean(),
-  /** Desktop toolbar: the desktop app's title bar holds the sidebar toggle with Back and Forward. Client-only, off by default. */
-  desktop_toolbar: z.boolean(),
   /** Untrusted sessions: a session that read a message from outside the workspace asks a person before every write. Off by default. */
   untrusted_sessions: z.boolean(),
 });
@@ -251,6 +249,8 @@ export const ProjectSchema = z.object({
     pooled_provider_secrets: z.literal(true).optional(),
     /** Not a flag since 2026-11-23 (every project can set a secret's exposure to enforced: a handle in the sandbox, the value substituted only on approved hosts); always `true` for older SDK, web and CLI clients. */
     secrets_egress: z.literal(true).optional(),
+    /** Not a flag since 2026-12-07 (the desktop title-bar toolbar is on for every project); always `true` for older SDK and web clients. */
+    desktop_toolbar: z.literal(true).optional(),
     /** Not a flag since 2026-11-03 (warm sessions were removed); always `false` for older SDK, web and mobile clients, which pre-create a session only while it is true. */
     warm_sessions: z.literal(false).optional(),
     /** Not a flag since 2026-11-02 (every project has a Drive); `true` wherever the platform stores a Drive (Platinum), for older SDK, CLI and hosts. */

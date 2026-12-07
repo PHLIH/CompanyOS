@@ -254,7 +254,7 @@ export function openSessionEventStream(args: OpenSessionEventStreamArgs): Readab
       // receiving it.
       const stopAccessRecheck = recheckStreamAccess(
         sessionStreamAccessCheck(loaded.row.projectId, sessionId, async () => {
-          const still = await loadVisibleSession(loaded, sessionId, callerSessionId, callerSessionId);
+          const still = await loadVisibleSession(loaded, sessionId, callerSessionId, callerSessionId, { oversight: true });
           return Boolean(still && !sessionIsTombstoned(still.row));
         }),
         () => {

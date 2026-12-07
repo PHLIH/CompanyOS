@@ -289,9 +289,10 @@ The pattern has four parts:
 Start from the template, then edit one function:
 
 ```bash
-kortix apps launch --template watcher --name status-watch   # apps/status-watch/: runner.js, watch.js, Dockerfile; deployed on demand
-# edit apps/status-watch/watch.js: check() returns what is true now, [{ name, data }]
-kortix apps deploy apps/status-watch
+kortix apps launch --template watcher --name status-watch   # runner.js, watch.js, Dockerfile in the source folder; deployed on demand
+SRC=$(kortix apps source status-watch)   # apps/status-watch in the checkout, Apps/status-watch in the project folder
+# edit $SRC/watch.js: check() returns what is true now, [{ name, data }]
+kortix apps deploy --manifest-app status-watch   # no path: the source folder, without node_modules; its source is recorded
 kortix triggers add "The status page changed. Tell the person in one line what changed." \
   --on app --app status-watch --expect-event-within 1h
 kortix apps events emit status-watch status.changed --data '{"status":"Test"}' --wait

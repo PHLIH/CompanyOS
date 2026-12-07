@@ -105,6 +105,9 @@ mock.module('../../lib/on-behalf-of', () => ({
     input.source?.startsWith('trigger:') ? null : undefined,
   clearSessionOnBehalfOfForPrompt: async () => true,
   bindSessionTurnIdentity: async () => true,
+  markSessionReachedByTurn: async () => false,
+  dropCreatorFoldersOfMarkedSession: async () => undefined,
+  deliveryAuthorSessions: () => [],
 }));
 
 mock.module('../actor', () => ({

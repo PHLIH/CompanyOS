@@ -2,7 +2,7 @@
 
 import { getSessionLogPage, type BotRun, type SessionLogMessage } from '@kortix/sdk';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { uiRoutes } from '../../lib/routes';
@@ -17,6 +17,7 @@ const PAGE_LIMIT = 500;
 /** Pages read for one older session, at most: 10 × 500 messages. */
 const MAX_PAGES = 10;
 const NO_KEYS: ReadonlySet<string> = new Set();
+const NO_RUNS: readonly BotRun[] = [];
 
 /** Every stored message of one session's root thread, oldest first. Read from the API's store: the sandbox may be gone. */
 async function readSession(projectId: string, sessionId: string): Promise<SessionLogMessage[]> {
@@ -91,14 +92,18 @@ export function BotEarlierSessions({
   const failed = query.isError && !busy;
 
   // Oldest at the top: the pages load newest first.
-  const sessions = useMemo(
-    () =>
-      [...loaded].reverse().map((page) => ({
-        sessionId: page.sessionId,
-        rows: conversationRows(withTasks(conversationItems(page.messages), runs ?? [], page.sessionId, taskReports(page.messages)), viewerId, shared),
-      })),
-    [loaded, viewerId, runs, shared],
-  );
+  const sessions = useMemo(() => [...loaded].reverse(), [loaded]);
+  // Each older session gets only the tasks it started, so a runs re-read redraws only the session whose tasks changed.
+  const runsBySession = useMemo(() => {
+    const map = new Map<string, BotRun[]>();
+    for (const run of runs ?? []) {
+      if (run.trigger !== 'child' || !run.parent_session_id) continue;
+      const list = map.get(run.parent_session_id);
+      if (list) list.push(run);
+      else map.set(run.parent_session_id, [run]);
+    }
+    return map;
+  }, [runs]);
 
   // Keep the messages on screen in place while a session lands above them: hold their distance to the
   // bottom. The reader may scroll while the session loads, so the distance follows every scroll until it lands.
@@ -167,24 +172,64 @@ export function BotEarlierSessions({
           ) : null}
         </div>
       ) : null}
-      {sessions.map(({ sessionId, rows }) => (
-        <Fragment key={sessionId}>
-          {rows.map((row) => (
-            <RowView
-              key={`${sessionId}:${row.key}`}
-              row={row}
-              enter={NO_KEYS}
-              workHref={uiRoutes().session(projectId, sessionId)}
-              sessionId={sessionId}
-              typing={false}
-              unread={NO_UNREAD}
-              unsent={null}
-              senderName={senderName}
-              onReply={onReply}
-            />
-          ))}
-        </Fragment>
+      {sessions.map(({ sessionId, messages }) => (
+        <EarlierSession
+          key={sessionId}
+          projectId={projectId}
+          sessionId={sessionId}
+          messages={messages}
+          runs={runsBySession.get(sessionId) ?? NO_RUNS}
+          viewerId={viewerId}
+          shared={shared}
+          senderName={senderName}
+          onReply={onReply}
+        />
       ))}
     </>
   );
 }
+
+interface EarlierSessionProps {
+  projectId: string;
+  sessionId: string;
+  messages: SessionLogMessage[];
+  /** Only the tasks this session started. */
+  runs: readonly BotRun[];
+  viewerId: string | null | undefined;
+  shared: boolean;
+  senderName?: (item: ConversationItem) => string | null;
+  onReply?: (item: ConversationItem) => void;
+}
+
+/** One older session's rows. Its runs compare by entry, so a re-read that changed none of them draws nothing. */
+const EarlierSession = memo(
+  function EarlierSession({ projectId, sessionId, messages, runs, viewerId, shared, senderName, onReply }: EarlierSessionProps) {
+    const rows = useMemo(
+      () => conversationRows(withTasks(conversationItems(messages), runs, sessionId, taskReports(messages)), viewerId, shared),
+      [messages, runs, sessionId, viewerId, shared],
+    );
+    const workHref = uiRoutes().session(projectId, sessionId);
+    return (
+      <>
+        {rows.map((row) => (
+          <RowView
+            key={`${sessionId}:${row.key}`}
+            row={row}
+            enter={NO_KEYS}
+            workHref={workHref}
+            sessionId={sessionId}
+            typing={false}
+            unread={NO_UNREAD}
+            unsent={null}
+            senderName={senderName}
+            onReply={onReply}
+          />
+        ))}
+      </>
+    );
+  },
+  (prev, next) =>
+    (Object.keys(next) as (keyof EarlierSessionProps)[]).every((key) =>
+      key === 'runs' ? prev.runs.length === next.runs.length && prev.runs.every((run, i) => run === next.runs[i]) : prev[key] === next[key],
+    ),
+);

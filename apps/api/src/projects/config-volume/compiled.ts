@@ -93,8 +93,16 @@ import { errorSqlstate } from '../../shared/error-cause';
 import { ConfigPathInvalidError, servableVolumeHead, type ConfigManifestFile } from '../config-source/types';
 import { RepoFileNotFoundError } from '../git/files';
 import type { ProjectFileEntry } from '../git/types';
-import { readConfigFileBytes, readConfigTree, type ConfigVolume } from './index';
 import {
+  CONFIG_COMPILE_MAX_LIST_PAGES,
+  CONFIG_COMPILE_MAX_READ_BYTES,
+  CONFIG_LIST_PAGE_ENTRIES,
+  readConfigFileBytes,
+  readConfigTree,
+  type ConfigVolume,
+} from './index';
+import {
+  CONFIG_LISTING_TOO_LARGE_CODE,
   compileFromReader,
   deriveFromRecord,
   emptyRecord,
@@ -156,6 +164,12 @@ function platinumRefuses(folder: string): boolean {
 /** Platinum's answer for a listing of a path that is a file. */
 const isNotAFolder = (err: unknown) => err instanceof DriveStorageError && err.status === 409 && err.code === 'not_a_directory';
 
+/** What bounds the Platinum reads of one compile on a request path: the pages of each listing, and the request's deadline. */
+export interface ReadBounds {
+  maxListPages?: number;
+  signal?: AbortSignal;
+}
+
 /**
  * A reader that answers from `known` first and reads the rest from Platinum
  * at `at`, adding each read to `known`. A version never changes, so a recorded
@@ -167,16 +181,35 @@ const isNotAFolder = (err: unknown) => err instanceof DriveStorageError && err.s
  * - A listed file whose path has a `..` segment is recorded as null and is an import
  *   issue. A listed file that reads as missing throws.
  * - Every other failure throws, and the compile stores nothing.
+ * `bounds` (a compile on a request path): each listing reads at most
+ * `maxListPages` pages, all the listings of the reader at most
+ * `CONFIG_COMPILE_MAX_LIST_PAGES` (past either it throws `listing_too_large`
+ * before the next page), each compile through it reads at most
+ * `CONFIG_COMPILE_MAX_READ_BYTES` of files (`maxReadBytes`), and every read
+ * stops with `signal`. A read the record answers calls no Platinum and reads
+ * no page.
  */
-function volumeReader(cv: ConfigVolume, at: string, known: CompileRecord): VersionReader {
+function volumeReader(cv: ConfigVolume, at: string, known: CompileRecord, bounds: ReadBounds = {}): VersionReader {
+  const stop = bounds.signal ? { signal: bounds.signal } : {};
+  let pagesLeft = CONFIG_COMPILE_MAX_LIST_PAGES;
+  const pages =
+    bounds.maxListPages !== undefined
+      ? {
+          maxPages: bounds.maxListPages,
+          beforePage: () => {
+            if (pagesLeft-- <= 0) throw new DriveStorageError(400, `The compile at ${at} lists more than ${CONFIG_COMPILE_MAX_LIST_PAGES} pages of ${CONFIG_LIST_PAGE_ENTRIES} entries`, CONFIG_LISTING_TOO_LARGE_CODE);
+          },
+        }
+      : {};
   return {
+    ...(bounds.maxListPages !== undefined ? { maxReadBytes: CONFIG_COMPILE_MAX_READ_BYTES } : {}),
     async list(folder, recursive) {
       const hit = recordedListing(known, folder, recursive);
       if (hit) return hit;
       let tree: ProjectFileEntry[] = [];
       if (!platinumRefuses(folder)) {
         try {
-          tree = await readConfigTree(cv, { at, prefix: folder, recursive });
+          tree = await readConfigTree(cv, { at, prefix: folder, recursive, ...stop, ...pages });
         } catch (err) {
           if (!(err instanceof ConfigPathInvalidError || isNotAFolder(err))) throw err;
         }
@@ -191,7 +224,7 @@ function volumeReader(cv: ConfigVolume, at: string, known: CompileRecord): Versi
       if (hit) return hit;
       let bytes: Uint8Array;
       try {
-        bytes = await readConfigFileBytes(cv, path, { at });
+        bytes = await readConfigFileBytes(cv, path, { at, ...stop });
       } catch (err) {
         if (err instanceof ConfigPathInvalidError) {
           known.files[path] = null;
@@ -374,19 +407,21 @@ const inFlight = new Map<string, Promise<CompiledVersion>>();
 export function compileConfigVersion(
   cv: ConfigVolume,
   versionId: string,
-  opts: { manifestPath: string | null; now?: Date },
+  opts: { manifestPath: string | null; now?: Date; maxListPages?: number },
 ): Promise<CompiledVersion> {
   const projectId = cv.projectId;
   if (!projectId) return Promise.reject(new Error(`The config volume ${cv.volume.name} belongs to no workspace: a compile record is stored per workspace`));
-  const key = memoKey(projectId, versionId, opts.manifestPath);
+  // A bounded compile (a request path's) never shares a load with an unbounded one: each fails or stores on its own.
+  const key = `${memoKey(projectId, versionId, opts.manifestPath)}${opts.maxListPages !== undefined ? `|p${opts.maxListPages}` : ''}`;
   const running = inFlight.get(key);
   if (running) return running;
-  const compile = compileOnce(cv, projectId, versionId, opts.manifestPath, opts.now ?? new Date()).finally(() => inFlight.delete(key));
+  const bounds = opts.maxListPages !== undefined ? { maxListPages: opts.maxListPages } : {};
+  const compile = compileOnce(cv, projectId, versionId, opts.manifestPath, opts.now ?? new Date(), bounds).finally(() => inFlight.delete(key));
   inFlight.set(key, compile);
   return compile;
 }
 
-async function compileOnce(cv: ConfigVolume, projectId: string, versionId: string, manifestPath: string | null, now: Date): Promise<CompiledVersion> {
+async function compileOnce(cv: ConfigVolume, projectId: string, versionId: string, manifestPath: string | null, now: Date, bounds: ReadBounds): Promise<CompiledVersion> {
   const key = memoKey(projectId, versionId, manifestPath);
   let row = memoGet(key) ?? undefined;
   // One query for the stored record: it answers the derive and, on a record miss, seeds the compile.
@@ -400,7 +435,7 @@ async function compileOnce(cv: ConfigVolume, projectId: string, versionId: strin
     // A record of another shape is replaced: deriving it would throw on every read.
     const record: CompileRecord = usable ?? emptyRecord();
     // The compile reads what the stored record lacks; the record grows to the union.
-    await compileFromReader(volumeReader(cv, versionId, record), versionId, manifestPath);
+    await compileFromReader(volumeReader(cv, versionId, record, bounds), versionId, manifestPath);
     return storeCompiledVersion(cv, versionId, record, { manifestPath, now });
   }
   if (row.valid) await moveLastValid(projectId, versionId);
@@ -413,13 +448,14 @@ async function compileOnce(cv: ConfigVolume, projectId: string, versionId: strin
  * A reader of version `at` of the workspace's config volume, for the write
  * path: it answers from the version's stored compile record first (one
  * query, no Platinum call for what the record holds) and reads the rest from
- * Platinum, adding each read to `record`. Throws `ConfigVersionInvalidError`
- * on the first read of a version the volume does not know.
+ * Platinum, adding each read to `record`, within `bounds` (each listing's
+ * pages, the request's deadline). Throws `ConfigVersionInvalidError` on the
+ * first read of a version the volume does not know.
  */
-export async function versionReaderOf(cv: ConfigVolume, at: string): Promise<{ reader: VersionReader; record: CompileRecord }> {
+export async function versionReaderOf(cv: ConfigVolume, at: string, bounds: ReadBounds = {}): Promise<{ reader: VersionReader; record: CompileRecord }> {
   const stored = cv.projectId ? (await loadRecords(cv.projectId, [at])).get(at) : undefined;
   const record: CompileRecord = isCompileRecord(stored) ? (JSON.parse(JSON.stringify(stored)) as CompileRecord) : emptyRecord();
-  return { reader: volumeReader(cv, at, record), record };
+  return { reader: volumeReader(cv, at, record, bounds), record };
 }
 
 /**

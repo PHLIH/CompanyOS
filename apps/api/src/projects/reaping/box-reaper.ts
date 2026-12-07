@@ -33,6 +33,9 @@
  * billed while stopped" an invariant rather than a best-effort.
  */
 
+import { sessionSandboxes } from '@kortix/db';
+import { and, eq } from 'drizzle-orm';
+import { db } from '../../shared/db';
 import { markComputeSessionAlive } from '../../billing/services/compute-metering';
 import { type SandboxProvider, type SandboxStatus, getProvider, isProviderName } from '../../platform/providers';
 import { invalidateSandbox } from '../../sandbox-proxy/backend';
@@ -78,6 +81,7 @@ import {
   selectReapCandidates,
 } from './box-queries';
 import { finalizeHuskTurn } from './husk-finalizer';
+import { recoverRemovedParkedRuntime } from './parked-runtime-verification';
 import { decideReconcile, isPlatinumTransportTimeout } from './policy';
 import {
   applyStoppedState,
@@ -137,6 +141,13 @@ export interface SandboxReaperDependencies {
   }) => Promise<unknown>;
   /** The session's chat clears what it showed while the agent worked (channels/core/session-notice.ts). Never throws. */
   settleSessionChat?: (sessionId: string, outcome: 'failed') => Promise<void>;
+  /**
+   * The turn closed without its end reaching the API: a channel that answers
+   * by text (iMessage) hears an error instead of waiting forever
+   * (channels/core/turn-answer.ts). `promotedPromptKey`: the queued prompt
+   * promoted next, which has not run. Never throws.
+   */
+  notifyTurnAbandoned?: (sessionId: string, promotedPromptKey: string | null) => Promise<void>;
 }
 
 const DEFAULT_REAPER_DEPENDENCIES: SandboxReaperDependencies = {
@@ -159,6 +170,18 @@ const DEFAULT_REAPER_DEPENDENCIES: SandboxReaperDependencies = {
   settleSessionChat: async (sessionId, outcome) => {
     const { settleSessionChat } = await import('../../channels/core/session-notice');
     await settleSessionChat(sessionId, outcome);
+  },
+  notifyTurnAbandoned: async (sessionId, promotedPromptKey) => {
+    const { notifyTurnAnswer } = await import('../../channels/core/turn-answer');
+    await notifyTurnAnswer({
+      projectId: null,
+      sessionId,
+      status: 'error',
+      aborted: false,
+      turnMessageId: null,
+      errorMessage: 'The turn ended without reporting its end.',
+      promotedPromptKey,
+    });
   },
 };
 
@@ -242,6 +265,7 @@ async function releaseQueuedPromptAfterTerminalTurn(
       // relay proved the reply reached the chat.
       void dependencies.settleSessionChat?.(row.sessionId, 'failed').catch(() => undefined);
     }
+    void dependencies.notifyTurnAbandoned?.(row.sessionId, promotedPromptId).catch(() => undefined);
     if (promotedPromptId) {
       void dependencies
         .drainSessionLifecycleQueue({ idempotencyKey: promotedPromptId, coalesce: false })
@@ -1124,15 +1148,35 @@ async function reconcileNotRunningSandbox(
       result.reconciled += 1;
       result.billingClosed += 1;
       break;
-    case 'reconcile-removed':
-      // A provider 404 can be a transient archive/restore observation.
-      // Preserve the established identity; never turn this signal into a
-      // fresh, empty sandbox for the same session.
-      await preserveEstablishedRuntime(row, 'provider_reported_removed', 'provider_removed', now);
+    case 'reconcile-removed': {
+      // The provider's removed status also covers recoverable failed starts.
+      // Re-read the complete row for the shared recovery gate and its lease.
+      const [current] = await db
+        .select()
+        .from(sessionSandboxes)
+        .where(and(
+          eq(sessionSandboxes.sandboxId, row.sandboxId),
+          eq(sessionSandboxes.externalId, row.externalId),
+          eq(sessionSandboxes.status, 'active'),
+        ))
+        .limit(1);
+      if (!current) {
+        result.skipped += 1;
+        break;
+      }
+      const { outcome, row: lossRow } = isProviderName(row.provider)
+        ? await recoverRemovedParkedRuntime(current, row.externalId, now)
+        : { outcome: 'preserve-lost', row: current };
+      if (outcome !== 'preserve-lost') {
+        result.skipped += 1;
+        break;
+      }
+      await preserveEstablishedRuntime(lossRow, 'provider_reported_removed', 'provider_removed', now);
       invalidateSandbox(row.externalId);
       result.reconciled += 1;
       result.billingClosed += 1;
       break;
+    }
   }
 }
 

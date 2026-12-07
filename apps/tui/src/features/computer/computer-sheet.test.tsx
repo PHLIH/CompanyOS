@@ -87,6 +87,21 @@ describe('ComputerOfferSheet while typing', () => {
   });
 });
 
+describe('ComputerOfferSheet over a draft', () => {
+  test('Enter over a typed prompt sends the prompt: the offer steps aside and never connects', async () => {
+    const connect = mock(() => {});
+    const dismiss = mock(() => {});
+    const setup = await testRender(
+      <ComputerOfferSheet width={96} onConnect={connect} onNotNow={() => {}} onDismiss={dismiss} promptEmpty={false} />,
+      { width: 100, height: 6 },
+    );
+    await press(setup, '\r');
+    expect(connect).not.toHaveBeenCalled();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    setup.renderer.destroy();
+  });
+});
+
 describe('ComputerStatusSheet', () => {
   const lines = [
     { label: 'this computer', value: 'Not connected' },

@@ -70,6 +70,11 @@ export { AGENT_BOUNDARY_OPERATIONS, agentBoundaryTargets } from './lib/agent-bou
 // A session's repository access, decided again from the current kortix.yaml (consumed by config-releases/routes).
 export { refreshSessionRepositoryAccess } from './lib/session-repository-access';
 
+// A session's stored repository access, as the Git proxy reads it (consumed by drives/project-folder).
+export { repositoryAccessFromSessionMetadata } from './lib/session-sandbox-metadata';
+
+// The change request routes' base and self-merge rules (consumed by drives/project-folder).
+export { refusesSelfMerge, resolveChangeRequestBase } from './change-request-policy';
 // The person whose own resources a session reaches (consumed by the Browser connector's create_account).
 export { resolveSessionPersonalOwner } from './lib/personal-resources';
 
@@ -105,12 +110,34 @@ export async function runEvalRunnerTick(now?: Date): Promise<number> {
   return tick(now);
 }
 
+// The config git export's tick (consumed by worker/jobs/config-git-export).
+// Loaded on the first tick, as the eval runner: the export reaches the git
+// writer and the config volume, which no other surface reader needs.
+export async function runConfigGitExportTick(now?: Date): Promise<number> {
+  const { runConfigGitExportTick: tick } = await import('./config-git-export/export');
+  return tick(now);
+}
+
+// The `config_volume` switch (consumed by feature-flags): on, the export is
+// due at once; off, the switch first waits for git to hold every version.
+export async function makeConfigExportDue(projectId: string): Promise<void> {
+  const { makeConfigExportDue: due } = await import('./config-git-export/export');
+  return due(projectId);
+}
+export async function flushConfigExportBeforeOff(projectId: string): Promise<boolean> {
+  const { flushConfigExportBeforeOff: flush } = await import('./config-git-export/export');
+  return flush(projectId);
+}
+
 // A person's pins and archive (consumed by account erasure and offboarding).
 export { deleteMemberSessionStates, deleteUserSessionStates } from './lib/session-user-state';
 
 // Bots (`kortix_bot`): a Bot's two memory layers (consumed by memory/layers.ts) a Bot turn's memory list (memory/turn-context.ts), and a Bot session's folder mount (drives/service.ts).
 export { botFolderGrantsFor, botMemoryLayer, botSessionFolder, botTurnMemory, parseBotMemoryLayerKey } from './lib/bots/memory';
 export { sweepStaleBotRuns } from './lib/bots/runs';
+// Bots over iMessage (`kortix_bot` + a configured provider): the gate, the `switch` list and the prompt the channel module (channels/imessage) calls per text.
+export { imessageBotGate, imessageSwitchBots, promptBotChatFromImessage } from './lib/bots/imessage';
+export type { ImessageBotGate, ImessagePromptInput, ImessagePromptResult } from './lib/bots/imessage';
 
 // Session helpers (consumed by channels and provisioning).
 export {
@@ -142,7 +169,7 @@ export { SERVER_MANAGED_SESSION_METADATA_KEYS } from './lib/session-metadata-key
 // The shutdown hand-back of lifecycle claims (consumed by bootstrap.ts).
 export { handBackClaims } from './session-lifecycle/claim-handover';
 // A box reported ready: a composer's first prompt it did not take goes to the drain now (boot-timeline route).
-export { releaseBootHold } from './session-lifecycle/boot-claim';
+export { recoverUnadmittedBootClaim, releaseBootHold } from './session-lifecycle/boot-claim';
 
 // Trigger + manifest helpers (consumed by channels and connectors).
 export {
@@ -150,8 +177,12 @@ export {
   runProjectTriggerSweep,
   schedulerSweepIsStale,
   loadManifestForEdit,
+  manifestReadRefusal,
   commitManifest,
 } from './lib/triggers';
+// A config volume version with no kortix.yaml (`loadManifestForEdit` throws it; readers of rules read it as no rule).
+export { ConfigVolumeNoManifestError } from './config-source/volume';
+export { synthesizeBlankManifest } from './manifest-io';
 
 // Every declared agent's grant (consumed by the connectors rules matrix).
 export { extractAgents, grantsByAgent, loadProjectAgents } from './agents';
@@ -348,13 +379,15 @@ export { missingClaudeSubscription, sessionModelPin } from './claude-subscriptio
 // The push gate's manifest check (consumed by the git proxy).
 export {
   MAX_CHECKED_PUSH_BYTES,
-  pushedChangedPaths,
+  pushedChangedPathsByRef,
   pushedManifestRefusal,
   pushedManifestSyntaxError,
 } from './git/push-manifest-check';
 // A manifest write refused while the default branch's kortix.yaml is not YAML (consumed by the HTTP error handler).
 export { CONFIG_VOLUME_SERVED_CODE, ConfigServedFromVolumeError, ManifestWriteRefusedError } from './manifest-io';
-export { refusedServedConfigPaths, servedConfigVolumeHead, volumeServedWriteRule } from './lib/config-volume-head';
+export { refusedServedConfigPaths, servedConfigVolumeHead, servedConfigWriteRule, volumeServedWriteRule } from './lib/config-volume-head';
+export { heldBodyOf, isVolumeVersion, routeRefusalOf, saveConfigChange, systemConfigWriter, type ConfigSaveResult, type ConfigWriterContext, type ConfigWriterRef } from './lib/config-save';
+export { HELD_CHANGE_RESPONSE } from './lib/held-change-response';
 export { notifyConfigSourceSwitched } from './lib/config-convergence-triggers';
 
 // The transfer engine and the workspace split's data movement (consumed by workspaces/split).
@@ -405,7 +438,24 @@ export function loadConfigImport(): Promise<typeof import('./config-volume/impor
   return import('./config-volume/import');
 }
 
+// The project folder import of a workspace (Config Volume Plan P6.1; consumed by
+// admin/project-folder-import-routes.ts and scripts/config-volume-import.ts).
+// Loaded on first use, like the config import it builds on.
+export function loadProjectFolderImport(): Promise<typeof import('./config-volume/project-folder-import')> {
+  return import('./config-volume/project-folder-import');
+}
+
 export { withProjectGitWrite, GitMigrationBusyError } from './lib/git-migration-lock';
 // Other people's private work in the workspace-wide logs (consumed by ../accounts/audit).
 export { auditSearchOpenToSql, redactPrivateAuditRows } from './lib/private-work';
 export { listEntitledConnectorConnectionsBatch } from './lib/session-connector-bindings';
+
+// Session speed records (projects/speed): the boot steps the provisioner and
+// the boot-timeline relay report, and the worker's sweep and retention.
+export {
+  deleteExpiredTimings,
+  emitDuePromptTimings,
+  emitDueStartTimings,
+  recordBootRelayTiming,
+  recordProvisionTiming,
+} from './speed/session-timings';

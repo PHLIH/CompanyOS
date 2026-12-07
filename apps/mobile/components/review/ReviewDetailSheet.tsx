@@ -93,9 +93,17 @@ import { openLink } from '@/lib/utils/open-link';
 import { useSessionPromptRequestStore } from '@/stores/session-prompt-request-store';
 import { approvalWaitingWhoKey, approvalWaitsOnOthers } from '@/lib/session/connector-handoff';
 
+function approvalHasPreview(item: ReviewItem): boolean {
+  const action = item.kind === 'approval' ? item.detail.actions[0] : undefined;
+  return !!action && (action.reviewComplete === true || action.argsPreview.length > 0 ||
+    Object.keys(action.resolvedPreview ?? {}).length > 0);
+}
+
 interface ReviewDetailSheetProps {
   projectId: string;
   item: ReviewItem | null;
+  requireLiveApproval?: boolean;
+  onApprovalResolved?: (itemId: string) => void;
   /** The sheet finished closing. */
   onDismiss?: () => void;
   /**
@@ -291,8 +299,9 @@ export interface ReviewDetailSheetRef extends SheetRef {
 
 export const ReviewDetailSheet = React.forwardRef<
 ReviewDetailSheetRef, ReviewDetailSheetProps>(
-  ({ projectId, item, onDismiss, onOpenSession }, ref) => {
+  ({ projectId, item, onDismiss, onOpenSession, requireLiveApproval, onApprovalResolved }, ref) => {
     const modalRef = React.useRef<BottomSheetModal>(null);
+    const submitting = React.useRef(false);
     const { height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
     const sheetBottomInset = useContentSheetBottomInset();
@@ -306,6 +315,8 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     const [drafts, setDrafts] = React.useState<Readonly<Record<string, string>>>({});
     const verdictMutation = useReviewVerdict(projectId, {
       onSuccess: (input) => {
+        submitting.current = false;
+        if (input.plan.call === 'resolve_approval') onApprovalResolved?.(input.itemId);
         if (input.verdict === 'changes') {
           setDrafts(({ [input.itemId]: _sent, ...rest }) => rest);
         }
@@ -313,6 +324,7 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
         toast.success(reviewVerdictToast(input.kind, input.verdict, input.number));
       },
       onError: (error) => {
+        submitting.current = false;
         haptics.warning();
         toast.error((error as Error)?.message ?? 'The review action failed');
       },
@@ -370,8 +382,20 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     // item back and toasts the server's sentence.
     const send = React.useCallback(
       (target: ReviewItem, verdict: ReviewVerdict, text?: string) => {
+        if (submitting.current) return;
         const plan = planReviewVerdict(target.id, verdict, text);
         if (!plan) return;
+        if (requireLiveApproval && plan.call === 'resolve_approval') {
+          if (item?.id !== target.id || item.status !== 'needs_you' ||
+            !reviewVerdictAllowed(item, verdict, cans) ||
+            (verdict === 'approve' && (!approvalHasPreview(item) ||
+              JSON.stringify(item.detail) !== JSON.stringify(target.detail)))) {
+            setConfirming(null);
+            toast.error('This approval is no longer available.');
+            return;
+          }
+        }
+        submitting.current = true;
         haptics.tap();
         setConfirming(null);
         closeSheet();
@@ -383,7 +407,7 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
           number: target.kind === 'change' ? target.detail.number : undefined,
         });
       },
-      [verdictMutation, closeSheet],
+      [verdictMutation, closeSheet, requireLiveApproval, item, cans, toast],
     );
 
     const handleVerdict = React.useCallback(
@@ -450,8 +474,9 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     const verdicts = React.useMemo<ReviewVerdict[]>(() => {
       if (!item) return [];
       const offered: ReviewVerdict[] = item.kind === 'decision' ? ['dismiss'] : reviewVerdictsFor(item.kind);
-      return offered.filter((verdict) => reviewVerdictAllowed(item, verdict, cans));
-    }, [item, cans]);
+      return offered.filter((verdict) => reviewVerdictAllowed(item, verdict, cans) &&
+        (!requireLiveApproval || verdict !== 'approve' || approvalHasPreview(item)));
+    }, [item, cans, requireLiveApproval]);
     const showFooter = !!item && actionable && verdicts.length > 0 && !askingFeedback && !openFile;
 
     // ── Resolve conflicts (in place of Merge while the preview reports any) ──

@@ -6,8 +6,10 @@ import {
   addBotChannel,
   archiveBot,
   createBot,
+  createBotImessagePairing,
   getBot,
   listBotChannels,
+  listBotImessageHandles,
   addBotMember,
   listBotInbox,
   listBotMembers,
@@ -15,6 +17,7 @@ import {
   listBots,
   openBotChat,
   removeBotChannel,
+  removeBotImessageHandle,
   removeBotMember,
   resolveBotInboxItem,
   unarchiveBot,
@@ -22,6 +25,8 @@ import {
   type Bot,
   type BotChannel,
   type BotChat,
+  type BotImessageHandle,
+  type BotImessagePairing,
   type BotInboxItem,
   type BotMember,
   type BotRun,
@@ -76,6 +81,14 @@ const ITEM: BotInboxItem = {
   created_at: BOT.created_at, resolved_at: null,
 };
 const CHANNEL: BotChannel = { bot_id: 'b1', space_id: 'sp1', added_by_user_id: 'u1', created_at: BOT.created_at };
+const PAIRING: BotImessagePairing = {
+  code: 'K7M2QX',
+  expires_at: '2026-11-28T00:15:00Z',
+  sms_url: 'sms:+15550000000&body=Connect%20to%20Ops%3A%20K7M2QX',
+  qr_url: 'sms:+15550000000&body=Connect%20to%20Ops%3A%20K7M2QX',
+  line_handle: '+15550000000',
+};
+const HANDLE: BotImessageHandle = { handle: '+15551230001', bot_id: 'b1', user_id: 'u1', created_at: BOT.created_at, last_message_at: null };
 
 describe('bots client', () => {
   let calls: Call[] = [];
@@ -186,6 +199,49 @@ describe('bots client', () => {
     const removed = await removeBotMember('p1', 'b1', 'member', 'u2').catch((e: unknown) => e);
     expect((removed as ApiError).status).toBe(403);
     await expect(addBotMember('p1', 'b1', 'member', '..')).rejects.toThrow(/principal id/);
+  });
+
+  test('iMessage: pairing POSTs an empty body and returns the code; handles GETs and unwraps the list', async () => {
+    routes['POST /workspaces/p1/bots/b1/imessage/pairing'] = { status: 201, body: PAIRING };
+    routes['GET /workspaces/p1/bots/b1/imessage/handles'] = { status: 200, body: { available: true, handles: [HANDLE] } };
+    const pairing = await createBotImessagePairing('p1', 'b1');
+    expect([pairing.code, pairing.line_handle, pairing.sms_url]).toEqual([PAIRING.code, PAIRING.line_handle, PAIRING.sms_url]);
+    expect(await listBotImessageHandles('p1', 'b1')).toEqual({ available: true, handles: [HANDLE] });
+    expect(calls.map((c) => [c.key, c.body])).toEqual([
+      ['POST /workspaces/p1/bots/b1/imessage/pairing', {}],
+      ['GET /workspaces/p1/bots/b1/imessage/handles', null],
+    ]);
+  });
+
+  test('iMessage: remove DELETEs the handle with "+" and "@" percent-encoded (204)', async () => {
+    routes['DELETE /workspaces/p1/bots/b1/imessage/handles/%2B1555'] = { status: 204, body: null };
+    routes['DELETE /workspaces/p1/bots/b1/imessage/handles/ana%40example.com'] = { status: 204, body: null };
+    expect(await removeBotImessageHandle('p1', 'b1', '+1555')).toBeUndefined();
+    expect(await removeBotImessageHandle('p1', 'b1', 'ana@example.com')).toBeUndefined();
+    expect(calls.map((c) => c.key)).toEqual([
+      'DELETE /workspaces/p1/bots/b1/imessage/handles/%2B1555',
+      'DELETE /workspaces/p1/bots/b1/imessage/handles/ana%40example.com',
+    ]);
+    await expect(removeBotImessageHandle('p1', 'b1', '..')).rejects.toThrow(/handle/);
+    expect(calls).toHaveLength(2);
+  });
+
+  test('iMessage: no provider on the server lists available: false and pairing rejects 404 imessage_unavailable', async () => {
+    routes['GET /workspaces/p1/bots/b1/imessage/handles'] = { status: 200, body: { available: false, handles: [] } };
+    routes['POST /workspaces/p1/bots/b1/imessage/pairing'] = { status: 404, body: { error: 'iMessage is not available on this server.', code: 'imessage_unavailable' } };
+    expect(await listBotImessageHandles('p1', 'b1')).toEqual({ available: false, handles: [] });
+    const error = await createBotImessagePairing('p1', 'b1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(404);
+    expect((error as ApiError).code).toBe('imessage_unavailable');
+  });
+
+  test('iMessage: a flag-off refusal rejects with the ApiError and its feature_disabled code', async () => {
+    routes['POST /workspaces/p1/bots/b1/imessage/pairing'] = { status: 403, body: { error: 'iMessage is off.', code: 'feature_disabled' } };
+    const error = await createBotImessagePairing('p1', 'b1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(403);
+    expect((error as ApiError).code).toBe('feature_disabled');
   });
 
   test('ids are path-encoded, and a "." or ".." id is refused before any request', async () => {

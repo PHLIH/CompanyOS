@@ -1391,7 +1391,8 @@
     },
     "type": {
       "doc": "Dokument",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Datei"
     },
     "loadError": "Artefakte konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1430,7 +1431,9 @@
     "askAgent": "KI fragen",
     "askAgentRemove": "{{title}} entfernen",
     "askAgentLoadError": "„{{title}}“ konnte nicht angehängt werden. Tippe darauf, um es erneut zu versuchen, oder entferne es.",
-    "askAgentLoading": "„{{title}}“ wird noch angehängt. Sende gleich noch einmal."
+    "askAgentLoading": "„{{title}}“ wird noch angehängt. Sende gleich noch einmal.",
+    "download": "Herunterladen",
+    "fileNoPreview": "Laden Sie die Datei herunter, um sie auf diesem Gerät zu öffnen."
   },
   "library": {
     "title": "Bibliothek",
@@ -1450,5 +1453,38 @@
     "loadError": "Bibliothek konnte nicht geladen werden.",
     "openAppError": "App konnte nicht geöffnet werden",
     "clearFilter": "Zeigt wieder alles"
+  },
+  "versions": {
+    "title": "Versionen",
+    "heldTitle": "Wartet auf eine Person",
+    "heldAutomerge": "Der Agent darf Konfigurationsänderungen nicht selbst übernehmen.",
+    "historyTitle": "Alle Versionen",
+    "current": "Aktuell",
+    "noMessage": "Keine Nachricht",
+    "showMore": "Mehr anzeigen",
+    "gitOnly": "Dieser Workspace speichert seine Konfiguration in Git. Seine Historie sind die Commits des Repositorys.",
+    "loadFailed": "Versionen konnten nicht geladen werden",
+    "detailFailed": "Diese Version konnte nicht geladen werden",
+    "filesChanged": "Geänderte Dateien",
+    "status": {
+      "added": "Hinzugefügt",
+      "removed": "Entfernt",
+      "changed": "Geändert"
+    },
+    "restoreVersion": "Version wiederherstellen",
+    "revertVersion": "Version rückgängig machen",
+    "restoreTitle": "Diese Version wiederherstellen?",
+    "restoreDescription": "Die Konfiguration kehrt zu dieser Version zurück, als eine neue Version. Jede Version bleibt in der Liste.",
+    "restoreConfirm": "Wiederherstellen",
+    "revertTitle": "Diese Version rückgängig machen?",
+    "revertDescription": "Ihre Änderungen werden in der aktuellen Konfiguration rückgängig gemacht, als eine neue Version. Jede Version bleibt in der Liste.",
+    "revertConfirm": "Rückgängig machen",
+    "restoredToast": "Version wiederhergestellt",
+    "revertedToast": "Version rückgängig gemacht",
+    "heldToast": "Wartet auf eine Person",
+    "noopToast": "Nichts geändert",
+    "restoreFailed": "Version konnte nicht wiederhergestellt werden",
+    "revertFailed": "Version konnte nicht rückgängig gemacht werden",
+    "openReviewHint": "Öffnet Review"
   }
 }

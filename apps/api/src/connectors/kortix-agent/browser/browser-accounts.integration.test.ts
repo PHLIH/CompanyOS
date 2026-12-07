@@ -467,6 +467,33 @@ test('close saves into the profile, deletes the browser, ends the lease, and clo
   expect(view.usage.seconds).toBeGreaterThanOrEqual(0);
 });
 
+test('retirement tolerates a failed usage read, but a failed delete leaves the run open; repeated close is inert', async () => {
+  const browserId = 'brw_retirement_failure';
+  browserStatus.set(browserId, 'running');
+  await db.update(browserAccounts).set({ platinumBrowserId: browserId, leaseKind: 'agent', leaseHolder: `session:${SESSION_A}`, leaseExpiresAt: new Date(Date.now() + 60_000) }).where(eq(browserAccounts.connectionId, CONNECTION));
+  const row = await accountRow();
+  if (!row) throw new Error('synthetic browser account missing');
+  await db.insert(browserAccountRuns).values({ browserAccountId: row.browserAccountId, accountId: ACCOUNT, projectId: PROJECT, sessionId: SESSION_A, purpose: 'agent', platinumBrowserId: browserId });
+  let failDelete = true;
+  onPlatinumCall = async (method, path) => {
+    if (path !== `/v1/browsers/${browserId}`) return;
+    if (method === 'GET' || (method === 'DELETE' && failDelete)) throw new Error('synthetic retirement transport failure');
+  };
+  try {
+    expect(JSON.stringify(await call(SESSION_A, 'close'))).toContain('Browser close failed');
+    expect(await runOf(browserId)).toMatchObject({ closedAt: null });
+    expect(await accountRow()).toMatchObject({ platinumBrowserId: browserId });
+    failDelete = false;
+    expect(output(await call(SESSION_A, 'close')).closed).toBe(true);
+    const closedAt = (await runOf(browserId))?.closedAt;
+    expect(closedAt).toBeInstanceOf(Date);
+    expect(output(await call(SESSION_A, 'close')).closed).toBe(false);
+    expect((await runOf(browserId))?.closedAt).toEqual(closedAt);
+  } finally {
+    onPlatinumCall = null;
+  }
+});
+
 test('settings: a change applies at the next open, and a changed country on a signed-in account is reported', async () => {
   await db.update(browserAccounts).set({ lastSavedAt: new Date() }).where(eq(browserAccounts.connectionId, CONNECTION));
   const changed = await updateBrowserAccountSettings({

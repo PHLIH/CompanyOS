@@ -22,6 +22,8 @@ let createStatus = 201;
 /** The answers of GET <cr>, one per read; the last repeats. Empty: `created`. */
 let reads: Array<Record<string, unknown>> = [];
 let getCalls = 0;
+/** The answer of GET <cr>/diff. */
+let diffAnswer: Record<string, unknown> = {};
 
 function changeRequest(extra: Record<string, unknown>) {
   return {
@@ -60,8 +62,11 @@ function startServer(): string {
       if (url.pathname === `${base}/change-requests` && req.method === 'POST') {
         return Response.json(changeRequest(created), { status: createStatus });
       }
+      if (url.pathname === `${base}/change-requests` && req.method === 'GET') {
+        return Response.json({ change_requests: [changeRequest(created)], next_cursor: null });
+      }
       if (url.pathname === `${base}/change-requests/${CR_ID}/diff`) {
-        return Response.json({ files_changed: 1, files: [], additions: 1, deletions: 0 });
+        return Response.json({ files_changed: 1, files: [], additions: 1, deletions: 0, patch: '', ...diffAnswer });
       }
       if (url.pathname === `${base}/change-requests/${CR_ID}` && req.method === 'GET') {
         getCalls += 1;
@@ -288,6 +293,47 @@ describe('kortix cr open and cr show print what happens next', () => {
     expect(firstLine(r.stdout)).toBe('✓ Updated CR #7: Second title');
     expect(r.stdout).not.toContain('Opened');
     expect(outcomeLines(r.stdout).filter((l) => !l.startsWith('✓ Updated'))).toEqual(['Waits for a person to review and merge it.']);
+  });
+
+  test('open, show and ls print a title, a description, a branch and a held reason terminal-safe: anyone writes them', async () => {
+    created = {
+      title: 'evil\x1b]0;a title\x07 title',
+      description: 'line one\n\x1b[2Jline two',
+      head_ref: 'agent/\x1b[31mred',
+      ...held('MANIFEST_INVALID', 'kortix.yaml \x1b]8;;https://example.test\x07is invalid'),
+    };
+    const config = writeConfig(startServer());
+    for (const args of [OPEN, ['cr', 'show', '7', '--workspace', PROJECT], ['cr', 'ls', '--workspace', PROJECT]]) {
+      const r = await runCli(args, config);
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain(' title');
+      expect(r.stdout).not.toContain('\x1b');
+      expect(r.stdout).not.toContain('\x07');
+    }
+  });
+
+  test('diff prints the file names and the patch terminal-safe, and a name starts no line of its own', async () => {
+    diffAnswer = {
+      files: [{ path: 'evil\x1b]0;a title\x07\n  +  fake.md', status: 'modified', additions: 1, deletions: 0 }],
+      patch: '+++ b/kortix.yaml\n+a line \x1b[2Jcleared\n+safe\roverwritten\n',
+    };
+    const config = writeConfig(startServer());
+    for (const args of [['cr', 'diff', '7', '--workspace', PROJECT], ['cr', 'diff', '7', '--no-color', '--workspace', PROJECT]]) {
+      const r = await runCli(args, config);
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain('fake.md');
+      expect(r.stdout).toContain('cleared');
+      for (const control of ['\x1b', '\x07', '\r']) expect(r.stdout).not.toContain(control);
+      expect(r.stdout.split('\n').some((line) => line.trimStart().startsWith('+  fake.md'))).toBe(false);
+    }
+  });
+
+  test('diff shows a committed line that carries an escape sequence, with a mark where the sequence was', async () => {
+    diffAnswer = { files: [{ path: 'kortix.yaml', status: 'modified', additions: 2, deletions: 0 }], patch: '+keep \x1b]0;a title\n+hidden line\n+tail\x07 visible \x1b[31mred\n' };
+    const r = await runCli(['cr', 'diff', '7', '--no-color', '--workspace', PROJECT], writeConfig(startServer()));
+    expect(r.code).toBe(0);
+    // An OSC sequence with no end before the line break takes no line with it.
+    expect(r.stdout).toContain('+keep ?]0;a title\n+hidden line\n+tail? visible ?red\n');
   });
 
   test('open of a new request prints Opened', async () => {

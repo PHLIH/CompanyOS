@@ -1256,10 +1256,6 @@
           "name": "Kortix Bot",
           "description": "A Bot page under Home in the sidebar rail. Each person chats with a bot in private. The bot works in the background, asks when it needs you and brings back the result."
         },
-        "desktop_toolbar": {
-          "name": "Desktop toolbar",
-          "description": "In the desktop app, the title bar holds the sidebar toggle with Back and Forward, the sidebar foot holds the workspace, Search and Help in one row, and Settings shows the same toolbar in place of your name. Off, the desktop app keeps its earlier title bar. The web app is unchanged."
-        },
         "library": {
           "name": "Library",
           "description": "One Library page for everything agents make: the Apps they deploy and the docs, slides, sheets and pages they publish share one grid, one search and one set of folders, with a tab per kind and Create for slides and sheets. Off, Apps and Artifacts are two pages with their own sidebar rows. Work in progress."
@@ -3432,6 +3428,11 @@
         "title": "This link is incomplete",
         "description": "Request a new email from the sign-in page."
       }
+    },
+    "routeErrors": {
+      "crossSite": "Cross-site request refused",
+      "invalidRequest": "Invalid request",
+      "missingSession": "No session after verification"
     }
   },
   "onboarding": {
@@ -22488,10 +22489,10 @@
   },
   "sessionOversight": {
     "label": "Admins can open private sessions, channels and folders",
-    "description": "Owners and admins can open private work. Every open is logged.",
-    "ownerOnlyDescription": "Owners and admins can open private work. Only an owner can change this.",
+    "description": "Owners and admins can open private work. In another person's private session they read the chat only. Every open is logged.",
+    "ownerOnlyDescription": "Owners and admins can open private work. In another person's private session they read the chat only. Only an owner can change this.",
     "enableTitle": "Let admins open private work?",
-    "enableDescription": "Workspace owners and admins will be able to open every session, channel and person's own folder in Files, including the ones members kept private. They can also manage people's own ChatGPT and Claude logins. Members see a notice in the share dialog. Each open is recorded in the audit log, and a folder's owner sees which admins opened it.",
+    "enableDescription": "Workspace owners and admins will be able to open every session, channel and person's own folder in Files, including the ones members kept private. In another person's private session they read the chat only: they cannot send to it, open its computer or files, or share it. They can also manage people's own ChatGPT and Claude logins. Members see a notice in the share dialog. Each open is recorded in the audit log, and a folder's owner sees which admins opened it.",
     "enableConfirm": "Turn on",
     "disableTitle": "Stop admins opening private work?",
     "disableDescription": "Private sessions, channels and people's own folders go back to their owners and the people they are shared with. So do people's own ChatGPT and Claude logins. Admins keep access only to what is shared with them.",
@@ -22499,7 +22500,7 @@
     "enabledToast": "Admins can now open private sessions, channels and folders",
     "disabledToast": "Private work is owner-only again",
     "failedToast": "Could not update this setting",
-    "shareDisclosure": "Workspace owners and admins can open every session in this workspace, whatever you choose here."
+    "shareDisclosure": "Workspace owners and admins can read the chat of every session in this workspace, whatever you choose here."
   },
   "dataBoundary": {
     "label": "EU data boundary",
@@ -22507,10 +22508,10 @@
     "noPermissionDescription": "Keeps this workspace's data in the EU. Only workspace owners and admins can change this.",
     "modelsNoticeTitle": "The EU data boundary is on",
     "enableTitle": "Turn on the EU data boundary?",
-    "enableDescription": "Sandboxes and files stay in the EU, and connectors that run outside the EU turn off for everyone in this workspace. Models, channels, web search, dictation, and mobile notifications still work, through services outside the EU.",
+    "enableDescription": "Sandboxes and files stay in the EU, and web search runs only in the EU. Connectors and image search, which run outside the EU, turn off for everyone in this workspace. Models, channels, dictation, and mobile notifications still work, through services outside the EU.",
     "enableConfirm": "Turn on",
     "disableTitle": "Turn off the EU data boundary?",
-    "disableDescription": "All connectors work again, and new sandboxes and files can be created outside the EU.",
+    "disableDescription": "All connectors and image search work again, web search goes back to services in the United States, and new sandboxes and files can be created outside the EU.",
     "disableConfirm": "Turn off",
     "enabledToast": "EU data boundary on",
     "disabledToast": "EU data boundary off",
@@ -22569,12 +22570,14 @@
       },
       "channels": {
         "name": "Channels",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord, email and phone still work. Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes and phone numbers run in the United States.",
-        "open": "Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes and phone numbers run in the United States."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, email, phone and iMessage still work. Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes and phone numbers run in the United States. Kortix Bot iMessage also runs in the United States.",
+        "open": "Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes and phone numbers run in the United States. Kortix Bot iMessage also runs in the United States."
       },
       "web_search": {
         "name": "Web search",
-        "depends": "Agents still search the web and read pages, through Tavily, Serper and Firecrawl in the United States.",
+        "in_eu": "Searches run on Staan, in the EU. Kortix reads web pages itself, in the EU. Image search is off.",
+        "blocked": "Agents can't search the web until {date}. From then, searches run on Staan, in the EU. Kortix reads web pages itself, in the EU. Image search is off.",
+        "blocked_no_service": "Agents can't search the web: no search service in the EU is set up on this deployment. Kortix reads web pages itself, in the EU. Image search is off.",
         "open": "Tavily, Serper and Firecrawl run it, in the United States."
       },
       "toolbox": {
@@ -25927,7 +25930,8 @@
     "title": "Artifacts",
     "type": {
       "doc": "Doc",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "File"
     },
     "scope": {
       "all": "All",
@@ -25960,7 +25964,6 @@
     "actions": "Actions",
     "actionsFor": "Actions for {name}",
     "openNewTab": "Open in new tab",
-    "downloadOriginal": "Download original",
     "downloadFailed": "Could not download “{title}”. Try again.",
     "pin": "Pin",
     "unpin": "Unpin",
@@ -26087,7 +26090,19 @@
     "linkCopyFailed": "Could not copy the link. Select it in the field and copy it.",
     "shareDropsPeople": "{count, plural, one {Saving removes the person you added. Only Private keeps a list of people.} other {Saving removes the # people you added. Only Private keeps a list of people.}}",
     "askAgentHistoryError": "Could not load earlier chats.",
-    "embedUnavailable": "This link has no preview, so it stays a link."
+    "embedUnavailable": "This link has no preview, so it stays a link.",
+    "download": "Download",
+    "downloadAs": {
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (.pdf)",
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)",
+      "docx": "Word (.docx)",
+      "md": "Markdown (.md)",
+      "html": "HTML page (.html)"
+    },
+    "downloadZip": "All files (.zip)",
+    "downloadPreparing": "Preparing the download…"
   },
   "emailConnect": {
     "homeTitle": "Where the inbox lives",
@@ -26415,8 +26430,8 @@
         "title": "No memory in {place} yet",
         "titleDm": "No memory with {place} yet",
         "description": "Agents save what they learn here, and read it before every reply.",
-        "titleCompany": "No Company memory yet",
-        "openCompany": "Open Company memory · {count, plural, one {# page} other {# pages}}"
+        "titleCompany": "No Workspace memory yet",
+        "openCompany": "Open Workspace memory · {count, plural, one {# page} other {# pages}}"
       },
       "source": {
         "thread": "Open the session “{label}”",
@@ -26429,7 +26444,7 @@
       "used": {
         "label": "Used {places} memory · {count, plural, one {# page} other {# pages}}",
         "title": "Pages this session started with",
-        "company": "Company",
+        "company": "Workspace",
         "removed": "Removed"
       },
       "searchError": "Could not search this memory.",
@@ -26439,9 +26454,9 @@
       },
       "company": {
         "subtitle": "What every agent in this workspace knows.",
-        "gateDescription": "Company memory comes with channels. Every agent in this workspace starts each session with what the team saved here.",
-        "title": "Memory",
-        "place": "Company"
+        "title": "Workspace memory",
+        "place": "Workspace",
+        "unavailable": "Not available in this workspace yet."
       },
       "rememberThis": {
         "label": "Remember this",
@@ -26458,8 +26473,8 @@
         "import": "file"
       },
       "pageCount": "{count, plural, one {# page} other {# pages}}",
-      "companyLink": "Company memory · {count, plural, one {# page} other {# pages}}",
-      "companyLinkHint": "The agent here also uses Company memory.",
+      "companyLink": "Workspace memory · {count, plural, one {# page} other {# pages}}",
+      "companyLinkHint": "The agent here also uses Workspace memory.",
       "group": {
         "other": "About",
         "people": "People",
@@ -27901,6 +27916,7 @@
         "general": "General",
         "branding": "Branding",
         "git": "Git",
+        "versions": "Versions",
         "sandbox": "Sandbox",
         "featureFlags": "Feature flags",
         "apiKeys": "API keys",
@@ -28782,7 +28798,12 @@
     "askClarification": "Ask for clarification",
     "clarificationFailed": "Could not send clarification. Try again.",
     "discussionLabel": "Discuss the question without answering it",
-    "sendClarification": "Send clarification"
+    "sendClarification": "Send clarification",
+    "continue": "Continue",
+    "skip": "Skip",
+    "needsInput": "Needs your input",
+    "skipNote": "The agent decides anything you skip.",
+    "selectAll": "Select all that apply"
   },
   "appCreate": {
     "title": "Create an app",
@@ -28832,32 +28853,32 @@
       "pitchDeck": {
         "title": "Pitch deck",
         "description": "The problem, the product, traction and the ask, in ten slides",
-        "prompt": "Make a slide deck that pitches our company in ten slides: the problem, our product, how it works, traction, the market, the team and the ask. Use real facts from Files where they exist. Publish it as an artifact."
+        "prompt": "Make a slide deck that pitches our company in ten slides: the problem, our product, how it works, traction, the market, the team and the ask. Use real facts from Files where they exist. Deliver it to the Library as a PowerPoint file with a PDF copy."
       },
       "quarterlyReview": {
         "title": "Quarterly review",
         "description": "Results against goals, with charts and next quarter's plan",
-        "prompt": "Make a slide deck for our quarterly review: results against each goal with a chart, what went well, what did not, and the plan for next quarter. Use real numbers from Files or our connected tools. Publish it as an artifact."
+        "prompt": "Make a slide deck for our quarterly review: results against each goal with a chart, what went well, what did not, and the plan for next quarter. Use real numbers from Files or our connected tools. Deliver it to the Library as a PowerPoint file with a PDF copy."
       },
       "productLaunch": {
         "title": "Product launch",
         "description": "What ships, who it is for, and how we announce it",
-        "prompt": "Make a slide deck for a product launch: what ships, who it is for, the problem it solves, a demo outline, pricing and the announcement plan. Publish it as an artifact."
+        "prompt": "Make a slide deck for a product launch: what ships, who it is for, the problem it solves, a demo outline, pricing and the announcement plan. Deliver it to the Library as a PowerPoint file with a PDF copy."
       },
       "budget": {
         "title": "Budget",
         "description": "Planned and actual spend by category, with totals",
-        "prompt": "Make a sheet for our budget: one row per category with planned spend, actual spend and the difference, monthly columns, and a totals row. Publish it as an artifact."
+        "prompt": "Make a sheet for our budget: one row per category with planned spend, actual spend and the difference, monthly columns, and a totals row. Deliver it to the Library as an Excel file."
       },
       "salesPipeline": {
         "title": "Sales pipeline",
         "description": "Deals by stage with value, owner and next step",
-        "prompt": "Make a sheet for our sales pipeline: one row per deal with company, stage, value, owner, next step and close date, sorted by stage. Use deals from our connected CRM if there is one. Publish it as an artifact."
+        "prompt": "Make a sheet for our sales pipeline: one row per deal with company, stage, value, owner, next step and close date, sorted by stage. Use deals from our connected CRM if there is one. Deliver it to the Library as an Excel file."
       },
       "contentCalendar": {
         "title": "Content calendar",
         "description": "Posts by date, channel and owner for the month",
-        "prompt": "Make a sheet for next month's content calendar: one row per post with date, channel, topic, owner and status. Publish it as an artifact."
+        "prompt": "Make a sheet for next month's content calendar: one row per post with date, channel, topic, owner and status. Deliver it to the Library as an Excel file."
       },
       "projectBrief": {
         "title": "Work brief",
@@ -29054,8 +29075,8 @@
       "intro": {
         "hello": "Hi, I'm {name}.",
         "ask": "What should I work on first?",
-        "putToWork": "Put this Bot to work",
-        "ownTitle": "Type your own…",
+        "putToWork": "Put {name} to work",
+        "ownTitle": "Write your own",
         "ownHint": "Write what you want in the message box"
       },
       "examples": {
@@ -29077,7 +29098,8 @@
       "unarchive": "Unarchive",
       "unarchiveFailed": "Could not unarchive the bot",
       "rememberThis": "Remember this",
-      "remembered": "Saved to memory",
+      "rememberedShared": "Saved to shared memory. Everyone who uses {name} sees it.",
+      "rememberedMine": "Saved to your memory. Only you see it.",
       "rememberFailed": "Could not save to memory",
       "sendFailed": "Could not send the message",
       "reply": "Reply",
@@ -29094,7 +29116,6 @@
       "discard": "Discard",
       "save": "Save",
       "saveFailed": "Could not save the bot",
-      "editDetails": "Edit details",
       "browser": "Browser",
       "files": "Files",
       "terminal": "Terminal"
@@ -29108,7 +29129,6 @@
     },
     "inbox": {
       "emptyTitle": "Nothing needs you",
-      "emptyDescription": "{name} asks here when it needs a decision.",
       "loadFailed": "Requests did not load",
       "kind": {
         "decision": "Decision",
@@ -29116,10 +29136,10 @@
         "permission": "Permission",
         "report": "Report"
       },
-      "recommended": "Recommended: {option}",
+      "recommended": "{option} (recommended)",
       "openLink": "Open link",
       "answerLabel": "Your answer",
-      "markRead": "Mark read",
+      "markRead": "Mark as read",
       "answerFailed": "Could not send the answer",
       "markReadFailed": "Could not mark it read",
       "resolved": "Resolved",
@@ -29138,7 +29158,6 @@
       "memoryMine": "Only you",
       "channels": "Channels",
       "addChannel": "Add to channel",
-      "noChannels": "Not in a channel yet.",
       "noChannelsToAdd": "No other channels",
       "channelsLoadFailed": "Could not load the channels.",
       "remove": "Remove",
@@ -29147,6 +29166,7 @@
       "channelRemoved": "Removed from #{channel}",
       "channelAddFailed": "Could not add the bot to #{channel}",
       "channelRemoveFailed": "Could not remove the bot from #{channel}",
+      "undo": "Undo",
       "archiveLabel": "Archive bot",
       "archiveButton": "Archive…",
       "archive": "Archive",
@@ -29181,17 +29201,53 @@
       "bot": "Bot",
       "people": "People",
       "invitePeople": "Invite people",
+      "editPeople": "Edit people",
       "inviteDescription": "They chat with {name} in the same chat and see every message in it.",
       "peopleEveryone": "Everyone in the workspace",
+      "everyoneOffTitle": "Turn off access for everyone?",
+      "everyoneOffDescription": "Only invited people keep access.",
+      "everyoneOffConfirm": "Turn off",
       "peopleOwner": "Owner",
       "peopleMember": "Member",
       "peopleGroup": "Group",
       "peopleLoadFailed": "Could not load the people.",
       "peopleRemoveFailed": "Could not remove {name}",
+      "peopleRemoved": "Removed {name}",
       "peopleSaveFailed": "Could not save the people",
       "peopleSaved": "People saved",
-      "peopleSave": "Save",
-      "peopleCancel": "Cancel"
+      "peopleAdd": "Add {count}",
+      "peopleSaveChanges": "Save changes",
+      "peopleCancel": "Cancel",
+      "imessageThisDevice": "Set up on this device",
+      "imessageThisDeviceHint": "Opens Messages with the code filled in. Send the message to connect.",
+      "imessageOpenMessages": "Open Messages",
+      "imessageIphone": "Set up on your iPhone",
+      "imessageIphoneHint": "Scan the QR code with the iPhone camera, then send the message.",
+      "imessageShowQr": "Show QR code",
+      "imessageHideQr": "Hide QR code",
+      "imessageQrLabel": "QR code that opens Messages to connect to {name}",
+      "imessageManual": "Send “{text}”. From a new number, the code alone works.",
+      "imessageNewCode": "Get a new code",
+      "imessagePairFailed": "Could not create a code.",
+      "imessageNumbers": "Connected numbers",
+      "imessageNumbersEmpty": "Numbers you connect will show up here.",
+      "imessageNumbersLoadFailed": "Could not load the connected numbers.",
+      "imessageConnectedOn": "Connected {date}",
+      "imessageLastText": "Last text {date}",
+      "imessageDisconnect": "Disconnect",
+      "imessageDisconnectLabel": "Disconnect {handle}",
+      "imessageRemoved": "{handle} disconnected",
+      "imessageRemoveFailed": "Could not disconnect {handle}",
+      "imessageUnavailable": "iMessage is not available in this workspace.",
+      "imessageConnect": "Connect a phone",
+      "imessageCode": "Code",
+      "imessageTextTo": "Text it to",
+      "imessageCopyMessage": "Copy the message",
+      "imessageCopyLine": "Copy the number",
+      "imessageExpiresIn": "Expires in {minutes} min",
+      "imessageConnected": "{handle} connected. Text {name} any time.",
+      "imessageDisconnectTitle": "Disconnect {handle}?",
+      "imessageDisconnectDescription": "{name} stops answering texts from this number."
     },
     "startFromTemplate": "Or start from a template",
     "rail": {
@@ -29201,7 +29257,7 @@
       "search": "Search bots",
       "noMatch": "No bots match",
       "empty": "No bots yet",
-      "loadFailed": "Bots did not load",
+      "loadFailed": "Could not load bots",
       "archived": "Archived",
       "allBots": "All bots",
       "moreOptions": "More options",
@@ -29211,7 +29267,7 @@
       "emptyTitle": "Your first bot",
       "emptyDescription": "A bot works in the background and brings back the result.",
       "templates": "Start from a template",
-      "loadFailed": "Bots did not load",
+      "loadFailed": "Could not load bots",
       "loadFailedDescription": "Bots keep working in the background.",
       "groups": {
         "needsYou": "Needs you",
@@ -29225,7 +29281,7 @@
       "settings": "Settings",
       "needsYou": "Needs you",
       "archived": "Archived",
-      "editDetails": "Edit details"
+      "textFromPhone": "Text from your phone"
     },
     "work": {
       "emptyTitle": "No work yet",
@@ -29265,9 +29321,6 @@
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "What this bot does, in one line",
       "nameRequired": "Name is required",
-      "title": "Edit details",
-      "cancel": "Cancel",
-      "save": "Save",
       "failed": "Could not save the bot"
     },
     "media": {
@@ -29295,13 +29348,14 @@
       "channelsEmptyDescription": "Add {name} to a channel to work there with its members.",
       "everyoneHint": "Everyone in this workspace can use {name} and post in its chat.",
       "agentRowHint": "Its settings decide which apps this bot can use.",
-      "memoryEmptyTitle": "Nothing in memory yet",
       "memoryEmptyShared": "{name} saves what it learns here as it works.",
       "memoryEmptyMine": "What {name} keeps about you shows here.",
       "memoryPages": "Memory pages",
       "memoryUpdated": "Updated {time}",
       "discardTitle": "Discard your changes?",
-      "discardDescription": "Your edits to the instructions are not saved."
+      "discardDescription": "Your edits to the instructions are not saved.",
+      "navImessage": "iMessage",
+      "imessageSubtitle": "Text {name} from your phone. Its answers come back in the same thread."
     },
     "meter": {
       "title": "Conversation size",
@@ -29326,20 +29380,20 @@
       "all": "All",
       "featured": "Featured",
       "allTemplates": "All templates",
-      "create": "Create",
+      "create": "Use template",
       "createFrom": "Create a bot from {name}"
     },
     "tasks": {
-      "working": "Working · {time}",
-      "done": "Done · {time}",
-      "failed": "Failed · {time}",
-      "viewWork": "View work",
-      "bar": "{count, plural, one {Working on # task} other {Working on # tasks}}",
-      "more": "{count, plural, one {+# more} other {+# more}}",
-      "allFiles": "{count, plural, other {Show all # files}}",
-      "fewerFiles": "Show fewer",
       "app": "Live app",
-      "appPort": "Running on port {port}"
+      "appPort": "Running on port {port}",
+      "subagents": "{count, plural, one {# subagent working} other {# subagents working}}",
+      "stepsLabel": "Plan, {done} of {total} steps done",
+      "step": {
+        "done": "Done",
+        "now": "In progress",
+        "todo": "To do",
+        "stopped": "Stopped here"
+      }
     }
   },
   "gitHosting": {
@@ -29382,6 +29436,99 @@
     "connectRowTitle": "Connect an existing repository",
     "connectRowDescription": "Point this workspace at a GitHub repository you already have. It needs a manifest file at its root.",
     "connectAction": "Connect"
+  },
+  "configExport": {
+    "title": "Git export",
+    "description": "Every saved version of the config becomes one commit in this repository.",
+    "statusLabel": "Status",
+    "status": {
+      "upToDate": "Up to date",
+      "queued": "Queued",
+      "paused": "Paused",
+      "retrying": "Retrying",
+      "failed": "Failed",
+      "noRepository": "No repository",
+      "noVersions": "No versions",
+      "archived": "Archived"
+    },
+    "detail": {
+      "upToDate": "The newest version is commit <code>{commit}</code> on <code>{branch}</code>.",
+      "upToDateNoCommit": "Every saved version is exported.",
+      "pathSkipped": "Paths that git cannot keep were left out.",
+      "queued": "The newest version is exported at the next run.",
+      "paused": "New versions are saved but not exported.",
+      "retryingAt": "{reason} The next try is at {time}.",
+      "retrying": "{reason} It tries again at the next run.",
+      "noRepository": "Connect a repository to export versions.",
+      "noVersions": "Nothing is exported until the first change is saved.",
+      "archived": "An archived workspace exports nothing."
+    },
+    "reason": {
+      "auth": "The repository refused the Kortix credentials.",
+      "rejected": "The repository refused the commit.",
+      "tooLarge": "The newest version is too large to export.",
+      "other": "The export stopped with an error."
+    },
+    "runLabel": "Export the newest version",
+    "runDescription": "Starts the next run now.",
+    "runAction": "Export now",
+    "runQueued": "Export queued",
+    "runNothing": "Nothing to export",
+    "runFailed": "Could not start the export",
+    "pauseLabel": "Export new versions",
+    "pauseDescription": "When off, versions are still saved and the repository stays connected.",
+    "pausedToast": "Export paused",
+    "resumedToast": "Export resumed",
+    "pauseFailed": "Could not pause the export",
+    "resumeFailed": "Could not resume the export"
+  },
+  "configVersions": {
+    "title": "Versions",
+    "description": "Every change to the config: who made it, why, and the files it changed.",
+    "gitTitle": "No versions here",
+    "gitDescription": "This workspace keeps its config in git. Its history is the repository's commits.",
+    "errorTitle": "Could not load versions",
+    "errorDescription": "Agents keep reading the current config.",
+    "tryAgain": "Try again",
+    "heldTitle": "Waiting for a person",
+    "heldDescription": "Changes an agent made that a person must approve.",
+    "heldReview": "Review",
+    "heldAutomerge": "The agent may not apply config changes on its own.",
+    "historyTitle": "All versions",
+    "showMore": "Show more",
+    "current": "Current",
+    "noMessage": "No message",
+    "loadingTitle": "Version",
+    "detailErrorTitle": "Could not load this version",
+    "detailErrorDescription": "The version itself is unchanged.",
+    "filesChanged": "{count, plural, one {# file changed} other {# files changed}}",
+    "status": {
+      "added": "Added",
+      "removed": "Removed",
+      "changed": "Changed"
+    },
+    "restoreFile": "Restore file",
+    "restoreFileNamed": "Restore {path}",
+    "noPreviewBinary": "No preview: a binary file.",
+    "noPreviewLarge": "No preview: the change is too large to show.",
+    "close": "Close",
+    "revertVersion": "Revert version",
+    "restoreVersion": "Restore version",
+    "revertTitle": "Revert this version?",
+    "revertDescription": "Its changes are undone on the current config, as one new version. Every version stays in the list.",
+    "revertConfirm": "Revert",
+    "restoreFileTitle": "Restore this file?",
+    "restoreFileDescription": "{path} goes back to this version, as one new version. Every version stays in the list.",
+    "restoreTitle": "Restore this version?",
+    "restoreDescription": "The config goes back to this version, as one new version. Every version stays in the list.",
+    "restoreConfirm": "Restore",
+    "heldToast": "Waiting for a person",
+    "noopToast": "Nothing changed",
+    "revertedToast": "Version reverted",
+    "fileRestoredToast": "File restored",
+    "restoredToast": "Version restored",
+    "revertFailed": "Could not revert the version",
+    "restoreFailed": "Could not restore the version"
   },
   "connectorEvents": {
     "intro": "The events this connector emits. A trigger can run an agent or an App on any of them.",

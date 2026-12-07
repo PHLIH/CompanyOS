@@ -47,37 +47,26 @@
  * residential-proxy charge feed keyed by its sandbox id. A deployment with
  * billing off (self-host on its own Platinum key) is not charged.
  */
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { browserAccountRuns, browserAccounts, connectorConnections, projectSessions, sessionSandboxes } from '@kortix/db';
 import { accountDataBoundary } from '../../../accounts/data-boundary-core';
 import { resolveFeatureFlag } from '../../../feature-flags/registry';
 import { logger } from '../../../lib/logger';
 import { db } from '../../../shared/db';
 import { metadataMerge, projectsView, updateProjectRowsReturning } from '../../../workspaces/rows';
-import { decryptProjectSecret, encryptProjectSecret } from '../../../projects/surface';
 import { BrowserAccountError, closeForCaller, requireFunded } from './accounts';
 import { type BrowserActivity, browserActivity } from './activity';
-import { CAPTCHA_CREATE_FIELD, captchaViewOf, type CaptchaView } from './captcha';
-import { type BrowserRequest, notifyBrowserRequestEnded, readBrowserRequest, saveBrowserRequest, takeBrowserRequest } from './handoff';
+import { CAPTCHA_CREATE_FIELD, captchaViewOf, type CaptchaView, type CaptchaWait, waitForCaptcha } from './captcha';
+import { openRequest, readBrowserRequest, sweepBrowserRequests } from './handoff';
+import { type AccountGate, asSessionBrowserError, currentBrowser, currentBrowserFor, openOwnRun, openRunOfBrowser, SessionBrowserError } from './session-context';
+export { SessionBrowserError, type AccountGate } from './session-context';
+export { sessionBrowserLiveLink, takeOverSessionBrowser, releaseSessionBrowser, requestHumanHandoff, type BrowserRequestAnswer } from './handoff';
 import { asksForWebsite } from '@kortix/api-contract/browser-intent';
 import { placeNextToBoxes } from './placement';
 import * as platinum from './platinum';
 import { type BrowserSettings, DEFAULT_BROWSER_SETTINGS, browserCreateFields, settingsFromStored, settingsToStored } from './settings';
 import { EU_BOUNDARY_COUNTRIES } from './site';
 import { meterBrowserAlive, meterBrowserClosed, meterBrowserOpened } from './usage';
-
-/** A refusal the plugin, the CLI or a person can act on. */
-export class SessionBrowserError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly details: Record<string, unknown> = {},
-  ) {
-    super(message);
-    this.name = 'SessionBrowserError';
-  }
-}
 
 type RunRow = typeof browserAccountRuns.$inferSelect;
 
@@ -123,10 +112,6 @@ const RETRY_LATER_MS = 4 * 60_000;
 const IN_FLIGHT_POLL_MS = 500;
 /** A typical cold start, create to CDP (dev 2026-12-05, direct network, median of 22): what "Starting… (~N s)" counts down from. */
 export const TYPICAL_START_MS = 5_000;
-/** A person's take-control: the agent's input is held this long at most, or until they release it. */
-const TAKEOVER_SECONDS = 1_800;
-/** Live links for the panel: short, minted per viewer, never stored. */
-const LIVE_LINK_SECONDS = 900;
 
 // ─── workspace defaults ────────────────────────────────────────────────────
 
@@ -244,12 +229,13 @@ export async function launchSessionBrowser(input: LaunchInput): Promise<LaunchAn
   const account = held && (await input.mayUseAccount(held.connectionId)) ? held : null;
   if (account) {
     const browser = account.platinumBrowserId ? await platinum.getBrowser(account.platinumBrowserId).catch(() => null) : null;
-    if (!account.platinumBrowserId || !browser || !platinum.LIVE_BROWSER_STATUSES.has(browser.status)) {
+    // An idle-paused account browser the session still holds is resumed by this launch (agent-browser reconnecting).
+    if (!account.platinumBrowserId || !browser || !(platinum.LIVE_BROWSER_STATUSES.has(browser.status) || platinum.isPausedStatus(browser.status))) {
       // The session asked for this identity: never browse as someone else instead.
       throw new SessionBrowserError(409, 'session_browser_account_not_open', `“${account.label}” is not open. Open it again: kortix connectors call kortix-browser open`);
     }
     const ttl = Math.max(60, Math.floor((account.leaseExpiresAt.getTime() - Date.now()) / 1000));
-    const cdp = await platinum.mintCdpUrl(account.platinumBrowserId, ttl).catch((error) => {
+    const cdp = await platinum.mintCdpUrlForUse(account.platinumBrowserId, ttl, { status: browser.status, admit: () => requireFunded(input.accountId) }).catch((error) => {
       if (platinum.notReadyYet(error)) {
         throw new SessionBrowserError(409, 'session_browser_starting', 'The account’s browser is restarting. Run the command again in 15 seconds.', { retry_after_seconds: 15 });
       }
@@ -450,16 +436,6 @@ function logPlatformFailure(what: string, error: unknown): void {
   });
 }
 
-/** The session's open own-browser run (purpose `session`), if any. */
-async function openOwnRun(sessionId: string): Promise<RunRow | null> {
-  const [row] = await db
-    .select()
-    .from(browserAccountRuns)
-    .where(and(eq(browserAccountRuns.sessionId, sessionId), eq(browserAccountRuns.purpose, 'session'), isNull(browserAccountRuns.closedAt)))
-    .limit(1);
-  return row ?? null;
-}
-
 function platinumMetadata(session: SessionRow, runId: string): Record<string, string> {
   return {
     kortix_workspace: session.accountId,
@@ -605,10 +581,10 @@ async function ensureOwnBrowser(
   const cdpUrl = browser.cdp_url ?? (await platinum.mintCdpUrl(browser.id, CDP_TTL_SECONDS)).cdp_url;
   const opened = updated ?? run;
   const [, warm] = await Promise.all([
-    // Platinum bills from its sandbox's start, before the create answers: the window opens there, as for an account's browser.
+    // Platinum bills from the browser's hand-out (platinum.billedFrom): the window opens there, as for an account's browser.
     (async () => {
       const times = browser.sandbox_id ? await platinum.getSandboxTimes(browser.sandbox_id).catch(() => null) : null;
-      await meterBrowserOpened(opened, null, times?.startedAt ?? null);
+      await meterBrowserOpened(opened, null, platinum.billedFrom(browser, times?.startedAt ?? null));
     })(),
     // A fresh browser can answer slower than agent-browser's 5 s connect for its first seconds: warm it first.
     platinum.warmCdp(cdpUrl, { budgetMs: CDP_WARM_MS }),
@@ -717,16 +693,6 @@ async function accountForSession(projectId: string, sessionId: string): Promise<
   return held?.leaseExpiresAt && held.connectionId ? { ...held, connectionId: held.connectionId, leaseExpiresAt: held.leaseExpiresAt } : null;
 }
 
-async function openRunOfBrowser(browserAccountId: string): Promise<string | null> {
-  const [run] = await db
-    .select({ runId: browserAccountRuns.runId })
-    .from(browserAccountRuns)
-    .where(and(eq(browserAccountRuns.browserAccountId, browserAccountId), isNull(browserAccountRuns.closedAt)))
-    .orderBy(desc(browserAccountRuns.openedAt))
-    .limit(1);
-  return run?.runId ?? null;
-}
-
 // ─── close: `agent-browser close` ───────────────────────────────────────────
 
 /** `agent-browser close` in the session: its own browser is deleted; an account's is saved and closed. */
@@ -787,68 +753,6 @@ export interface SessionBrowserView {
   activity: BrowserActivity | null;
 }
 
-interface CurrentBrowser {
-  kind: 'session' | 'account';
-  browserId: string | null;
-  runId: string | null;
-  account: string | null;
-  /** The Browser account's connection, when the session browses in one. */
-  connectionId: string | null;
-  /** When the session's own browser's run began; null for an account's browser. */
-  openedAt: Date | null;
-}
-
-/**
- * Whether the person asking may use a Browser account (the Browser account
- * routes' rule: a member's account is its owner's alone, a workspace account
- * its audience's). A session's browser that IS an account's browser is shown,
- * linked or handed over only to a person who passes it; reading the session is
- * not enough.
- */
-export type AccountGate = (connectionId: string) => Promise<boolean>;
-
-async function currentBrowserFor(projectId: string, sessionId: string, mayUseAccount: AccountGate): Promise<CurrentBrowser | null> {
-  const current = await currentBrowser(projectId, sessionId);
-  if (current?.kind === 'account' && !(current.connectionId && (await mayUseAccount(current.connectionId)))) return null;
-  return current;
-}
-
-async function currentBrowser(projectId: string, sessionId: string): Promise<CurrentBrowser | null> {
-  const now = new Date();
-  const [held] = await db
-    .select({
-      browserAccountId: browserAccounts.browserAccountId,
-      platinumBrowserId: browserAccounts.platinumBrowserId,
-      label: connectorConnections.label,
-      connectionId: browserAccounts.connectionId,
-    })
-    .from(browserAccounts)
-    .innerJoin(connectorConnections, eq(connectorConnections.connectionId, browserAccounts.connectionId))
-    .where(
-      and(
-        eq(browserAccounts.projectId, projectId),
-        eq(browserAccounts.leaseHolder, `session:${sessionId}`),
-        eq(browserAccounts.leaseKind, 'agent'),
-        gt(browserAccounts.leaseExpiresAt, now),
-        isNotNull(browserAccounts.platinumBrowserId),
-      ),
-    )
-    .limit(1);
-  if (held) {
-    return {
-      kind: 'account',
-      browserId: held.platinumBrowserId,
-      runId: await openRunOfBrowser(held.browserAccountId),
-      account: held.label,
-      connectionId: held.connectionId,
-      openedAt: null,
-    };
-  }
-  const run = await openOwnRun(sessionId);
-  if (run) return { kind: 'session', browserId: run.platinumBrowserId, runId: run.runId, account: null, connectionId: null, openedAt: run.openedAt };
-  return null;
-}
-
 /** What the session's browser is now, for the Platinum browser panel and `kortix browser status`. No link, no Platinum id. */
 export async function sessionBrowserView(input: {
   projectId: string;
@@ -878,14 +782,21 @@ export async function sessionBrowserView(input: {
       activity: null,
     };
   }
-  const browser = await platinum.getBrowser(current.browserId).catch(() => null);
+  // The browser, its captcha report and the agent's open request at once: none needs another's answer,
+  // and each Platinum read is a round trip to the browser's region. Every Kortix browser asks for captcha
+  // auto (CAPTCHA_CREATE_FIELD), so the report is asked for with the browser and dropped when the browser
+  // has captcha off.
+  const captchaReport = platinum.captchaReport(current.browserId);
+  const [browser, pending] = await Promise.all([
+    platinum.getBrowser(current.browserId).catch(() => null),
+    readBrowserRequest(input.sessionId),
+  ]);
   const handoff = browser?.handoff ?? null;
   const proxy = browser?.proxy as { type?: unknown; country?: unknown } | null | undefined;
   // The page only for a person (the agent knows its own), only on a running browser (a connection wakes a paused one).
   const readPage = !!input.mayUseAccount && browser?.status === 'running' && handoff?.status !== 'active';
-  const [pending, captcha, page] = await Promise.all([
-    readBrowserRequest(input.sessionId),
-    browser ? captchaViewOf(browser).catch(() => null) : null,
+  const [captcha, page] = await Promise.all([
+    browser ? captchaViewOf(browser, captchaReport).catch(() => null) : null,
     readPage ? platinum.currentPage(current.browserId).catch(() => null) : null,
   ]);
   const request = openRequest(pending, handoff);
@@ -904,115 +815,6 @@ export async function sessionBrowserView(input: {
   };
 }
 
-/** The agent's request while its handoff is the browser's active one; an ended or replaced one is no longer open. */
-function openRequest(request: BrowserRequest | null, handoff: platinum.Handoff | null): SessionBrowserView['request'] {
-  if (!request || handoff?.status !== 'active' || handoff.id !== request.id) return null;
-  return { id: request.id, reason: request.reason, requested_at: request.requested_at, expires_at: request.expires_at };
-}
-
-async function requireRunningBrowser(projectId: string, sessionId: string, mayUseAccount: AccountGate): Promise<CurrentBrowser & { browserId: string }> {
-  const current = await currentBrowserFor(projectId, sessionId, mayUseAccount);
-  if (!current?.browserId) {
-    throw new SessionBrowserError(409, 'session_browser_none', 'This session has no Agent browser yet. It starts when the agent first opens a page.');
-  }
-  return current as CurrentBrowser & { browserId: string };
-}
-
-function asSessionBrowserError(error: unknown): Error {
-  if (error instanceof SessionBrowserError) return error;
-  if (error instanceof platinum.BrowserPlatformError) {
-    if (error.code === 'browser_not_running' || error.code === 'browser_not_ready') {
-      return new SessionBrowserError(409, 'session_browser_not_running', 'The Agent browser is not running right now. It starts again when the agent opens a page.');
-    }
-    if (error.code === 'handoff_active') return new SessionBrowserError(409, 'session_browser_takeover_active', 'Someone already has control of this browser.');
-    return new SessionBrowserError(502, 'session_browser_platform_error', `The browser platform failed: ${error.message}`);
-  }
-  return error instanceof Error ? error : new Error(String(error));
-}
-
-/**
- * A live link for one viewer of the session's browser. `view` to watch;
- * `control` and `drive` act on the page, so the route gives them only to a
- * person who may manage the session. Never stored, never logged.
- */
-export async function sessionBrowserLiveLink(input: { projectId: string; sessionId: string; mode: platinum.LiveMode; mayUseAccount: AccountGate }): Promise<platinum.LiveLink> {
-  const current = await requireRunningBrowser(input.projectId, input.sessionId, input.mayUseAccount);
-  try {
-    return await platinum.mintLiveLink(current.browserId, input.mode, LIVE_LINK_SECONDS);
-  } catch (error) {
-    throw asSessionBrowserError(error);
-  }
-}
-
-/**
- * A person takes control: a Platinum handoff holds the agent's input (it can
- * still read the page), and the person gets the handoff's own link on the page
- * the agent left. During a handoff only that link takes input; its page says
- * the person has control and offers Done. Ends with {@link releaseSessionBrowser},
- * Done on that page, or after 30 minutes.
- */
-export async function takeOverSessionBrowser(input: { projectId: string; sessionId: string; personName: string | null; mayUseAccount: AccountGate }): Promise<{
-  live_url: string;
-  expires_at: string;
-  handoff_id: string | null;
-}> {
-  const current = await requireRunningBrowser(input.projectId, input.sessionId, input.mayUseAccount);
-  try {
-    // The agent asked for a person (request_human): its handoff already holds the agent's input; the person drives within it.
-    const [browser, pending] = await Promise.all([platinum.getBrowser(current.browserId), readBrowserRequest(input.sessionId)]);
-    const asked = openRequest(pending, browser?.handoff ?? null);
-    if (asked && pending?.link) return { live_url: decryptProjectSecret(input.projectId, pending.link), expires_at: asked.expires_at, handoff_id: asked.id };
-    if (asked) {
-      // A request saved before its link was kept: a control link that names the handoff.
-      const seconds = Math.max(60, Math.floor((Date.parse(asked.expires_at) - Date.now()) / 1000) || TAKEOVER_SECONDS);
-      const link = await platinum.mintLiveLink(current.browserId, 'control', Math.min(seconds, TAKEOVER_SECONDS), { handoffId: asked.id });
-      return { live_url: link.url, expires_at: link.expires_at, handoff_id: asked.id };
-    }
-    const handoff = await platinum.startHandoff(current.browserId, {
-      instructions: `${input.personName ?? 'A person'} has control. The agent waits until they release it.`,
-      timeoutSeconds: TAKEOVER_SECONDS,
-      block: 'input',
-    });
-    return { live_url: handoff.url, expires_at: handoff.expires_at, handoff_id: handoff.handoff_id };
-  } catch (error) {
-    throw asSessionBrowserError(error);
-  }
-}
-
-/**
- * The person gives control back (Done): the handoff ends and the agent's input flows again. When
- * it was the agent's request, the agent is told at once and resumes on the same tab.
- */
-export async function releaseSessionBrowser(input: {
-  projectId: string;
-  sessionId: string;
-  handoffId: string | null;
-  mayUseAccount: AccountGate;
-  /** The person who pressed Done. */
-  userId?: string | null;
-}): Promise<{ released: boolean }> {
-  const current = await requireRunningBrowser(input.projectId, input.sessionId, input.mayUseAccount);
-  try {
-    const pending = await readBrowserRequest(input.sessionId);
-    await platinum.completeHandoff(current.browserId, { handoffId: input.handoffId, result: 'done' });
-    if (pending && pending.browser_id === current.browserId && (input.handoffId === null || input.handoffId === pending.id)) {
-      await endBrowserRequest(input.sessionId, pending.id, 'done', input.userId ?? null);
-    }
-    return { released: true };
-  } catch (error) {
-    if (error instanceof platinum.BrowserPlatformError && error.code === 'no_active_handoff') {
-      // The person pressed Done in the frame (the handoff's own page): the agent's request ends here, at once.
-      const pending = await readBrowserRequest(input.sessionId);
-      if (pending && input.handoffId !== null && pending.id === input.handoffId) {
-        await endBrowserRequest(input.sessionId, pending.id, 'done', input.userId ?? null);
-        return { released: true };
-      }
-      return { released: false };
-    }
-    throw asSessionBrowserError(error);
-  }
-}
-
 /** The session's running browser's CAPTCHA state, for the connector's answers. Null without one. */
 export async function sessionCaptchaState(projectId: string, sessionId: string): Promise<CaptchaView | null> {
   const current = await currentBrowser(projectId, sessionId);
@@ -1020,6 +822,21 @@ export async function sessionCaptchaState(projectId: string, sessionId: string):
   const browser = await platinum.getBrowser(current.browserId).catch(() => null);
   if (!browser || !platinum.LIVE_BROWSER_STATUSES.has(browser.status)) return null;
   return captchaViewOf(browser).catch(() => null);
+}
+
+/**
+ * `wait_captcha`: wait (at most `timeoutMs`) until the browser agent-browser in this session drives
+ * (its own or an account's) has finished solving its latest captcha. Null: no live browser, or a
+ * browser without captcha auto (the caller reads that from {@link sessionCaptchaState}).
+ */
+export async function waitSessionCaptcha(projectId: string, sessionId: string, timeoutMs?: number): Promise<CaptchaWait | { view: CaptchaView | null; state: null }> {
+  const current = await currentBrowser(projectId, sessionId);
+  if (!current?.browserId) return { view: null, state: null };
+  const browser = await platinum.getBrowser(current.browserId).catch(() => null);
+  if (!browser || !platinum.LIVE_BROWSER_STATUSES.has(browser.status)) return { view: null, state: null };
+  if (browser.captcha?.solve !== 'auto') return { view: await captchaViewOf(browser).catch(() => null), state: null };
+  const browserId = browser.id;
+  return waitForCaptcha(() => platinum.captchaReport(browserId), { timeoutMs });
 }
 
 /** The connector's `status` with no account: the session's browser as the agent sees it, or null. */
@@ -1034,10 +851,11 @@ export async function sessionBrowserForAgent(input: { projectId: string; session
  * The largest file each way that Kortix carries. In: a connector call carries it as base64
  * (connectors/attachments.ts stages up to 25 MB); the browser's own limit is Platinum's, and a file
  * over it gets Platinum's 413, which names the limit. Out: the file comes back as base64 inside the
- * call's answer, which holds it twice (text and structured) under the gateway's 64 MB answer cap (gateway.ts).
+ * call's answer, once (server.ts toolResult keeps it out of the text), under the gateway's 64 MB answer cap
+ * (gateway.ts): 40 MB is 53.3 MB of base64.
  */
 export const BROWSER_UPLOAD_MAX_BYTES = 25 * 2 ** 20;
-export const BROWSER_DOWNLOAD_MAX_BYTES = 16 * 2 ** 20;
+export const BROWSER_DOWNLOAD_MAX_BYTES = 40 * 2 ** 20;
 
 /** The browser agent-browser in this session drives: an account's it holds, or its own. */
 async function browserForFiles(projectId: string, sessionId: string): Promise<string> {
@@ -1095,121 +913,6 @@ export async function sessionBrowserDownload(input: { projectId: string; session
   } catch (error) {
     throw asFilesError(error);
   }
-}
-
-// ─── the agent asks for a person (request_human) ───────────────────────────
-
-/** The longest the agent's request holds the browser for a person. */
-const REQUEST_SECONDS = TAKEOVER_SECONDS;
-const REQUEST_REASON_MAX = 200;
-
-export interface BrowserRequestAnswer {
-  status: 'waiting';
-  request_id: string;
-  reason: string;
-  expires_at: string;
-  browser: 'session' | 'account';
-  account: string | null;
-}
-
-/**
- * `request_human`: the agent hands the session's browser (its own, or the Browser account's it
- * holds) to a person for one step. A Platinum handoff holds the agent's input until the person
- * presses Done (or 30 minutes); the request is kept on the session (./handoff.ts) and the card
- * under the call in the transcript opens the Cloud browser panel with control. Asking again
- * while the same request waits answers it again; while a person already has control, 409.
- */
-export async function requestHumanHandoff(input: { projectId: string; sessionId: string; reason: unknown }): Promise<BrowserRequestAnswer> {
-  const reason = typeof input.reason === 'string' ? input.reason.replace(/\s+/g, ' ').trim() : '';
-  if (!reason) throw new SessionBrowserError(400, 'request_reason_required', 'Say what the person should do, in one line: {"reason":"Sign in to Example"}.');
-  if (reason.length > REQUEST_REASON_MAX) {
-    throw new SessionBrowserError(400, 'request_reason_too_long', `Keep the reason to one line (at most ${REQUEST_REASON_MAX} characters).`);
-  }
-  const current = await currentBrowser(input.projectId, input.sessionId);
-  if (!current?.browserId) {
-    throw new SessionBrowserError(409, 'session_browser_none', 'This session has no browser open. Open the page first (kortix connectors call kortix-browser open), then ask.');
-  }
-  const browserId = current.browserId;
-  try {
-    const [browser, pending] = await Promise.all([platinum.getBrowser(browserId), readBrowserRequest(input.sessionId)]);
-    if (!browser || !platinum.LIVE_BROWSER_STATUSES.has(browser.status)) {
-      throw new SessionBrowserError(409, 'session_browser_not_running', 'The browser is not running. Open it again, go back to the page, then ask.');
-    }
-    const answer = (request: BrowserRequest): BrowserRequestAnswer => ({
-      status: 'waiting',
-      request_id: request.id,
-      reason: request.reason,
-      expires_at: request.expires_at,
-      browser: current.kind,
-      account: current.account,
-    });
-    const asked = openRequest(pending, browser.handoff ?? null);
-    if (asked && pending) return answer(pending);
-    if (browser.handoff?.status === 'active') {
-      throw new SessionBrowserError(409, 'session_browser_takeover_active', 'The person has control of the browser now. Wait until they give it back, then continue.');
-    }
-    // The handoff's own control link is kept sealed: the person's Take control in the panel opens it.
-    const started = await platinum.startHandoff(browserId, { instructions: reason, timeoutSeconds: REQUEST_SECONDS, block: 'input' });
-    if (!started.handoff_id) throw new SessionBrowserError(502, 'session_browser_platform_error', 'The browser platform started no handoff.');
-    const request: BrowserRequest = {
-      id: started.handoff_id,
-      browser_id: browserId,
-      reason,
-      requested_at: new Date().toISOString(),
-      expires_at: started.expires_at,
-      link: encryptProjectSecret(input.projectId, started.url),
-    };
-    await saveBrowserRequest(input.sessionId, request);
-    return answer(request);
-  } catch (error) {
-    throw asSessionBrowserError(error);
-  }
-}
-
-/** The request ended: whoever clears it tells the agent, once. */
-async function endBrowserRequest(sessionId: string, handoffId: string, outcome: 'done' | 'timeout' | 'browser_stopped', userId: string | null): Promise<void> {
-  const taken = await takeBrowserRequest(sessionId, handoffId);
-  if (taken) await notifyBrowserRequestEnded({ sessionId, handoffId, reason: taken.reason, outcome, actorUserId: userId });
-}
-
-/**
- * Requests whose handoff ended without Done in the panel (its 30 minutes ran out, the person
- * pressed Done on Platinum's own page) or whose browser stopped: tell the agent. Only sessions
- * with an open browser run are read, so the scan stays as small as the open browsers.
- *
- * A session whose own box is no longer running (a person stopped it, or it ended) is told
- * nothing: the request ends silently. A notice would restart the stopped box only to have the
- * agent reopen a browser nobody waits for.
- */
-async function sweepBrowserRequests(): Promise<number> {
-  const rows = (await db.execute(sql`
-    select s.session_id, s.metadata->'browser_request' as request,
-           coalesce(b.status::text in ('active', 'provisioning'), false) as box_live
-      from kortix.project_sessions s
-      left join kortix.session_sandboxes b on b.session_id = s.session_id
-     where s.session_id in (select r.session_id from kortix.browser_account_runs r where r.closed_at is null and r.session_id is not null)
-       and s.metadata ? 'browser_request'
-     limit 100`)) as unknown as Array<{ session_id: string; request: unknown; box_live: boolean }>;
-  let ended = 0;
-  for (const row of rows) {
-    const request = (typeof row.request === 'string' ? JSON.parse(row.request) : row.request) as Partial<BrowserRequest> | null;
-    if (!request || typeof request.id !== 'string' || typeof request.browser_id !== 'string') continue;
-    if (!row.box_live) {
-      if (await takeBrowserRequest(row.session_id, request.id)) {
-        logger.info('[session-browser] request ended with its session, nobody told', { session_id: row.session_id });
-        ended += 1;
-      }
-      continue;
-    }
-    const browser = await platinum.getBrowser(request.browser_id);
-    const live = !!browser && platinum.LIVE_BROWSER_STATUSES.has(browser.status);
-    const handoff = browser?.handoff ?? null;
-    if (live && handoff?.id === request.id && handoff.status === 'active') continue;
-    const outcome = !live ? 'browser_stopped' : handoff?.id === request.id && handoff.status === 'timeout' ? 'timeout' : 'done';
-    await endBrowserRequest(row.session_id, request.id, outcome, null);
-    ended += 1;
-  }
-  return ended;
 }
 
 // ─── the worker: a browser goes when its session ends or idles ──────────────

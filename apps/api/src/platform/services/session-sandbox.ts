@@ -75,7 +75,7 @@ import { RuntimeIdentityConflictError } from '../../projects/runtime-identity-er
 import { instanceStampMetadata } from '../../projects/instance-scope';
 import { withTimeout, configuredTimeoutMs } from '../../shared/with-timeout';
 import { classifySandboxProvisioningFailure } from './sandbox-provisioning-error';
-import { myKortixSessionGrant } from '../../projects/surface';
+import { myKortixSessionGrant, recordProvisionTiming } from '../../projects/surface';
 import { devTunnelStamp } from '../dev-tunnel-stamp';
 import { resolveSessionOnBehalfOf } from '../../projects/lib/on-behalf-of';
 import { agentPrincipalModeFor } from '../../iam/agent-principal';
@@ -873,7 +873,9 @@ async function prepareAttemptVolumes(ctx: SessionProvisionContext, state: Sessio
       state.driveMounts = await planDrives();
       state.driveMountsResolved = true;
     }
-    if (state.driveMounts?.mounts.length) {
+    // A synced box gets no person's folder (drives/service.ts `syncedBoxMayHold`): `recordAttemptBoot` leaves them out.
+    const { syncedBoxMayHold } = await import('../../drives/service');
+    if (state.driveMounts?.mounts.some(syncedBoxMayHold)) {
       const { DRIVE_SYNC_ENV } = await import('../../drives/sync');
       providerCreateInput.envVars = { ...(providerCreateInput.envVars ?? {}), [DRIVE_SYNC_ENV]: '1' };
     }
@@ -965,10 +967,16 @@ async function recordAttemptBoot(
   const dropped = droppedFolderMounts(state.driveMounts, result);
   const driveMounts = dropped.length ? withoutDroppedFolders(state.driveMounts!, dropped) : state.driveMounts;
   // What this sandbox really mounted: the session's drive chip reads it back.
+  // A synced box syncs what its record names, and never a person's folder
+  // (drives/service.ts `syncedBoxMayHold`): nothing confirms its copy leaves.
+  const synced = providerName !== 'platinum' && drivesSyncAllowed;
+  const { syncedBoxMayHold } = await import('../../drives/service');
   const mountedDrives =
-    driveMounts && (providerCreateInput.volumes || (providerName !== 'platinum' && drivesSyncAllowed))
+    driveMounts && providerCreateInput.volumes
       ? driveMounts.mounts
-      : [];
+      : driveMounts && synced
+        ? driveMounts.mounts.filter(syncedBoxMayHold)
+        : [];
   // And the folders it does not mount (past its mount slots, Files in another
   // region or moving, refused by storage), which the chip and the agent's notes name.
   const unmounted = driveMounts?.skipped.some((d) => d.reason) ? driveMounts.skipped : [];
@@ -1193,24 +1201,33 @@ async function settleSandboxStoppedDuringCreate(
       );
     });
     const snapshot = sandbox.metadata as Record<string, unknown> | null;
-    await transitionSandbox('stop', sandbox.sandboxId, {
-      columns: { externalId: result.externalId, baseUrl: result.baseUrl || null },
-      metadata: sandboxInitMetadataPatch(snapshot, {
-        ...buildSandboxInitSuccessMetadata(
-          snapshot,
-          {
-            ...result.metadata,
-            provisionTimeline: timeline,
-            providerExternalId: result.externalId,
-            ...boot.box,
-          },
-          attempts,
-          state.lastProvisionMaxAttempts,
-        ),
-        stoppedDuringProvisioning: true,
-        stoppedAt: new Date().toISOString(),
+    const stopMetadata = {
+      ...buildSandboxInitSuccessMetadata(
+        snapshot,
+        {
+          ...result.metadata,
+          provisionTimeline: timeline,
+          providerExternalId: result.externalId,
+          ...boot.box,
+        },
+        attempts,
+        state.lastProvisionMaxAttempts,
+      ),
+      stoppedDuringProvisioning: true,
+      stoppedAt: new Date().toISOString(),
+    };
+    // The stopped box keeps only what its session may use now, as a box that
+    // goes live does (drives/service.ts `recordBootedBox`): a share during the
+    // create takes the person's folders out before this write, and a lowered
+    // `/Project` level is followed after it. A folder that does not leave the
+    // box throws, and the failure path removes the box.
+    const { recordBootedBox } = await import('../../drives/service');
+    await recordBootedBox(sandbox.sandboxId, { provider: providerName, externalId: result.externalId }, boot.mountedDrives, (kept) =>
+      transitionSandbox('stop', sandbox.sandboxId, {
+        columns: { externalId: result.externalId, baseUrl: result.baseUrl || null },
+        metadata: sandboxInitMetadataPatch(snapshot, kept === boot.mountedDrives ? stopMetadata : { ...stopMetadata, driveMounts: kept }),
       }),
-    });
+    );
     tl.mark('row-stopped-during-provision');
     tl.log({ provider: providerName, attempts, stoppedDuringProvisioning: true });
     const stoppedTl = tl.summary();
@@ -1285,16 +1302,29 @@ async function activateProvisionedSandbox(
   // provisioning status does not gate this table, and the frontend's own
   // readiness poller validates port 8000. `activate` never leaves
   // `archived`.
-  const finished = await transitionSandbox('activate', sandbox.sandboxId, {
-    columns: {
-      externalId: result.externalId,
-      baseUrl: result.baseUrl || null,
-      // On a quick-tunnel dev stack, the tunnel this box calls back to (platform/dev-tunnel-stamp.ts).
-      config: { serviceKey: sessionToken, ...devTunnelStamp() },
-      lastUsedAt: new Date(),
-    },
-    metadata: sandboxInitMetadataPatch(snapshot, finishMetadata),
-  });
+  //
+  // The box goes live with what its session may use now, and the session
+  // reads as running only after it (drives/service.ts `recordBootedBox`): a
+  // share during the create takes the person's folders out first, and a
+  // lowered `/Project` level is followed. A folder that does not leave the box
+  // throws, and the failure path removes the box.
+  const { recordBootedBox } = await import('../../drives/service');
+  const finished = await recordBootedBox(
+    sandbox.sandboxId,
+    { provider: providerName, externalId: result.externalId },
+    boot.mountedDrives,
+    (kept) =>
+      transitionSandbox('activate', sandbox.sandboxId, {
+        columns: {
+          externalId: result.externalId,
+          baseUrl: result.baseUrl || null,
+          // On a quick-tunnel dev stack, the tunnel this box calls back to (platform/dev-tunnel-stamp.ts).
+          config: { serviceKey: sessionToken, ...devTunnelStamp() },
+          lastUsedAt: new Date(),
+        },
+        metadata: sandboxInitMetadataPatch(snapshot, kept === boot.mountedDrives ? finishMetadata : { ...finishMetadata, driveMounts: kept }),
+      }),
+  );
 
   if (!finished) {
     console.warn(
@@ -1345,6 +1375,15 @@ async function activateProvisionedSandbox(
     provider: providerName, kind: 'provision', outcome: 'ok',
     totalMs: okTl.totalMs, marks: okTl.marks, attempts,
     sessionId: sandbox.sandboxId, accountId,
+  });
+  void recordProvisionTiming({
+    sandboxId: sandbox.sandboxId,
+    projectId: opts.projectId,
+    initSucceededAt: finishMetadata.initSucceededAt,
+    timeline: okTl,
+    providerTiming: result.timing,
+    provider: providerName,
+    attempts,
   });
   // The agent's map of its drives (/drives/README.md). Detached, best effort.
   if (boot.mountedDrives.length || boot.droppedFolders) {

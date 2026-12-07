@@ -32,8 +32,9 @@
 
 import { clearAuth } from '@kortix/cli/src/api/auth.ts';
 import { webDashboardUrl } from '@kortix/cli/src/web-url.ts';
-import { sessionParentId } from '@kortix/sdk';
+import { ApiError, type SessionPromptPart, sessionParentId, sessionStartKey } from '@kortix/sdk';
 import { useFeatureFlag, useProjectSessions, useProjects } from '@kortix/sdk/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useKeyboard, useRenderer, useTerminalDimensions } from '@opentui/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -56,6 +57,7 @@ import {
   restartSession,
   sessionWebUrl,
   shareSession,
+  type StartPicks,
   startSession,
   toggleArchive,
   togglePin,
@@ -65,6 +67,7 @@ import { useInboxUnread } from './features/inbox/index.ts';
 import { type LinkRow, LinksOverlay } from './features/links/index.ts';
 import { PortsOverlay, type UsePortsResult } from './features/ports/index.ts';
 import { type ComposerMetrics, DraftView, SessionView } from './features/session/index.ts';
+import { type DraftPicks, NO_DRAFT_PICKS } from './features/session/pickers/use-draft-selection.ts';
 import { focusHints } from './features/session/session-view.tsx';
 import { Sidebar, type SidebarNavItem, useRefreshSessions } from './features/sidebar/index.ts';
 import { ComputerPanel } from './features/computer/computer-panel.tsx';
@@ -92,6 +95,7 @@ import { PeekView } from './features/agents/peek-view.tsx';
 import { SCREEN_TITLE, Screen, type ScreenRoute, isScreenRoute } from './screens.tsx';
 import { theme } from './theme.ts';
 import { printable } from './lib/printable.ts';
+import { type SessionActivity, rendererWriter, useHerdrStatus } from './lib/herdr-status.ts';
 import { PICK_WORKSPACE_TEXT } from './lib/workspaces.ts';
 import { Panel, type SplashLine, StatusBar, Toast, type ToastKind } from './ui/index.ts';
 
@@ -217,6 +221,8 @@ export interface AppProps {
   initialSessionId?: string | null;
   /** `--terminal`: open the session terminal full screen at boot. Needs a session. */
   initialTerminalFull?: boolean;
+  /** `--agent`: the agent a draft starts with until `/agent` picks another. Null: the workspace default. */
+  draftAgent?: string | null;
   /** The layout at boot: the saved `/ui` choice, with `--sidebar` / `--no-sidebar` applied. */
   initialUi?: UiPrefs;
   /** The first-run layout picker was already answered. False opens it at boot. */
@@ -245,6 +251,7 @@ export function App({
   accountId: initialAccountId = null,
   initialSessionId = null,
   initialTerminalFull = false,
+  draftAgent = null,
   initialUi = DEFAULT_UI,
   onboarded = true,
   onQuit,
@@ -258,6 +265,7 @@ export function App({
   // repaints: every region's width/height is derived from it.
   const dimensions = useTerminalDimensions();
   const renderer = useRenderer();
+  const queryClient = useQueryClient();
 
   const [route, setRoute] = useState<Route>('session');
   /** What the open screen starts on: an artifact id, a file path, a provider id. */
@@ -290,6 +298,10 @@ export function App({
     initialAccountId || host.accountId || null,
   );
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
+  // What a draft's first prompt starts its session with; kept across drafts.
+  const [draftPicks, setDraftPicks] = useState<DraftPicks>({ ...NO_DRAFT_PICKS, agent: draftAgent });
+  // The model and effort a just-created session takes over from its draft.
+  const [startPicks, setStartPicks] = useState<{ sessionId: string; picks: StartPicks } | null>(null);
   const [toast, setToast] = useState<{ message: string; kind: ToastKind; seq: number } | null>(
     null,
   );
@@ -306,6 +318,7 @@ export function App({
   const onPortsApi = useCallback((api: UsePortsResult) => setPortsApi(api), []);
   const [links, setLinks] = useState<LinkRow[]>([]);
   const [capabilities, setCapabilities] = useState<readonly string[] | null>(null);
+  const [activity, setActivity] = useState<SessionActivity | null>(null);
 
   const wide = dimensions.width >= SPLIT_MIN_COLUMNS;
   const showSidebar = sidebarVisible(dimensions.width, sidebarShown);
@@ -370,6 +383,7 @@ export function App({
       : undefined;
   const projectName =
     projects.data?.find((project) => project.project_id === projectId)?.name ??
+    (projectId && projectId === host.defaultProjectId ? host.defaultProjectName : undefined) ??
     (projectId ? projectId.slice(0, 8) : 'no workspace');
   // An env-token host has no name: its address is what tells it apart.
   const hostLabel =
@@ -432,6 +446,11 @@ export function App({
     renderer.setTerminalTitle(windowTitle);
   }, [renderer, ui.title.on, windowTitle]);
   useEffect(() => () => renderer.setTerminalTitle(''), [renderer]);
+
+  // Herdr lists this terminal as an agent from its OSC 7501 reports: idle with
+  // no session open, then what the open session is doing (`lib/herdr-status`).
+  const herdrWrite = useMemo(() => rendererWriter(renderer), [renderer]);
+  useHerdrStatus(activity, herdrWrite);
 
   // Drag over any text to copy it (OSC 52): the TUI holds the mouse, so
   // the terminal's own selection never sees the drag.
@@ -552,12 +571,14 @@ export function App({
   }, [host.backendUrl]);
 
   const dismissComputerOffer = useCallback(() => setPanel(null), []);
+  // The offer acts on Enter only over an empty prompt, and never opens over a draft.
+  const [promptEmpty, setPromptEmpty] = useState(true);
 
   // The offer, once per run, when the session view is up and nothing else is
   // open above the input (the first-run layout picker goes first).
   const computerOfferAsked = useRef(false);
   useEffect(() => {
-    if (computerOfferAsked.current || panel !== null || route !== 'session' || fullTerminal) return;
+    if (computerOfferAsked.current || panel !== null || route !== 'session' || fullTerminal || !promptEmpty) return;
     computerOfferAsked.current = true;
     let offer = false;
     try {
@@ -566,7 +587,7 @@ export function App({
       // A broken agent file is no reason to ask, or to fail.
     }
     if (offer) setPanel({ kind: 'computer-offer' });
-  }, [panel, route, fullTerminal, offerComputer, host.backendUrl]);
+  }, [panel, route, fullTerminal, promptEmpty, offerComputer, host.backendUrl]);
 
   /** The full screen is over: the chat input has the keyboard again. */
   const onFullTerminalEnd = useCallback(
@@ -608,7 +629,7 @@ export function App({
 
   /** `/new <prompt>`, the draft's first prompt, `/fork`. Throws so the draft can restore. */
   const start = useCallback(
-    async (prompt: string, forkFrom?: string, agentName?: string) => {
+    async (prompt: string, forkFrom?: string, picks: StartPicks = {}, files: readonly SessionPromptPart[] = []) => {
       if (!projectId) {
         pushToast(PICK_WORKSPACE_TEXT, 'error');
         throw new Error('no workspace');
@@ -616,8 +637,9 @@ export function App({
       try {
         const id = forkFrom
           ? await forkSession(kortix(), projectId, forkFrom, prompt)
-          : await startSession(kortix(), projectId, prompt, agentName);
+          : await startSession(kortix(), projectId, prompt, picks, files);
         void refreshSessions();
+        if (picks.model || picks.variant) setStartPicks({ sessionId: id, picks });
         openSession(id);
         if (forkFrom) pushToast('Forked into a new session.');
       } catch (error) {
@@ -628,13 +650,34 @@ export function App({
     [projectId, refreshSessions, openSession, pushToast],
   );
 
-  // A session runs only the agent it started with: another agent is a new session.
-  const startWithAgent = useCallback(
+  // Another agent for the open session: the session switches, the conversation stays.
+  // A server without `PUT …/agent` (404) gets the old answer: a new session with that agent.
+  const switchAgent = useCallback(
     (agentName: string, draft: string) => {
-      pushToast(`New session with ${agentName}.`);
-      void start(draft, undefined, agentName).catch(() => {});
+      if (!projectId || !sessionId) return;
+      const target = { projectId, sessionId };
+      pushToast(`Switching to ${agentName}…`);
+      void kortix()
+        .session(target.projectId, target.sessionId)
+        .switchAgent(agentName)
+        .then((result) => {
+          void queryClient.invalidateQueries({ queryKey: sessionStartKey(target.projectId, target.sessionId) });
+          pushToast(
+            result.applied_live
+              ? `Now ${agentName}. The conversation stays.`
+              : `Now ${agentName}. It runs when the session starts again.`,
+          );
+        })
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 404) {
+            pushToast(`This server cannot switch a session's agent yet: new session with ${agentName}.`);
+            void start(draft, undefined, { agent: agentName }).catch(() => {});
+            return;
+          }
+          pushToast(`Could not switch to ${agentName}: ${errorText(error)}`, 'error');
+        });
     },
-    [start, pushToast],
+    [projectId, sessionId, pushToast, queryClient, start],
   );
 
   const confirm = useCallback(
@@ -889,10 +932,10 @@ export function App({
     ],
   );
 
-  const onComposerMetrics = useCallback(
-    (metrics: ComposerMetrics) => setMenuOpen(metrics.menuOpen),
-    [],
-  );
+  const onComposerMetrics = useCallback((metrics: ComposerMetrics) => {
+    setMenuOpen(metrics.menuOpen);
+    setPromptEmpty(metrics.empty ?? true);
+  }, []);
 
   useKeyboard((key) => {
     // The decision is a pure function (`app-keys.ts`); this handler only
@@ -984,6 +1027,7 @@ export function App({
         onConnect={connectComputer}
         onNotNow={notNowComputer}
         onDismiss={dismissComputerOffer}
+        promptEmpty={promptEmpty}
       />
     ) : panel?.kind === 'computer' ? (
       <ComputerPanel
@@ -1066,6 +1110,7 @@ export function App({
             host={host}
             projectId={projectId}
             sessionId={sessionId}
+            initialPicks={startPicks?.sessionId === sessionId ? startPicks.picks : null}
             title={title}
             focus={
               focus === 'transcript' || focus === 'composer' || focus === 'terminal' ? focus : null
@@ -1083,9 +1128,10 @@ export function App({
             }}
             context={context}
             onCommand={runCommand}
-            onNewSessionWithAgent={startWithAgent}
+            onSwitchAgent={switchAgent}
             onToast={pushToast}
             onCapabilities={setCapabilities}
+            onActivity={setActivity}
             onComposerMetrics={onComposerMetrics}
             panel={panelNode}
             panelTakesKeyboard={panel?.kind !== 'computer-offer'}
@@ -1124,10 +1170,13 @@ export function App({
             borderless={borderless}
             context={context}
             splashLines={splashLines}
+            projectId={projectId}
+            picks={draftPicks}
+            onPicks={setDraftPicks}
             trayLeft={trayLeft}
             showTray={ui.tray.on}
             lifeSignal={lifeSignal}
-            onStart={(prompt) => start(prompt)}
+            onStart={(prompt, files) => start(prompt, undefined, draftPicks, files)}
             onCommand={runCommand}
             onToast={pushToast}
             onMetrics={onComposerMetrics}

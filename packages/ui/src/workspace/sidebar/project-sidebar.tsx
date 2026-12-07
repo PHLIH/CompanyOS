@@ -128,9 +128,8 @@ export function ProjectSidebar({
   const isMobile = useIsMobile();
   // The Electron desktop app: the header becomes the window's toolbar (see below).
   const desktopShell = useDesktopShell();
-  // The desktop toolbar (title-bar toggle, Back, Forward; one-row foot) is behind `desktop_toolbar`.
-  const desktopToolbarFlag = useFeatureFlag(projectId, 'desktop_toolbar').enabled === true;
-  const desktopToolbar = !!desktopShell && desktopToolbarFlag;
+  // The desktop toolbar: title-bar toggle, Back and Forward; one-row foot.
+  const desktopToolbar = !!desktopShell;
   const pathname = useUiPathname();
   const sessionsGroupRef = useRef<HTMLDivElement>(null);
   // The icon rail (`sidebar_rail`), desktop only. Off, or on a phone, the

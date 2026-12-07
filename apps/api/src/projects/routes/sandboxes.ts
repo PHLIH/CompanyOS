@@ -20,6 +20,7 @@ import { TemplateNotFoundError, resolveTemplateForBuildSlug } from '../../snapsh
 import { adminMfaRequiredError, platformAdminStanding } from '../../middleware/require-admin';
 import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import type { Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { createRoute, z } from '@hono/zod-openapi';
 import { loadProjectForUser, assertProjectCapability } from '../lib/access';
 import { AnyObject, SandboxTemplateSchema, SnapshotSchema, projectsApp } from '../lib/app';
@@ -532,6 +533,8 @@ export function registerSandboxesRoutes(): void {
       if (err instanceof TemplateNotFoundError) {
         return c.json({ error: err.message, code: 'TEMPLATE_NOT_FOUND' }, 404);
       }
+      // A coded HTTP answer (the admin step-up 403) is the caller's, not a provider outage.
+      if (err instanceof HTTPException) throw err;
       rethrowDatabaseError(err);
       const message = err instanceof Error ? err.message : String(err);
       return c.json({ error: message }, 502);

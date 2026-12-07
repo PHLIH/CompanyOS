@@ -104,7 +104,8 @@ function folderReaderFor(userId: string, accountId: string): (goal: GoalRow) => 
     const grants = await grantsByDrive.get(goal.driveId)!;
     if (!grants) return false;
     groups ??= groupIdsOf(userId, accountId);
-    return folderAccessAtLeast(accessAt(goal.folder, grants, { userId, groupIds: await groups }), 'read');
+    // No admin reach here; `/Project` stays closed to it should one be added.
+    return folderAccessAtLeast(accessAt(goal.folder, grants, { userId, groupIds: await groups, projectFolderMade: true }), 'read');
   };
 }
 
@@ -164,8 +165,8 @@ function goalWrite<T>(
 
 const ACTIONS: Array<{ verb: string; summary: string; who: string; schema: z.ZodObject<z.ZodRawShape>; run: Action }> = [
   { verb: 'activate', summary: 'Activate a draft goal', who: 'The owner session.', schema: ActivateGoalRequestSchema, run: goals.activateGoal as Action },
-  { verb: 'wait', summary: 'Wait on the assigned person', who: 'The owner session. The heartbeat stops until the answer, or until `chase_at`.', schema: WaitGoalRequestSchema, run: goals.waitGoal as Action },
-  { verb: 'answer', summary: 'Answer a goal', who: 'Its creator, assigned person or a project admin. Idempotent on `answer_id`.', schema: AnswerGoalRequestSchema, run: goals.answerGoal as Action },
+  { verb: 'wait', summary: "Wait on the goal's creator", who: 'The owner session. The heartbeat stops until the answer, or until `chase_at`.', schema: WaitGoalRequestSchema, run: goals.waitGoal as Action },
+  { verb: 'answer', summary: 'Answer a goal', who: "Its creator only: the goal works in the creator's own folder, so only the creator's words reach its agent. Idempotent on `answer_id`.", schema: AnswerGoalRequestSchema, run: goals.answerGoal as Action },
   { verb: 'progress', summary: 'Report progress on a goal', who: 'The owner session. Reports only; never verifies.', schema: GoalProgressRequestSchema, run: goals.reportProgress as Action },
   { verb: 'request-verification', summary: 'Ask for an independent verification', who: 'The owner session; every criterion reported met with an evidence file.', schema: RequestVerificationRequestSchema, run: goals.requestVerification as Action },
   { verb: 'verdict', summary: 'Give the verdict of a verification', who: 'The current verifier session; one result per current criterion.', schema: GoalVerdictRequestSchema, run: goals.giveVerdict as Action },
@@ -322,7 +323,7 @@ export function registerGoalRoutes(): void {
       'x-kortix-exposure': 'agent',
       tags: ['goals'],
       summary: 'Edit a goal',
-      description: 'Title, assigned person, space, agent, caps and heartbeat. Its creator, assigned person or a project admin. Flag `goals`.',
+      description: 'Title, assigned person, space, agent, caps and heartbeat. Its creator, assigned person or a project admin; the title its creator only (403 `goal_forbidden`). Flag `goals`.',
       ...auth,
       request: { params: goalParams, body: { content: { 'application/json': { schema: lenientBody(EditGoalRequestSchema.shape) } } } },
       responses: { 200: json(GoalResponseSchema, 'The goal'), ...GOAL_ERRORS },
@@ -350,7 +351,8 @@ export function registerGoalRoutes(): void {
       tags: ['goals'],
       summary: "Set a goal's done criteria",
       description:
-        'A person (creator, assigned person, project admin) in any open state: bumps `criteria_revision`, clears `verified`, and makes a running verification stale. ' +
+        "The goal's creator in any open state: bumps `criteria_revision`, clears `verified`, and makes a running verification stale. " +
+        "Another person gets 403 `goal_forbidden`: the goal works in the creator's own folder, so only the creator's words reach its agent. " +
         'The owner session while the goal is a draft. Flag `goals`.',
       ...auth,
       request: { params: goalParams, body: { content: { 'application/json': { schema: lenientBody(SetGoalCriteriaRequestSchema.shape) } } } },

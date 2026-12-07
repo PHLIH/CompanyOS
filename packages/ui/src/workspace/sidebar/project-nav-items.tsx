@@ -3,6 +3,7 @@
 import { ProjectAppsNavItem, ProjectArtifactsNavItem } from './footer/project-apps-nav';
 import { ProjectBotsNavItem } from './footer/project-bots-nav';
 import { ProjectGoalsNavItem } from './footer/project-goals-nav';
+import { ProjectMemoryNavItem } from './footer/project-memory-nav';
 import { ProjectFilesNavItem } from './footer/project-files-nav';
 import { ProjectReviewNavItem } from './footer/project-review-nav';
 import { PinnableRow, type PinnablePage } from './rail-pins';
@@ -35,10 +36,13 @@ import { adminPath } from '../../lib/routes';
  * `apps` is the Apps row. With the `library` flag on it is the one Library of
  * Apps and artifacts; off, the Artifacts row follows it.
  *
+ * `memory` (`config_volume`) is last and not pinnable. It is the only entry to
+ * workspace memory when `chat` is off.
+ *
  * `bots` (`kortix_bot`) leads: the Bot is the point of contact. The icon rail
  * (`sidebar_rail`) draws its own Bots button, so its More menu leaves it out.
  */
-const NAV_ROWS = ['bots', 'review', 'customize', 'files', 'apps', 'goals'] as const;
+const NAV_ROWS = ['bots', 'review', 'customize', 'files', 'apps', 'goals', 'memory'] as const;
 type NavRowId = (typeof NAV_ROWS)[number];
 
 /** `review={false}`: the host shows the Review row elsewhere (`chat` on: first in `ProjectSpacesNav`). */
@@ -64,7 +68,7 @@ export function ProjectNavItems({
   return (
     <>
       {NAV_ROWS.filter((id) => (review || id !== 'review') && (customize || id !== 'customize') && (bots && !pin ? true : id !== 'bots')).map((id) =>
-        pin && id !== 'customize' && id !== 'bots' ? (
+        pin && id !== 'customize' && id !== 'bots' && id !== 'memory' ? (
           <PinnableRow key={id} pinned={pin.pins.includes(id)} onToggle={() => pin.toggle(id)}>
             <NavItem id={id} projectId={projectId} counts={counts} />
           </PinnableRow>
@@ -170,5 +174,7 @@ function NavItem({ id, projectId, counts }: { id: NavRowId; projectId: string; c
       return <ProjectFilesNavItem projectId={projectId} showCount={counts} />;
     case 'goals':
       return <ProjectGoalsNavItem projectId={projectId} />;
+    case 'memory':
+      return <ProjectMemoryNavItem projectId={projectId} />;
   }
 }

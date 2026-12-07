@@ -234,7 +234,7 @@ export async function eventDetail(reader: EventReader, eventId: string, audience
     [...runs.flatMap((run) => (run.sessionId ? [run.sessionId] : [])), ...sessions.map((row) => row.sessionId)],
     reader.binding,
     reader.binding,
-    { triggerReaderRead: true, personRead: true },
+    { triggerReaderRead: true, personRead: true, oversight: true },
   );
   const handlers: EventHandlerRun[] = runs.filter((run) => !run.sessionId || visibleSessions.has(run.sessionId)).map((run) => ({
     run_id: run.executionId,

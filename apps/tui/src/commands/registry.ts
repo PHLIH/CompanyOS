@@ -228,7 +228,7 @@ export const COMMANDS = [
     description: 'Pick the model.',
     group: 'selection',
     binding: 'composer.model',
-    needs: 'session',
+    needs: 'project',
   },
   {
     name: 'effort',
@@ -236,14 +236,14 @@ export const COMMANDS = [
     description: 'Pick the thinking effort.',
     group: 'selection',
     binding: 'composer.effort',
-    needs: 'session',
+    needs: 'project',
   },
   {
     name: 'agent',
     description: 'Pick the agent.',
     group: 'selection',
     binding: 'composer.agent',
-    needs: 'session',
+    needs: 'project',
   },
   // — panels —
   {

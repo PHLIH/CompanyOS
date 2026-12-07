@@ -27,6 +27,7 @@ import {
   patchWorkspace,
   readWorkspace,
 } from '../projects';
+import { HELD_CHANGE_RESPONSE } from '../projects/surface';
 import type { AppEnv } from '../types';
 
 export const WorkspaceRoleSchema = z
@@ -219,7 +220,8 @@ export function registerWorkspaceRootRoutes(): void {
           },
         },
       },
-      responses: { 200: json(WorkspaceSchema, 'The updated workspace'), ...errors(400, 401, 403, 409), ...NotFound },
+      // 202: a rename on a workspace served from its config volume, by an agent whose change waits for a person.
+      responses: { 200: json(WorkspaceSchema, 'The updated workspace'), ...HELD_CHANGE_RESPONSE, ...errors(400, 401, 403, 409), ...NotFound },
     }),
     ((c: AnyHandler) => patchWorkspace(c)) as AnyHandler,
   );

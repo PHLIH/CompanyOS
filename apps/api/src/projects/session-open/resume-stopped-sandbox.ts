@@ -3,10 +3,13 @@
  * an in-place resume of a stopped sandbox. Split out of the former
  * routes/shared.ts (KRTX-274); every block below moved verbatim.
  */
+import { recordWakeTiming } from '../speed/session-timings';
 import { sessionSandboxes } from '@kortix/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { markComputeSessionAlive, reopenComputeForSandbox } from '../../billing/services/compute-metering';
 import { type SandboxProviderName, config } from '../../config';
+import { guestStaleMark } from '../../drives/guest-stale';
+import { logger } from '../../lib/logger';
 import { type SandboxStatus, tryGetProvider } from '../../platform/providers';
 import { isProviderNotFound } from '../../platform/providers/status';
 import { recordProviderEvent } from '../../platform/services/provider-events';
@@ -232,6 +235,16 @@ export async function resumeStoppedSandbox(
     isMissingError: isMissingRuntimeError,
     finalize: async () => {
       tl.mark('provider-running');
+      // A box whose record lost or lowered a folder while it was stopped: its
+      // guest, resumed from memory, may still hold the old mount. It leaves the
+      // guest before the box is active (drives/service.ts `sweepStaleGuest`).
+      // A box with no such mark loads nothing. The sweep never throws: one that
+      // fails keeps the box's mark, and no turn runs until a sweep lands.
+      if (guestStaleMark(row.metadata)) {
+        await import('../../drives/service')
+          .then(({ sweepStaleGuest }) => sweepStaleGuest({ sandboxId: row.sandboxId, externalId, provider: row.provider, metadata: row.metadata }))
+          .catch((err) => logger.warn(`[projects] the guest sweep at the wake of ${row.sandboxId} did not run`, { error: err instanceof Error ? err.message : String(err) }));
+      }
       const confirmedAt = new Date();
       // Both rows move together, or neither does: the sandbox CAS on this
       // wake's own id, the session guarded against a delete.
@@ -380,6 +393,14 @@ export async function resumeStoppedSandbox(
         sessionId: row.sessionId,
         accountId: row.accountId,
       });
+      if (outcome === 'ok' && bootEpochMs !== null) {
+        void recordWakeTiming({
+          sandboxId: row.sandboxId,
+          bootEpochMs,
+          timeline: summary,
+          provider: row.provider,
+        });
+      }
     })
     .catch((err) =>
       console.error(

@@ -60,7 +60,8 @@ Options:
   --workspace <id>  List this workspace's sessions (default: the host's default
                     workspace, else its first workspace).
   --session <id>    Open this session at boot.
-  --new             Create a session in the workspace at boot and open it.
+  --new             Open on a new session: the first prompt creates it.
+                    With --terminal it is created at boot, for the shell.
   --agent <name>    Agent for the new session. Default: the workspace's default.
   --terminal        Open the session's shell full screen at boot: this
                     terminal attached to it, as \`kortix sessions shell\`

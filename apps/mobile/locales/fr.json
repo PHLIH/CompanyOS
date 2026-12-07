@@ -1391,7 +1391,8 @@
     },
     "type": {
       "doc": "Document",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Fichier"
     },
     "loadError": "Impossible de charger les artefacts.",
     "retry": "Réessayer",
@@ -1430,7 +1431,9 @@
     "askAgent": "Demander à l’IA",
     "askAgentRemove": "Retirer {{title}}",
     "askAgentLoadError": "Impossible de joindre « {{title}} ». Touchez-le pour réessayer, ou retirez-le.",
-    "askAgentLoading": "« {{title}} » est encore en cours d’ajout. Renvoyez dans un instant."
+    "askAgentLoading": "« {{title}} » est encore en cours d’ajout. Renvoyez dans un instant.",
+    "download": "Télécharger",
+    "fileNoPreview": "Téléchargez le fichier pour l’ouvrir sur cet appareil."
   },
   "library": {
     "title": "Bibliothèque",
@@ -1450,5 +1453,38 @@
     "loadError": "Impossible de charger la bibliothèque.",
     "openAppError": "Impossible d’ouvrir cette app",
     "clearFilter": "Tout afficher à nouveau"
+  },
+  "versions": {
+    "title": "Versions",
+    "heldTitle": "En attente d'une personne",
+    "heldAutomerge": "L'agent ne peut pas appliquer lui-même des modifications de configuration.",
+    "historyTitle": "Toutes les versions",
+    "current": "Actuelle",
+    "noMessage": "Aucun message",
+    "showMore": "Afficher plus",
+    "gitOnly": "Ce workspace garde sa configuration dans git. Son historique, ce sont les commits du dépôt.",
+    "loadFailed": "Impossible de charger les versions",
+    "detailFailed": "Impossible de charger cette version",
+    "filesChanged": "Fichiers modifiés",
+    "status": {
+      "added": "Ajouté",
+      "removed": "Supprimé",
+      "changed": "Modifié"
+    },
+    "restoreVersion": "Restaurer la version",
+    "revertVersion": "Annuler la version",
+    "restoreTitle": "Restaurer cette version ?",
+    "restoreDescription": "La configuration revient à cette version, sous forme d'une nouvelle version. Chaque version reste dans la liste.",
+    "restoreConfirm": "Restaurer",
+    "revertTitle": "Annuler cette version ?",
+    "revertDescription": "Ses modifications sont annulées sur la configuration actuelle, sous forme d'une nouvelle version. Chaque version reste dans la liste.",
+    "revertConfirm": "Annuler",
+    "restoredToast": "Version restaurée",
+    "revertedToast": "Version annulée",
+    "heldToast": "En attente d'une personne",
+    "noopToast": "Rien n'a changé",
+    "restoreFailed": "Impossible de restaurer la version",
+    "revertFailed": "Impossible d'annuler la version",
+    "openReviewHint": "Ouvre Review"
   }
 }

@@ -258,7 +258,7 @@ describe('standaloneCallIdsFor', () => {
     expect([...ids]).toEqual(['c1']);
   });
 
-  test('adds connector calls that ask for a connect or an approval, so they never hide in a burst', () => {
+  test('adds connector connection setup calls, but leaves approvals to the composer', () => {
     const connect = tool(
       'kortix-connectors_call',
       {
@@ -279,7 +279,7 @@ describe('standaloneCallIdsFor', () => {
     );
     const ok = tool('kortix-connectors_call', { output: JSON.stringify({ ok: true, data: {} }) }, 'c_ok');
     const ids = standaloneCallIdsFor([], 's1', blocksOf([connect, approval, ok]));
-    expect([...ids].sort()).toEqual(['c_approve', 'c_connect']);
+    expect([...ids].sort()).toEqual(['c_connect']);
     expect(turnSegments(blocksOf([tool('read'), connect, tool('read')]), ids).map((s) => s.kind)).toEqual([
       'burst',
       'standalone',

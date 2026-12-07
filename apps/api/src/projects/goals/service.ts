@@ -54,6 +54,7 @@ import {
   goalSlug,
   goalWakePrompt,
   heartbeatSeconds,
+  isGoalCreator,
   isGoalManager,
   isBoundGoal,
   isOpenState,
@@ -133,6 +134,14 @@ function requireStopper(goal: GoalRow, actor: GoalActor, reason: string | undefi
 }
 
 /** The caller is the goal's CURRENT owner session, and the goal is not paused or closed (the generation fence). */
+/** Answers, criteria and the title: the goal's words, from its creator only (rules.ts `isGoalCreator`). */
+function requireCreator(goal: GoalRow, actor: GoalActor): void {
+  if (actor.kind === 'session') forbidden('A session cannot do this; a person decides it.');
+  if (!isGoalCreator(goal, actor)) {
+    forbidden("Only the goal's creator can do this: the goal works in their own folder, so only their words reach its agent.");
+  }
+}
+
 function requireOwner(goal: GoalRow, actor: GoalActor): asserts actor is Extract<GoalActor, { kind: 'session' }> {
   if (actor.kind !== 'session') forbidden("Only the goal's owner session can do this.");
   if (goal.ownerSessionId !== actor.sessionId) forbidden("This session is not the goal's current owner.");
@@ -391,6 +400,7 @@ export async function editGoal(ctx: GoalContext, goalId: string, req: EditGoalRe
   }
   const result = await writeGoal(ctx.project.projectId, goalId, (goal) => {
     requireManager(goal, ctx.actor);
+    if (req.title !== undefined) requireCreator(goal, ctx.actor);
     checkRevision(goal, req.revision);
     if (!isOpenState(goal.state)) conflict(goal, 'A closed goal cannot be edited.');
     const patch = {
@@ -420,7 +430,7 @@ export async function setCriteria(ctx: GoalContext, goalId: string, req: SetGoal
       requireOwner(goal, ctx.actor);
       if (goal.state !== 'draft') forbidden('The owner sets criteria only while the goal is a draft; after that a person changes them.');
     } else {
-      requireManager(goal, ctx.actor);
+      requireCreator(goal, ctx.actor);
       if (!isOpenState(goal.state)) conflict(goal, 'A closed goal keeps its criteria.');
     }
     checkRevision(goal, req.revision);
@@ -741,7 +751,7 @@ export async function answerGoal(ctx: GoalContext, goalId: string, req: AnswerGo
   const who = (await resolveUserIdentities([actor.userId])).get(actor.userId);
   const name = who?.displayName?.trim() || who?.email || 'A person';
   const result = await writeGoal(ctx.project.projectId, goalId, (goal) => {
-    requireManager(goal, actor);
+    requireCreator(goal, actor);
     if (!isOpenState(goal.state)) conflict(goal, 'A closed goal takes no answers.');
     if (goal.pausedAt) conflict(goal, 'A paused goal takes no answers. Resume it first.');
     if (goal.blockedReason === 'owner_lost') conflict(goal, 'Its owner session is lost. Start the goal again first; then answer.');

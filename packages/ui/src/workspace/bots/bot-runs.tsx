@@ -4,7 +4,6 @@ import type { Bot, BotRun } from '@kortix/sdk';
 import { useBotInbox, useBotRuns } from '@kortix/sdk/react';
 import { ClockIcon } from '@phosphor-icons/react';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { useState } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { uiRoutes } from '../../lib/routes';
@@ -19,6 +18,8 @@ import { UiLink as Link } from '../../providers/ui-provider';
 import { shortRelative } from '../../session/actions/project-session-list-helpers';
 import type { SessionDisplayStatus } from '../../session/actions/session-label';
 import { SessionStatusMark } from '../../session/list/session-status-mark';
+import { useSessionOpenIntent } from '../sidebar/session-open-intent';
+import { useTaskClock } from './bot-conversation-rows';
 
 type Group = 'running' | 'needs' | 'done';
 const GROUPS: readonly Group[] = ['running', 'needs', 'done'];
@@ -47,8 +48,8 @@ export function BotRuns({ projectId, bot }: { projectId: string; bot: Bot }) {
   const runs = useBotRuns(projectId, bot.bot_id);
   // The same cache entry as the Needs you tab: no second request while both are open.
   const inbox = useBotInbox(projectId, bot.bot_id, { status: 'open' });
-  // One clock reading per mount: a running row shows how long it ran when the tab opened.
-  const [now] = useState(() => Date.now());
+  // The clock ticks while a run is running, so its time moves on screen.
+  const now = useTaskClock((runs.data ?? []).some((run) => run.status === 'running'));
 
   if (runs.isLoading) {
     return (
@@ -126,12 +127,15 @@ function RunRow({ projectId, run, needsYou, now }: { projectId: string; run: Bot
   const attention = needsYou || run.status === 'failed';
   const at = run.finished_at ?? run.created_at;
   const label = needsYou ? t('group.needs') : t(`status.${run.status}`);
+  // Hover or focus starts the run session's open read, as a sidebar session row does.
+  const intent = useSessionOpenIntent(projectId, run.session_id);
   return (
     <li className="hover:bg-hover duration-fast relative flex h-8 items-center gap-2 rounded-md px-2.5 transition-colors">
       <span role="img" aria-label={label} className="flex size-4 shrink-0 items-center justify-center">
         <SessionStatusMark status={runMarkStatus(run, needsYou)} waitingOn="answer" />
       </span>
       <Link
+        {...intent}
         href={uiRoutes().session(projectId, run.session_id)}
         className="focus-visible:after:ring-ring flex min-w-0 flex-1 items-baseline gap-1.5 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2"
       >

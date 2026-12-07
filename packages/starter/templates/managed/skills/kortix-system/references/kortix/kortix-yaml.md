@@ -237,9 +237,9 @@ adds fixed values under the fire's own keys; `kortix triggers fire <slug>
 ## Problems
 
 `kortix validate` exits `1` on an error, unknown keys included. `kortix
-ship`, the CR merge and every Kortix write refuse such a file. A file
-already on the default branch never stops the workspace. What runs with an
-error:
+ship`, the CR merge and every Kortix write refuse such a file. A file the
+workspace already runs (on the default branch, or its current config
+version) never stops the workspace. What runs with an error:
 
 | The error is in | At run time |
 | --- | --- |
@@ -264,13 +264,16 @@ frontmatter as the agent's keys and its body as the prompt. `kortix
 validate` warns once (`fix: legacy-format`), lists what has no place in
 this format, and validates the converted file. `kortix validate --fix`
 converts the files: it writes kortix.yaml, keeps only the prompt in each
-agent `.md`, and deletes the old files it replaces. Commit all of it in one
-CR. The other CLI commands that edit the file refuse until it is converted.
+agent `.md`, and deletes the old files it replaces. Save all of it with one
+`kortix config push`. The other CLI commands that edit the file refuse until
+it is converted.
 
 ## Edits from the dashboard and the CLI
 
 `kortix.yaml` owns what it declares. The web app, the API and the CLI
-(`--apply`) commit their edits to it on the default branch. A push that
-edits the file applies on the next sync. To change a declared setting,
-change the file or use a command that commits to it. Keep an entry's shape
-when you edit it: an `on:`/`run:` entry stays `on:`/`run:`.
+(`--apply`) save their edits to it: as a commit on the default branch when
+the workspace keeps its config in git, as a new config version when it
+keeps it on its config volume. A change that edits the file applies on the
+next sync. To change a declared setting, change the file or use a command
+that saves to it. Keep an entry's shape when you edit it: an `on:`/`run:`
+entry stays `on:`/`run:`.

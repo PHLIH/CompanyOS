@@ -530,6 +530,7 @@ const SESSION_TABLES: Record<string, 'purged' | 'scrubbed' | `kept: ${string}`> 
   'audit_session_sequences.session_id': 'kept: audit trail',
   'tunnel_audit_logs.session_id': 'kept: audit trail',
   'provider_events.session_id': 'kept: provider operations, no content',
+  'session_timings.session_id': 'kept: step timings and ids, no content, deleted after 90 days',
   'session_sandbox_identities.session_id': 'kept: verified provider/session ids for surviving Files history, no content',
   'session_sandboxes.session_id': 'kept: the box record, no content',
   'account_session_activity.session_id': 'kept: a login session, not a project session',

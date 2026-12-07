@@ -37,6 +37,7 @@ apps/web/src/app/[locale]/presentations/film/
   engine/time.ts         FPS, bar grid, easings, interp, spring, stagger
   engine/film.tsx        Stage, Seq, useFrame, Player, render hook
   films/launch/*         the launch film: scenes, beats, cues
+  films/stories/*        one 4:5 film per scroll story (see Story films)
 apps/web/scripts/film/
   render.ts              frames → MP4 (Playwright + Chrome + ffmpeg)
   soundtrack.py          synthesized score + SFX at cue frames → audio.wav
@@ -92,6 +93,57 @@ kit (`positioning.md`, `concepts.md`, `claims.md`). No invented metric. `Northwi
 | 9 | 23–24 | 46–50 s | "Triggers fire at night. It improves itself." cron → session → change request on its own skill | clock chip, second green payoff | chime |
 | 10 | 25–28 | 50–58 s | "Open source. Yours down to the metal." `kortix init` · `kortix ship` · Kortix Cloud / your servers / on-prem · 20,000+ GitHub stars | terminal type, chips rise | breakdown, filter sweep, lift |
 | 11 | 29–31 | 58–64 s | Brandmark, tagline, `kortix.com` | hold still, fade to black | final chord, tail |
+
+## Story films — one per scroll story
+
+A story film is a 4:5 cut of one scroll story (`/stories/<slug>`) for the
+LinkedIn and X feeds. It plays the story's problem and its turn, stops before
+the ending, and its last frame sends the viewer to the story. Route:
+`/presentations/film/story-<slug>`.
+
+```
+films/stories/
+  story-scene.tsx   StoryScene: mounts the story's scene and draws it at a story time; Caption; EndCard
+  story-art.tsx     each story's stage children (canvases, props), as its page renders them
+  story-film.tsx    storyFilm(plan) → FilmDef: shots, camera, captions, cues, score
+  index.tsx         the six plans
+```
+
+- **The scene is the story's own.** A scroll story draws its whole picture
+  from story time `t` alone (`features/marketing/stories/engine/scroll-story.ts`).
+  `StoryScene` calls the same scene factory the page calls and draws it at the
+  `t` the plan gives for each film frame. A film frame is the page at that
+  scroll position.
+- **Stage 540 × 675, rendered at `--scale 2` → 1080 × 1350.** At that width
+  the story draws its phone layout, and the props take their phone classes.
+  The live player on a desktop browser applies the desktop classes to the
+  props: check stills in render mode (`?render=1`), not in the player.
+- **A plan is shots in beats** (0.5 s), each with a story-time range, `ease`
+  or `run` (a time-lapse), and an optional caption. `turn` names the shot the
+  score turns on: the riser lands there and the groove starts. Shots before
+  the turn add up to whole bars.
+- **Words.** Every caption is the story's own `content.ts` line, so the film
+  says only what the page says. The accent marks the agent words only
+  ("Agents", "cloud computer"), as the art draws agents in the same blue. The
+  story's kicker is left out: it is too small to read over the art in a feed.
+  The last frame is the story's title, one `tease` line written for the film,
+  and the story's address, over the story's own last frame and its backdrop.
+- **Captions sit 84 px above the bottom edge**, clear of a feed player's
+  controls. When a caption crosses busy art, move the shot's story-time range
+  or give it a `delay`, not a scrim.
+- **Render.** The score needs numpy and scipy (`python3 -m venv <dir> &&
+  <dir>/bin/pip install numpy scipy`, then put `<dir>/bin` first on `PATH`).
+  Render from a production build: a dev server draws its own toolbar on the
+  stage.
+
+  ```bash
+  PATH=<venv>/bin:$PATH bun apps/web/scripts/film/render.ts story-go-home --url http://localhost:<web> --scale 2
+  ```
+
+- **Posting.** The link goes in the reply (X) or the first comment
+  (LinkedIn), tagged `?utm_source=x|linkedin&utm_medium=social&utm_campaign=story_video_<slug_with_underscores>`.
+  The "Kortix · Stories" dashboard splits story visitors by `utm_campaign`, so
+  each film's visits show on their own row.
 
 ## Sound
 
@@ -152,3 +204,16 @@ A film is verified when all of these hold:
   404s. `films/<slug>/index.tsx` has no directive.
 - **Autoplay respects reduced motion.** `FilmPlayer` derives `playing` from the
   reader's choice, else `autoPlay && !prefers-reduced-motion`.
+- **`captureBeyondViewport: true` on every capture.** Without it, a busy
+  machine (two renders at once, or a browser test beside a render) left one
+  worker's whole chunk with an unpainted band of pure white at the bottom:
+  174 of 1350 device px, over the captions. The page and its viewport were
+  correct; the capture surface was not fully painted. 3 of 10 renders had
+  the band on 2026-12-07, 0 of 4 under the same load after the change. A
+  check that finds it: crop the bottom 60 rows of each frame and look for
+  flat 255.
+- **A module that the film registry imports and that calls `createContext` at
+  import time must be `'use client'`.** The registry runs in the server graph:
+  the story props import `@phosphor-icons/react`, and the route 500'd with
+  "createContext is not a function" until the art moved into
+  `films/stories/story-art.tsx`.

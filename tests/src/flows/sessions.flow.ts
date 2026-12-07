@@ -20,6 +20,7 @@ import { createDatabaseSession, fundDatabaseAccount } from '../fixtures/database
 import { seedSessionTranscript } from '../fixtures/session-transcript';
 import { openFlowDb, seedTurnSession } from '../fixtures/turn-end';
 import { lockProjectFirst } from '../fixtures/token-binding-lock';
+import { dbSsl } from "../fixtures/db-ssl";
 
 flow(
   'SESS-1',
@@ -1388,7 +1389,7 @@ flow(
 
     await ctx.step('detail reads report the persisted runtime status, including after a restart', async () => {
       const { Client } = await import('pg');
-      const database = new Client({ connectionString: ctx.env.databaseUrl ?? undefined });
+      const database = new Client({ connectionString: ctx.env.databaseUrl ?? undefined, ssl: dbSsl(ctx.env.databaseUrl) });
       await database.connect();
       try {
         await database.query(
@@ -3760,3 +3761,87 @@ flow('SESS-66', {
     await db.end();
   }
 });
+
+/**
+ * SESS-69 — the browser's steps of a prompt's speed record. The route adds
+ * only the client steps, only to a record the caller's own prompt started.
+ */
+flow(
+  'SESS-69',
+  {
+    domain: 'sessions',
+    requires: ['database'],
+    routes: ['POST /v1/workspaces/:projectId/sessions/:sessionId/prompt-timings'],
+  },
+  async (ctx) => {
+    const db = await openFlowDb(ctx.env);
+    const team = await ctx.fixtures.team();
+    const project = await team.project();
+    const member = await team.addMember('member');
+    await team.grantProjectRole(project.id, member.userId!, 'member');
+    const sessionId = await createDatabaseSession(ctx.env, {
+      projectId: project.id,
+      accountId: team.id,
+      userId: ctx.P.OWNER.userId!,
+      visibility: 'project',
+    });
+    ctx.track('session', sessionId, { projectId: project.id });
+    const owner = ctx.client.as(ctx.P.OWNER);
+    const asMember = ctx.client.as(member);
+    const params = { projectId: project.id, sessionId };
+    const path = '/v1/workspaces/:projectId/sessions/:sessionId/prompt-timings';
+    const messageId = `msg_sess68_${crypto.randomUUID().slice(0, 8)}`;
+    const key = `${sessionId}:${messageId}`;
+    const record = async () =>
+      (await db.query<{ steps: Record<string, number>; emitted: boolean }>(
+        'SELECT steps, emitted_at IS NOT NULL AS emitted FROM kortix.session_timings WHERE key = $1',
+        [key],
+      )).rows[0];
+    try {
+      // The owner's prompt from a web browser; its turn already ended (the box's and the API's steps are in).
+      await db.query(
+        `INSERT INTO kortix.session_timings (kind, key, project_id, session_id, message_id, started_at, steps, facts, completed_at)
+         VALUES ('prompt', $1, $2, $3, $4, now() - interval '5 seconds',
+                 '{"queue_ms": 10, "model_first_byte_ms": 900}'::jsonb,
+                 jsonb_build_object('client', 'web', 'person', $5::text), now())`,
+        [key, project.id, sessionId, messageId, ctx.P.OWNER.userId],
+      );
+
+      await ctx.step('an anonymous caller is rejected with 401', async () => {
+        (await ctx.client.as(ctx.P.ANON).post(path, { message_id: messageId, client_visible_ms: 1 }, { params })).status(401);
+      });
+
+      await ctx.step('both message_id and first, or a step over a day, is rejected with 400', async () => {
+        (await owner.post(path, { message_id: messageId, first: true, client_visible_ms: 1 }, { params })).status(400);
+        (await owner.post(path, { client_visible_ms: 1 }, { params })).status(400);
+        (await owner.post(path, { message_id: messageId, client_visible_ms: 86_400_001 }, { params })).status(400);
+      });
+
+      await ctx.step('a member who did not send the prompt gets 404 and the record is unchanged', async () => {
+        (await asMember.post(path, { message_id: messageId, client_visible_ms: 1 }, { params })).status(404);
+        const row = await record();
+        if (row?.steps.client_visible_ms !== undefined || row?.emitted) throw new Error(`a stranger's report wrote the record: ${JSON.stringify(row)}`);
+      });
+
+      await ctx.step('an unknown message answers 404', async () => {
+        (await owner.post(path, { message_id: 'msg_unknown', client_visible_ms: 1 }, { params })).status(404);
+      });
+
+      await ctx.step("the sender's report adds the three client steps and sends the completed record", async () => {
+        (await owner.post(path, { message_id: messageId, client_send_ms: 12, client_post_ms: 140, client_visible_ms: 2_300 }, { params }))
+          .status(200)
+          .body()
+          .has('$.ok', true);
+        const row = await record();
+        const want = { queue_ms: 10, model_first_byte_ms: 900, client_send_ms: 12, client_post_ms: 140, client_visible_ms: 2_300 };
+        for (const [name, value] of Object.entries(want)) {
+          if (row?.steps[name] !== value) throw new Error(`step ${name}: got ${row?.steps[name]}, want ${value}`);
+        }
+        if (Object.keys(row?.steps ?? {}).length !== Object.keys(want).length) throw new Error(`unexpected steps: ${JSON.stringify(row?.steps)}`);
+        if (!row?.emitted) throw new Error('the completed record was not sent');
+      });
+    } finally {
+      await db.end();
+    }
+  },
+);

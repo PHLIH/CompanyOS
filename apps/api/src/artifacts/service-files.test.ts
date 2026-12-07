@@ -14,15 +14,28 @@ let activeStats = 0;
 let peakStats = 0;
 let storageFailure: { endpoint: string; status: number; code?: string } | undefined;
 mock.module('../shared/db', () => ({ db: {} }));
-mock.module('../drives/limits', () => ({ assertDriveFilesFit() {}, assertDriveWriteFits() {}, forgetDriveUsage() {} }));
+mock.module('../drives/limits', () => ({ assertDriveFilesFit() {}, assertDriveWriteFits() {}, driveLimitsFor() {}, forgetDriveUsage() {} }));
 mock.module('../drives/service', () => ({
   getDrive: async (id: string) => { expect(id).toBe(drive.driveId); return drive; },
   readDriveVolume: async (row: unknown, read: (v: DriveVolume) => unknown) => { expect(row).toBe(drive); return read(volume); },
   driveVolume: () => volume,
   ensurePersonalFolder() {}, ensureProjectDrive() {}, listFolderGrants() {},
-  onlyVisiblePrivateGrants() {}, projectPrivateChannelFolders() {}, readOnlyOutside() {}, writeDriveVolume() {},
+  onlyVisiblePrivateGrants() {}, projectFolderGrantFor() {}, projectPrivateChannelFolders() {}, readOnlyOutside() {}, writeDriveVolume() {},
+  // Names other importers of the drive service link against; inert in this suite.
+  enforceDriveMounts() {}, findProjectDrive() {}, followAccessChange() {}, followPendingMountPass() {}, withinPromptFollowBudget() {}, followRepositoryAccess() {}, queueProjectFolderRecheck() {},
+  recordBootedBox() {}, widenSessionReach() {},
 }));
+mock.module('../drives/project-folder', () => ({
+  projectDriveState() {}, projectFolderOwnsPath() {},
+  // drives/routes.ts, drives/service.ts and the project folder import read these; inert in this suite.
+  PROJECT_FOLDER_DIR: '/Project', PROJECT_FOLDER_MOUNT_PRIORITY: -1, PROJECT_FOLDER_STRUCTURE: ['/Project', '/Project/Memory', '/Project/Apps'],
+  markProjectFolderMade() {}, personProjectFolderLevel() {}, projectFolderGrant() {}, projectFolderLive() {}, projectFolderMade() {},
+  sessionProjectFolderLevel() {},
+}));
+// Spread the real module: a hand-listed stub loses every export added later.
+const realPlatinum = await import('../shared/platinum');
 mock.module('../shared/platinum', () => ({
+  ...realPlatinum,
   isPlatinumConfigured: () => true,
   platinumRegionControlPlane: () => null,
   platinumFetch: async (path: string) => {

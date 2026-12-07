@@ -163,11 +163,13 @@ export function registerSessionStreamRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_SESSION_READ,
       );
+      // A chat read: account session oversight opens it.
       const visible = await loadVisibleSession(
         loaded,
         sessionId,
         callerKortixSessionId(c),
         callerKortixSessionId(c),
+        { oversight: true },
       );
       if (!visible) return c.json({ error: 'Not found' }, 404);
       if (sessionIsTombstoned(visible.row)) return c.json({ error: 'Not found' }, 404);

@@ -123,7 +123,7 @@ export function registerAppEventLogRoutes(): void {
       const binding = callerKortixSessionId(c);
       const page = await listAppEventLog({
         projectId, appId, limit, cursor, status: query.status, trigger: query.trigger, eventId: query.id,
-        visibleSessions: (ids) => loadVisibleSessionsForList(loaded, ids, binding, binding, { triggerReaderRead: true, personRead: true }),
+        visibleSessions: (ids) => loadVisibleSessionsForList(loaded, ids, binding, binding, { triggerReaderRead: true, personRead: true, oversight: true }),
       });
       return c.json(page, 200);
     },

@@ -32,6 +32,26 @@ export const DAEMON_TURN_STREAM_KINDS = [
 export type DaemonTurnStreamKind = (typeof DAEMON_TURN_STREAM_KINDS)[number];
 
 /**
+ * The box's share of a turn's time to first output, sent with its `end` frame.
+ * Every duration is milliseconds on the box's clock.
+ */
+export const TurnTimingSchema = z.object({
+  /** The turn was admitted → it started running (work already running in the runtime). */
+  queue_ms: z.number().nonnegative().optional(),
+  /** The turn started → its first model request left the box. */
+  prep_ms: z.number().nonnegative().optional(),
+  /** The first model request left → the reply's first byte came back. */
+  model_wait_ms: z.number().nonnegative().optional(),
+  /** The reply started → its first visible content. */
+  first_output_ms: z.number().nonnegative().optional(),
+  /** What the first visible content was. */
+  first_output: z.enum(['text', 'reasoning', 'tool']).optional(),
+  /** The assistant message of the first model call: the gateway logs it as `metadata.messageId`. */
+  first_message_id: z.string().optional(),
+});
+export type TurnTiming = z.infer<typeof TurnTimingSchema>;
+
+/**
  * A `turn-stream` frame. The daemon sends the lifecycle kinds above; the
  * in-sandbox channel CLI (`apps/sandbox/slack-cli`) sends the content kinds
  * `step` and `answer` with `text` and the fields after it.
@@ -58,6 +78,12 @@ export const TurnStreamRelayBodySchema = z
     error_provider: z.string().optional(),
     /** The daemon's `TurnErrorCode` (`./transcript`). Absent from a daemon built before W5. */
     error_code: z.string().optional(),
+    /**
+     * `end` only: how long the turn's first model call took on the box, each
+     * step in ms on the box's own clock (apps/api `projects/speed`). Absent
+     * from a daemon built before 2026-12-07.
+     */
+    timing: TurnTimingSchema.optional(),
     text: z.string().optional(),
     detail: z.string().optional(),
     output: z.string().optional(),

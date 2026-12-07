@@ -59,9 +59,10 @@ import { SheetView } from '@/components/kortix/sheet-parts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PROJECT_ACTIONS } from '@kortix/sdk';
-import { useCans } from '@kortix/sdk/react';
+import { useCans, useFeatureFlag } from '@kortix/sdk/react';
 
 import {
+  ClockCounterClockwiseIcon,
   GitBranchIcon as GitBranch,
   TrashIcon as Trash2,
   UserPlusIcon as UserPlus,
@@ -362,10 +363,10 @@ function DeleteProjectSheet({
 
 // ─── page ─────────────────────────────────────────────────────────────────────
 
-const { PROJECT_WRITE, PROJECT_SETTINGS_WRITE, PROJECT_MEMBERS_MANAGE, PROJECT_DELETE } = PROJECT_ACTIONS;
-/** The leaves this page's routes assert, in one probe. */
+const { PROJECT_WRITE, PROJECT_SETTINGS_WRITE, PROJECT_MEMBERS_MANAGE, PROJECT_DELETE, PROJECT_FILE_READ } = PROJECT_ACTIONS;
+/** The leaves this page's routes assert, in one probe. Versions reads with `project.file.read`. */
 const SETTINGS_ACTIONS = [
-  ...new Set([PROJECT_WRITE, PROJECT_SETTINGS_WRITE, PROJECT_MEMBERS_MANAGE, PROJECT_DELETE, ...NAV_ACTIONS]),
+  ...new Set([PROJECT_WRITE, PROJECT_SETTINGS_WRITE, PROJECT_MEMBERS_MANAGE, PROJECT_DELETE, PROJECT_FILE_READ, ...NAV_ACTIONS]),
 ];
 
 export function SettingsNavPage({
@@ -387,6 +388,9 @@ export function SettingsNavPage({
   const canEdit = allowed(PROJECT_WRITE, PROJECT_SETTINGS_WRITE);
   const canAddCollaborator = allowed(PROJECT_WRITE, PROJECT_MEMBERS_MANAGE);
   const canDelete = allowed(PROJECT_WRITE, PROJECT_DELETE);
+  // Versions (Config Volume Plan P5.2): only while the workspace keeps its config on its config volume.
+  const configVolume = useFeatureFlag(projectId, 'config_volume').enabled;
+  const canReadVersions = configVolume && allowed(PROJECT_FILE_READ);
   const visibleItems = visibleCustomizeItems(cans);
   const customizeItems = visibleItems.filter((item) => item.icon !== 'members');
   const membersItem = visibleItems.find((item) => item.icon === 'members');
@@ -536,6 +540,16 @@ export function SettingsNavPage({
                   external={!!githubUrl}
                   onPress={githubUrl ? () => { haptics.tap(); void openLink(githubUrl).catch(() => {}); } : undefined}
                 />
+                {canReadVersions ? (
+                  <SettingsRow
+                    icon={ClockCounterClockwiseIcon}
+                    label={t('versions.title', 'Versions')}
+                    onPress={() => {
+                      haptics.tap();
+                      onOpenPage('page:versions');
+                    }}
+                  />
+                ) : null}
                 <SettingsRow
                   label="Default branch"
                   value={project.default_branch}

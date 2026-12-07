@@ -1,3 +1,4 @@
+import { browserSession } from './helpers/browser-session';
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { eq, sql } from 'drizzle-orm';
 import { accountMembers, accounts, platformUserRoles, projectMembers, projects } from '@kortix/db';
@@ -21,6 +22,8 @@ const OPERATOR = crypto.randomUUID();
 const minted: string[] = [];
 let secret = '';
 let operatorSecret = '';
+
+let operatorBrowser: Awaited<ReturnType<typeof browserSession>>;
 
 beforeAll(async () => {
   await db.execute(sql`alter table kortix.account_tokens add column if not exists agent_grant jsonb`);
@@ -68,16 +71,12 @@ beforeAll(async () => {
   secret = token.secretKey;
 
   await db.insert(platformUserRoles).values({ accountId: OPERATOR, role: 'admin' });
-  const operatorToken = await createAccountToken({
-    accountId: ACCOUNT,
-    userId: OPERATOR,
-    name: 'restricted-models-operator',
-  });
-  minted.push(operatorToken.tokenId);
-  operatorSecret = operatorToken.secretKey;
+  operatorBrowser = await browserSession(OPERATOR);
+  operatorSecret = operatorBrowser.token;
 });
 
 afterAll(async () => {
+  await operatorBrowser?.dispose();
   for (const tokenId of minted) {
     await db.execute(sql`delete from kortix.account_tokens where token_id = ${tokenId}`);
   }

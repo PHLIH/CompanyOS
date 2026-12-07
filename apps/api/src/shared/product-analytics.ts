@@ -12,6 +12,11 @@
  *   email, a prompt, a file or anything a customer typed.
  * - Off unless POSTHOG_PROJECT_KEY is set: self-host, tests and local runs send
  *   nothing. Never throws, never awaits on a request path.
+ * - Prod sends to the production project; dev and staging send to the dev
+ *   project in a separate PostHog organization (decision 2026-12-07,
+ *   `@kortix/shared/posthog-projects`). A key that belongs to the other
+ *   project turns events off and logs an error, so a copied secret cannot put
+ *   dev data into production.
  * - Events that two code paths can both report (a subscription activated by
  *   checkout and by its first invoice) carry `dedupeKey`. It becomes a fixed
  *   event uuid, and PostHog keeps one event per uuid.
@@ -23,6 +28,7 @@
 import { createHash } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
+import { type PostHogEnvironment, posthogKeyAllowed } from '@kortix/shared/posthog-projects';
 import { PostHog } from 'posthog-node';
 
 import { config } from '../config';
@@ -50,7 +56,11 @@ export type ProductEvent =
   | 'project_created'
   /** A person created a session (not a trigger, channel or agent). `source`. */
   | 'session_created'
-  /** A session's runtime answered for the first time in one boot: every boot, wake and restart. `provider`, `boot_ms`, `stage`. */
+  /**
+   * A session's runtime answered for the first time in one boot: every boot, wake and restart. `provider`, `boot_ms`, `stage`.
+   * Since 2026-12-07 also the boot's step timings (`path`, `settings_ms` … `ready_seen_ms`, projects/speed/session-timings.ts
+   * `START_STEPS`). Sent once the box reported its boot, at most a minute after the runtime answered, timestamped at the answer.
+   */
   | 'session_started'
   /** A person restarted a session. `provider`. */
   | 'session_restarted'
@@ -60,6 +70,12 @@ export type ProductEvent =
   | 'prompt_sent'
   /** An agent turn ended. `status`: ok | error | aborted, `end_reason`, `duration_ms`. */
   | 'turn_completed'
+  /**
+   * A prompt's reply started: the time from Enter to the first visible output, in steps (`client_send_ms` …
+   * `client_visible_ms`, projects/speed/session-timings.ts `PROMPT_STEPS`), plus `client`, `path`, `source`, `model`,
+   * `provider`. One per prompt of a person's session, timestamped when the prompt arrived; sent when the turn ends.
+   */
+  | 'reply_started'
   /** A composer dictation was transcribed. `seconds`, `latency_ms`, `bytes`, `surface`: web | desktop | mobile | other, `heard`: words came back. Never the text. */
   | 'dictation_transcribed'
   // Setup and adoption
@@ -143,10 +159,26 @@ export interface ProductEventInput {
 // replica-local: one client per process, created on first use.
 let client: PostHog | null | undefined;
 
+/**
+ * The `environment` every event carries, in the web client's names. A local
+ * stack runs as INTERNAL_KORTIX_ENV=dev; `local` keeps it out of dev's numbers.
+ */
+function analyticsEnvironment(): PostHogEnvironment {
+  if (config.KORTIX_LOCAL_DEV) return 'local';
+  return config.INTERNAL_KORTIX_ENV === 'prod' ? 'production' : config.INTERNAL_KORTIX_ENV;
+}
+
 function analyticsClient(): PostHog | null {
   if (client !== undefined) return client;
-  client = config.POSTHOG_PROJECT_KEY
-    ? new PostHog(config.POSTHOG_PROJECT_KEY, {
+  const key = config.POSTHOG_PROJECT_KEY;
+  const environment = analyticsEnvironment();
+  if (key && !posthogKeyAllowed(environment, key)) {
+    logger.error('[product-analytics] POSTHOG_PROJECT_KEY belongs to the other PostHog project; events are off', {
+      environment,
+    });
+  }
+  client = key && posthogKeyAllowed(environment, key)
+    ? new PostHog(key, {
         host: config.POSTHOG_HOST,
         flushAt: 20,
         flushInterval: 10_000,
@@ -232,13 +264,7 @@ export function captureProductEvent(input: ProductEventInput): void {
       properties: {
         ...input.properties,
         account_id: input.accountId,
-        // A local stack runs as INTERNAL_KORTIX_ENV=dev; keep it out of dev's numbers.
-        // The web client's names: `production`, `staging`, `dev`, `local`.
-        environment: config.KORTIX_LOCAL_DEV
-          ? 'local'
-          : config.INTERNAL_KORTIX_ENV === 'prod'
-            ? 'production'
-            : config.INTERNAL_KORTIX_ENV,
+        environment: analyticsEnvironment(),
         $lib_custom: 'kortix-api',
         ...(input.personPropertiesOnce ? { $set_once: input.personPropertiesOnce } : {}),
       },

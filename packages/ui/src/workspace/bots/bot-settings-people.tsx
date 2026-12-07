@@ -10,6 +10,7 @@ import { SHARE_GROUP, ShareRole, ShareRoleMenu, ShareRow, type ShareCandidate } 
 import type { SharingSelection } from '../../access/sharing-intent';
 import { useTranslations } from '../../i18n';
 import { Button } from '../../primitives/button';
+import { ConfirmDialog } from '../../primitives/confirm-dialog';
 import Loading from '../../primitives/loading';
 import { Modal, ModalBody, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '../../primitives/modal';
 import { Switch } from '../../primitives/switch';
@@ -54,6 +55,7 @@ function diffSelection(before: SharingSelection, after: SharingSelection): { add
  */
 export function BotSettingsPeople({ projectId, bot }: { projectId: string; bot: Bot }) {
   const t = useTranslations('botPage.settings');
+  const tPage = useTranslations('botPage');
   const id = useId();
   const canShare = bot.access.share && !bot.archived_at;
   const members = useBotMembers(projectId, bot.bot_id);
@@ -93,6 +95,7 @@ export function BotSettingsPeople({ projectId, bot }: { projectId: string; bot: 
     remove.mutate(
       { principalType: member.principal_type, principalId: member.principal_id },
       {
+        onSuccess: () => successToast(t('peopleRemoved', { name: label })),
         onError: () => errorToast(t('peopleRemoveFailed', { name: label })),
         onSettled: () => setRemoving(null),
       },
@@ -108,8 +111,8 @@ export function BotSettingsPeople({ projectId, bot }: { projectId: string; bot: 
         labelId={`${id}-people`}
         action={
           canShare ? (
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setInviting(true)}>
-              <PlusIcon className="size-3.5 shrink-0" />
+            <Button variant="outline" size="sm" onClick={() => setInviting(true)}>
+              <PlusIcon />
               {t('invitePeople')}
             </Button>
           ) : null
@@ -120,7 +123,13 @@ export function BotSettingsPeople({ projectId, bot }: { projectId: string; bot: 
             <Loading className="size-4" />
           </div>
         ) : members.isError && !members.data ? (
-          <p className="text-muted-foreground text-sm">{t('peopleLoadFailed')}</p>
+          <div className={BOT_SETTINGS_CARD}>
+            <BotSettingsRow label={t('peopleLoadFailed')}>
+              <Button variant="secondary" size="sm" onClick={() => void members.refetch()}>
+                {tPage('tryAgain')}
+              </Button>
+            </BotSettingsRow>
+          </div>
         ) : (
           <ul className={SHARE_GROUP}>
             <ShareRow candidate={personRow(bot.owner_user_id)} trailing={<ShareRole>{t('peopleOwner')}</ShareRole>} />
@@ -164,23 +173,31 @@ export function BotSettingsPeople({ projectId, bot }: { projectId: string; bot: 
   );
 }
 
-/** "Everyone in the workspace": on is `visibility: 'workspace'`. Locked without `share`, with the reason under it. */
+/**
+ * "Everyone in the workspace": on is `visibility: 'workspace'`. Locked without
+ * `share`, with the reason under it. Turning it off asks first. The switch
+ * keeps its own pending value: `useUpdateBot` does not patch `visibility`
+ * ahead of the server (the server derives `access` and `member_count` from
+ * it), so the switch shows the new position until the answer arrives.
+ */
 function EveryoneRow({ projectId, bot }: { projectId: string; bot: Bot }) {
   const t = useTranslations('botPage.settings');
   const tModal = useTranslations('botPage.modal');
   const id = useId();
   const update = useUpdateBot(projectId);
   const [pending, setPending] = useState<boolean | null>(null);
+  const [confirmingOff, setConfirmingOff] = useState(false);
   const on = pending ?? bot.visibility === 'workspace';
   const locked = !bot.access.share || !!bot.archived_at;
 
-  const toggle = (next: boolean) => {
+  const save = (next: boolean) => {
     setPending(next);
     update.mutate(
       { botId: bot.bot_id, input: { visibility: next ? 'workspace' : 'private' } },
       { onError: () => errorToast(t('accessFailed')), onSettled: () => setPending(null) },
     );
   };
+  const toggle = (next: boolean) => (next ? save(true) : setConfirmingOff(true));
 
   return (
     <div className={BOT_SETTINGS_CARD}>
@@ -198,6 +215,17 @@ function EveryoneRow({ projectId, bot }: { projectId: string; bot: Bot }) {
           onCheckedChange={toggle}
         />
       </BotSettingsRow>
+      <ConfirmDialog
+        open={confirmingOff}
+        onOpenChange={setConfirmingOff}
+        title={t('everyoneOffTitle')}
+        description={t('everyoneOffDescription')}
+        confirmLabel={t('everyoneOffConfirm')}
+        onConfirm={() => {
+          setConfirmingOff(false);
+          save(false);
+        }}
+      />
     </div>
   );
 }
@@ -236,6 +264,8 @@ function InvitePeopleDialog({
     onOpenChange(next);
   };
 
+  const onlyAdding = toRemove.length === 0;
+
   const save = async () => {
     setSaving(true);
     const results = await Promise.allSettled([
@@ -256,7 +286,7 @@ function InvitePeopleDialog({
     <Modal open={open} onOpenChange={close}>
       <ModalContent className="lg:max-w-md">
         <ModalHeader>
-          <ModalTitle>{t('invitePeople')}</ModalTitle>
+          <ModalTitle>{t('editPeople')}</ModalTitle>
           <ModalDescription>{t('inviteDescription', { name: bot.name })}</ModalDescription>
         </ModalHeader>
         <ModalBody className="max-h-[60vh] overflow-y-auto">
@@ -269,13 +299,13 @@ function InvitePeopleDialog({
             onChange={setDraft}
           />
         </ModalBody>
-        <ModalFooter className="sm:justify-between">
+        <ModalFooter>
           <Button variant="outline-ghost" size="sm" className="w-full sm:w-auto" disabled={saving} onClick={() => close(false)}>
             {t('peopleCancel')}
           </Button>
           <Button size="sm" className="w-full sm:w-auto" disabled={saving || toAdd.length + toRemove.length === 0} onClick={() => void save()}>
             {saving ? <Loading /> : null}
-            {t('peopleSave')}
+            {onlyAdding && toAdd.length > 0 ? t('peopleAdd', { count: toAdd.length }) : t('peopleSaveChanges')}
           </Button>
         </ModalFooter>
       </ModalContent>

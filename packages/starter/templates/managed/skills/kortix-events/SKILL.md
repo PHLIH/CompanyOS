@@ -85,7 +85,7 @@ kortix triggers ls; kortix triggers info <id>; kortix triggers rm <id>
 ```
 
 ```yaml
-# kortix.yaml: workspace-wide, reviewed, lands through a change request.
+# kortix.yaml: workspace-wide, saved with kortix config push (kortix-system).
 triggers:
   - slug: inbound-sales
     on: { event: slack.message.received }

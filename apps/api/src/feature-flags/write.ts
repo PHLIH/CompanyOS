@@ -7,8 +7,8 @@
 import type { FeatureFlagKey } from '@kortix/api-contract';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../shared/db';
-import { metadataClearSubtreeKey, metadataMergeSubtree } from '../projects/surface';
-import { RENAMED_FROM } from './registry';
+import { flushConfigExportBeforeOff, metadataClearSubtreeKey, metadataMergeSubtree } from '../projects/surface';
+import { RENAMED_FROM, resolveFeatureFlag } from './registry';
 import { runFeatureFlagToggleEffects } from './toggle-effects';
 import { projectsView, updateProjectRowsReturning } from '../workspaces/rows';
 
@@ -26,6 +26,7 @@ export async function writeProjectFeatureFlag(
   feature: FeatureFlagKey,
   enabled: boolean | null,
 ) {
+  if (feature === 'config_volume') await flushBeforeConfigVolumeOff(projectId, enabled);
   // A flag's earlier keys go with every write, so a reset returns it to its default (registry.ts RENAMED_FROM).
   const earlier = RENAMED_FROM[feature] ?? [];
   const metadataExpr =
@@ -65,3 +66,16 @@ export async function writeProjectFeatureFlag(
   return row;
 }
 
+/**
+ * A switch of `config_volume` from on to off: git serves the config again, so
+ * it first gets every version made while on. The export runs while the flag is
+ * still on (a config push stays refused until then), and the switch waits for
+ * it, within a bound (projects/config-git-export `flushConfigExportBeforeOff`).
+ * A clear returns the flag to its default: off only when the default is off.
+ */
+async function flushBeforeConfigVolumeOff(projectId: string, enabled: boolean | null): Promise<void> {
+  const [row] = await db.select({ metadata: projectsView.metadata }).from(projectsView).where(eq(projectsView.projectId, projectId)).limit(1);
+  if (!row || !resolveFeatureFlag(row.metadata, 'config_volume')) return;
+  if (enabled ?? resolveFeatureFlag({}, 'config_volume')) return;
+  await flushConfigExportBeforeOff(projectId);
+}

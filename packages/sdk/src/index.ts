@@ -108,6 +108,8 @@ export {
  */
 export type { RuntimeCapability, SessionHealthResponse, SessionHealthResult } from './core/session/health';
 export { hasSessionDesktop, runtimeSupports } from './core/session/health';
+export type { ReplyTimingStart } from './core/session/reply-timing';
+export { observeReplyTiming, startReplyTiming } from './core/session/reply-timing';
 /** The person's own computer in a session: `session(pid, sid).computerStatus()`. */
 export type { SessionComputerStatus, SessionComputerUnavailableReason } from './core/session/computer-status';
 export {

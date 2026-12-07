@@ -980,7 +980,7 @@ html[data-desktop-platform='macos'] .kx-project-sidebar-titlebar {
 }
 /* Zoomed out on a narrow panel, the toolbar is wider than the room after the
    window controls: `safe` keeps it from sliding under them. Only the
-   `desktop_toolbar` row carries `.kx-project-sidebar-toolbar`. */
+   desktop toolbar row carries `.kx-project-sidebar-toolbar`. */
 html[data-desktop-titlebar='overlay'] .kx-project-sidebar-toolbar,
 html[data-desktop-platform='macos'] .kx-project-sidebar-toolbar {
   justify-content: safe flex-end;

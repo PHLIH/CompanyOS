@@ -123,6 +123,8 @@ export interface ApprovalLinkDetails {
   status: string;
   /** False once resolved (or expired) — render the outcome, not buttons. */
   pending: boolean;
+  /** State of the associated run; null when there is none. */
+  run_state?: string | null;
   /**
    * REDACTED arguments the call would run with — the answer to "where is this
    * actually going?". Credential-shaped fields are replaced server-side and

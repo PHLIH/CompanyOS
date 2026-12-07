@@ -29,7 +29,7 @@ import { auth, errors, json, makeOpenApiApp } from '../../openapi';
 import type { AppEnv } from '../../types';
 import { recordBootTimeline } from '../services/boot-timeline-store';
 import { isSessionSandboxCredential } from '../../middleware/session-sandbox-credential';
-import { releaseBootHold } from '../../projects/surface';
+import { recordBootRelayTiming, recoverUnadmittedBootClaim, releaseBootHold } from '../../projects/surface';
 import { logger } from '../../lib/logger';
 
 
@@ -54,6 +54,7 @@ bootTimelineRouter.openapi(
     },
   }),
   async (c) => {
+    const receivedAtMs = Date.now();
     // Sandbox-only: this is the daemon relaying its OWN boot, never a user
     // action, so unlike turn-stream there is no PAT/dashboard fallback.
     if (!isSessionSandboxCredential(c)) {
@@ -114,6 +115,25 @@ bootTimelineRouter.openapi(
         error: err instanceof Error ? err.message : String(err),
       }),
     );
+    // A box that booted without admitting a boot prompt, whose claim still
+    // holds one: the claim's answer never reached this daemon. Its prompt goes
+    // back to the drain now, instead of waiting for the daemon's next start.
+    if (!body.timeline.some((mark) => mark.label === 'initial-prompt-delivered')) {
+      void recoverUnadmittedBootClaim(sandbox.sessionId, sandboxId)
+        .then((outcome) => {
+          if (outcome === 'requeued') {
+            logger.warn('[boot-claim] the box booted without its claimed prompt; the drain sends it', {
+              session_id: sandbox.sessionId,
+            });
+          }
+        })
+        .catch((err: unknown) =>
+          logger.warn('[boot-claim] an unadmitted boot claim was not recovered; the reaper ends it', {
+            session_id: sandbox.sessionId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+    }
 
     // Fire-and-forget — this is telemetry, not a durability contract the
     // caller should wait on (see recordBootTimeline's doc comment).
@@ -123,6 +143,8 @@ bootTimelineRouter.openapi(
       accountId,
       timeline: body.timeline,
     });
+    // The box's steps of this boot's speed record (projects/speed). Never throws.
+    void recordBootRelayTiming({ sandboxId, timeline: body.timeline, receivedAtMs });
 
     return c.json({ ok: true });
   },

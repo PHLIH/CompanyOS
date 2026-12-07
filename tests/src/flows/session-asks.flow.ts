@@ -176,6 +176,7 @@ flow(
       'GET /v1/workspaces/:projectId/asks',
       'POST /v1/workspaces/:projectId/asks/:askId/answer',
       'PATCH /v1/accounts/:accountId/iam/session-oversight',
+      'GET /v1/workspaces/:projectId/sessions/:sessionId',
     ],
     timeoutMs: 120_000,
   },
@@ -252,20 +253,20 @@ flow(
         if ((await asksOf(author)).length !== 2) throw new Error('a refused decision took an ask off the owner\'s list');
       });
 
-      await ctx.step('with oversight on, the admin lists the question and answers it → 200; the answer is queued for the session as the admin', async () => {
+      await ctx.step('with oversight on, the admin reads the session (200) but still lists none of its asks and cannot answer one (403 ASK_SESSION_NOT_VISIBLE, nothing recorded): oversight reads the chat only', async () => {
         (await setOversight(true)).status(200).body().has('$.enabled', true);
-        await eventually('the admin lists the asks', async () => (await asksOf(admin)).length === 2);
-        const questionId = (await asksOf(admin)).find((a) => a.kind === 'question')!.id;
+        await eventually('oversight opens the session to the admin', async () =>
+          (await ctx.client.as(admin).get('/v1/workspaces/:projectId/sessions/:sessionId', { params: { ...params, sessionId: parked.sessionId } })).statusCode === 200);
+        if ((await asksOf(admin)).length !== 0) throw new Error('an admin under oversight lists the asks of a private session');
+        const questionId = (await asksOf(author)).find((a) => a.kind === 'question')!.id;
         (await ctx.client.as(admin).post(answerRoute, { answers: [['Yes']] }, { params: { ...params, askId: questionId } }))
-          .status(200).body().has('$.ok', true);
-        if ((await answeredAt('que_sess67')) === null) throw new Error('the answer did not close the question');
+          .status(403).body().has('$.code', 'ASK_SESSION_NOT_VISIBLE');
+        if ((await answeredAt('que_sess67')) !== null) throw new Error('a refused answer closed the question');
         const { rows } = await db.query(
-          "SELECT actor_user_id, status FROM kortix.session_lifecycle_commands WHERE session_id = $1 AND idempotency_key = $2",
+          "SELECT 1 FROM kortix.session_lifecycle_commands WHERE session_id = $1 AND idempotency_key = $2",
           [parked.sessionId, `question:${parked.sessionId}:que_sess67`],
         );
-        if (rows.length !== 1 || rows[0].actor_user_id !== admin.userId || rows[0].status === 'dead_lettered') {
-          throw new Error(`answer delivery row: ${JSON.stringify(rows)}`);
-        }
+        if (rows.length !== 0) throw new Error(`a refused answer queued a delivery: ${JSON.stringify(rows)}`);
       });
     } finally {
       await setOversight(false).catch(() => {});

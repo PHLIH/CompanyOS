@@ -154,7 +154,7 @@ export const isPerCallerConnectorSlug = (slug: string): boolean => reservedServi
  * account reaches no person's identity, so it runs as a read.
  */
 const ACCOUNTLESS_ACTIONS: Partial<Record<KortixAgentService, { always: readonly string[]; unnamed: readonly string[] }>> = {
-  browser: { always: ['create_account', 'request_human', 'upload_file', 'downloads'], unnamed: ['open', 'close', 'status'] },
+  browser: { always: ['create_account', 'request_human', 'upload_file', 'downloads', 'wait_captcha'], unnamed: ['open', 'close', 'status'] },
 };
 
 /** Whether some service runs `actionPath` with no account (a cheap check before the connector is loaded). */

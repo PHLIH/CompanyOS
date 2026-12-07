@@ -119,6 +119,9 @@ export {
   botRuns,
   botInboxItems,
   botChannels,
+  botHandles,
+  botPairingCodes,
+  botHandleThrottle,
   projectSpaceWatchers,
   projectSpaceEvents,
   projectGoals,
@@ -198,6 +201,9 @@ export {
   configVolumes,
   configCompiled,
   configVersionPaths,
+  configGitExports,
+  // The files of a held config change, one row per path (P4.4)
+  configHeldFiles,
   driveMountRevocations,
   driveConflicts,
   driveIndexEntries,
@@ -215,6 +221,7 @@ export {
   // Cross-session messages and agent-team tasks (@kortix/api-contract/multi-agent)
   sessionPeerMessages,
   sessionTasks,
+  sessionTimings,
   // Artifacts: published HTML pages (flag artifacts)
   artifactFolders,
   artifacts,

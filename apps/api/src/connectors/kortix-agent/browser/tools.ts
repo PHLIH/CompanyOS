@@ -33,7 +33,7 @@ import {
   statusForCaller,
   type BrowserCaller,
 } from './accounts';
-import { captchaForAgent } from './captcha';
+import { CAPTCHA_WAIT_MAX_MS, captchaForAgent } from './captcha';
 import {
   BROWSER_UPLOAD_MAX_BYTES,
   type OwnBrowserNetwork,
@@ -47,6 +47,7 @@ import {
   sessionBrowserDownloads,
   sessionBrowserForAgent,
   sessionCaptchaState,
+  waitSessionCaptcha,
 } from './session';
 
 
@@ -147,7 +148,7 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
     title: 'Open the Agent browser',
     description:
       'Open the Agent browser the person can watch live and take over. No --account: a fresh browser with no saved login, for any site that needs no sign-in; it leaves through the datacenter network (fastest); when status shows network auto, a site that blocks it moves to a residential address by itself. Otherwise network "residential" only for a site that blocks datacenter IPs (a block page, 403 or "unusual traffic" on the direct network): it reopens the fresh browser on a residential address. --account "<label>": that account’s saved sign-in, on its own residential address. Always run it with --secrets-to <file> (an account’s CDP URL is written there; never print it), then drive it with agent-browser open <url>: agent-browser in this session drives this browser. Calling open again returns the same browser. Close it when done.\n\n' +
-      'A captcha is never yours to solve: when status shows captcha auto the browser solves it; otherwise call request_human at once. With captcha auto, a challenge that shows clears within about 30 s (billed per solve): look again then. Call request_human too for a sign-in code or two-factor prompt and a payment confirmation; never guess codes. Headful does not change captchas.',
+      'A captcha is never yours to solve: when status shows captcha auto the browser solves it; otherwise call request_human at once. With captcha auto, never click a captcha or its box; before you submit what it guards, run wait_captcha and submit only once it answers captcha_state solved (the box can still look unticked). A submit while it is solving is refused and costs a second solve. Call request_human too for a sign-in code or two-factor prompt and a payment confirmation; never guess codes. Headful does not change captchas.',
     inputSchema: schema({
       minutes: i('With an account: how long to hold it, 5 to 240 minutes. Default 30. Calling open again extends it.'),
       network: s('No account: omit it (the datacenter network, or auto where Platinum picks per site), "direct" to force the datacenter network, or "residential" (only for a site that blocks datacenter IPs).'),
@@ -199,7 +200,7 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
     name: 'status',
     title: 'Browser or account status',
     description:
-      'No --account: the session’s browser now: whether it runs, whether the person has control, the request you are waiting on, and captcha (auto or off, with the latest challenge: its type and solved, passed, pending or failed). --account "<label>": the account’s site and country, whether it is signed in (state: connected, signed_out, connecting: poll it after create_account until the person has signed in), whether its browser is open and by whom, and person_url: the Kortix page where a person connects it again.',
+      'No --account: the session’s browser now: whether it runs, whether the person has control, the request you are waiting on, and captcha (auto or off) with captcha_state: solving, solved, failed or none (before a submit, wait_captcha waits for it). --account "<label>": the account’s site and country, whether it is signed in (state: connected, signed_out, connecting: poll it after create_account until the person has signed in), whether its browser is open and by whom, and person_url: the Kortix page where a person connects it again.',
     inputSchema: schema({}),
     annotations: READ,
     async run(_args, ctx) {
@@ -218,6 +219,34 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
       const status = await run(() => statusForCaller(t));
       const captcha = t.caller.sessionId ? await sessionCaptchaState(t.projectId, t.caller.sessionId).catch(() => null) : null;
       return { ...status, ...captchaForAgent(captcha) };
+    },
+  },
+  {
+    name: 'wait_captcha',
+    title: 'Wait for the browser to solve its captcha',
+    description:
+      `Run before you submit a form or press a button that a captcha on the page guards (captcha auto): it answers once the browser has solved it (captcha_state solved: submit now), at most ${CAPTCHA_WAIT_MAX_MS / 1000} s. A submit while it is solving goes out without the answer: the site refuses it and shows a new captcha, a second billed solve. failed: call request_human. Never click the captcha meanwhile.`,
+    inputSchema: schema({ timeout_seconds: i(`The longest wait, 1 to ${CAPTCHA_WAIT_MAX_MS / 1000} seconds. Default ${CAPTCHA_WAIT_MAX_MS / 1000}.`) }),
+    annotations: READ,
+    async run(args, ctx) {
+      const caller = (ctx as Ctx & { caller?: BrowserCaller }).caller;
+      const state = ctx.state as unknown as { projectId: string };
+      if (!caller?.sessionId) throw new ToolInputError('browser_captcha_no_session: only an agent session waits for its browser’s captcha.');
+      const timeout = typeof args.timeout_seconds === 'number' && args.timeout_seconds > 0 ? Math.min(args.timeout_seconds, CAPTCHA_WAIT_MAX_MS / 1000) * 1000 : undefined;
+      const waited = await run(() => waitSessionCaptcha(state.projectId, caller.sessionId!, timeout));
+      if (waited.state === null) {
+        if (!waited.view) return { browser: null, next: 'No browser open in this session: open the page first (agent-browser open <url>).' };
+        return { ...captchaForAgent(waited.view) };
+      }
+      const next =
+        waited.state === 'solved'
+          ? 'Solved: submit now (the box can still look unticked; never click it).'
+          : waited.state === 'failed'
+            ? 'The browser could not solve it: call request_human.'
+            : waited.state === 'solving'
+              ? 'Still solving: run wait_captcha once more, then submit.'
+              : 'The browser met no captcha on this page: carry on.';
+      return { ...captchaForAgent(waited.view), waited_seconds: Math.round(waited.waitedMs / 100) / 10, next };
     },
   },
   {
@@ -244,7 +273,7 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
     name: 'upload_file',
     title: 'Put a workspace file into the browser',
     description:
-      'Give a page in this session’s browser a file from this computer: the browser runs in the cloud, so agent-browser upload cannot read a local path. `kortix connectors call kortix-browser upload_file \'{"name":"report.csv"}\' --attach /workspace/report.csv`, then `agent-browser upload <file input> <path>` with the path this answers. Up to 25 MB, or the browser’s own limit if lower (its refusal names it).',
+      'Give a page in this session’s browser a file from this computer: the browser runs in the cloud, so agent-browser upload cannot read a local path. A file is attached from /workspace/artifacts (or output, reports, deliverables): `mkdir -p /workspace/artifacts && cp report.csv /workspace/artifacts/ && kortix connectors call kortix-browser upload_file \'{"name":"report.csv"}\' --attach /workspace/artifacts/report.csv`, then `agent-browser upload <file input> <path>` with the path this answers. Up to 25 MB, or the browser’s own limit if lower (its refusal names it).',
     inputSchema: schema(
       {
         name: s('The file name the page sees, e.g. "report.csv".'),
@@ -271,7 +300,7 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
     name: 'downloads',
     title: 'Files the browser downloaded',
     description:
-      'What pages in this session’s browser downloaded (a click on a download link saves it in the browser, not on this computer). No name: the list, with each file’s size and sha256. name: that file as content_base64, up to 16 MB: `kortix connectors call kortix-browser downloads \'{"name":"invoice.pdf"}\' --out /tmp/dl.json`, then `jq -r .data.result.structuredContent.content_base64 /tmp/dl.json | base64 -d > /workspace/invoice.pdf`. A file that needs no sign-in: fetch it with curl instead.',
+      'What pages in this session’s browser downloaded (a click on a download link saves it in the browser, not on this computer). No name: the list, with each file’s size and sha256. name: that file as content_base64, up to 40 MB: `kortix connectors call kortix-browser downloads \'{"name":"invoice.pdf"}\' --out /tmp/dl.json`, then `jq -r .data.result.structuredContent.content_base64 /tmp/dl.json | base64 -d > /workspace/invoice.pdf`. A file that needs no sign-in: fetch it with curl instead.',
     inputSchema: schema({ name: s('A file name from the list. Omit it for the list.') }),
     annotations: READ,
     async run(args, ctx) {

@@ -13,6 +13,7 @@
  * and both routes refuse a request that names one (`400`). Add the key here in
  * the same change that adds the server reader.
  */
+import { AGENT_HANDLE_KEY, SESSION_INBOUND_KEY } from '@kortix/api-contract/multi-agent';
 import { SUBAGENT_NOTIFY_PARENT_KEY } from '@kortix/api-contract/runtime-relay';
 
 export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
@@ -150,8 +151,13 @@ export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
  *   (`channels/question-release.ts`), removing the owner's confirmation step.
  * - `notify_parent`: each finished turn is delivered into the parent session
  *   (`projects/subagent-notice.ts`, a background subagent).
+ * - `inbound`: whether another session's message is delivered, held or
+ *   refused (`projects/peer-messages`). Its own route, `PUT …/inbound`,
+ *   takes it from a person who may prompt the session.
+ * - `agent_handle`: the name `send_message` resolves `to: "@name"` by
+ *   (`projects/team-tasks/service.ts`).
  */
-export const OWNER_MANAGED_SESSION_METADATA_KEYS = ['unattended', SUBAGENT_NOTIFY_PARENT_KEY] as const;
+export const OWNER_MANAGED_SESSION_METADATA_KEYS = ['unattended', SUBAGENT_NOTIFY_PARENT_KEY, SESSION_INBOUND_KEY, AGENT_HANDLE_KEY] as const;
 
 export const PATCH_SERVER_MANAGED_SESSION_METADATA_KEYS = [
   ...SERVER_MANAGED_SESSION_METADATA_KEYS,

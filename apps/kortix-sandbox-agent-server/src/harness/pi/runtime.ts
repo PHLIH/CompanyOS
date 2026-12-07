@@ -16,13 +16,14 @@
  * import: main.ts imports this module in every daemon process, including the
  * CLI subcommands that never start pi.
  */
+import { TurnClock, firstOutputOf } from './turn-clock'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Agent, AgentEvent, AgentMessage, AgentOptions, AgentTool, BeforeToolCallContext, BeforeToolCallResult } from '@earendil-works/pi-agent-core'
 import type { AssistantMessage, ImageContent, ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { AgentSessionEvent, SessionEntry, SessionHeader, Skill } from '@earendil-works/pi-coding-agent'
-import { KORTIX_RUNTIME_SCHEMA, toolAllowed, type CompiledAgent, type CompiledAgentSet, type RuntimePending } from '@kortix/api-contract/runtime-relay'
+import { KORTIX_RUNTIME_SCHEMA, toolAllowed, type CompiledAgent, type CompiledAgentSet, type RuntimePending, type TurnTiming } from '@kortix/api-contract/runtime-relay'
 import { KORTIX_PLATFORM_TOOL_NAMES } from '@kortix/api-contract/kortix-tool-card'
 import type { ThreadActivity } from '@kortix/api-contract/wire-values'
 import type { KortixAssistantMessageInfo, KortixMessage, KortixMessageError, RuntimePermissionRequest, RuntimeQuestionRequest, RuntimeToolRef, TurnErrorCode } from '@kortix/api-contract/transcript'
@@ -48,6 +49,7 @@ import { frontSpaceAgentsFrom, frontSpaceRoster, frontSpaceRosterSection } from 
 import { cloudChildReport, cloudChildToolDetails, cloudSpawnSession, cloudStopChild, cloudSubagentApiFrom, routeSubagent, subagentContextFrom, type CloudSubagentApi, type SubagentContext } from './cloud-subagent'
 import { callApi, sessionPath, type ControlPlane } from './extensions/control-plane'
 import { messaging, MESSAGING_TOOLS } from './extensions/messaging'
+import { taskPlan } from './extensions/task-plan'
 import { TEAM_TASK_TOOLS, teamTasks } from './extensions/team-tasks'
 import { VOICE_CALL_FLAG, voice } from './extensions/voice'
 import { LOOPS_FLAG, followThrough } from './extensions/follow-through'
@@ -142,7 +144,7 @@ export class CommandNotEnabled extends Error {
 }
 
 export const DEFAULT_SYSTEM_PROMPT = [
-  'You are a coding agent working inside a Kortix sandbox. The working directory starts empty: the project repository is not checked out. Run `kortix workspaces clone` to work on its files.',
+  'You are a coding agent working inside a Kortix sandbox. The working directory starts empty: the project repository is not checked out. When the workspace has one, `kortix workspaces clone` checks it out. Change the workspace config (kortix.yaml and the files it names) only with `kortix config pull` and `kortix config push`.',
   'Use the tools to read, search and change files and to run commands. Prefer small, verifiable steps. Report what you did and what remains.',
 ].join('\n')
 
@@ -429,6 +431,8 @@ export interface TurnEnd {
   error?: { name: string; message?: string; statusCode?: number; code?: TurnErrorCode }
   /** The text of the turn's last assistant message: a chat channel posts it when the agent sent no reply itself. */
   finalText?: string
+  /** The turn's time to first output, from its clock (turn-clock.ts). */
+  timing?: TurnTiming
 }
 
 /** The text parts of an assistant message, joined; empty when it has none. */
@@ -525,6 +529,8 @@ interface Turn {
   retracted?: boolean
   /** A tool said the turn failed its task (`KortixHost.failTurn`): a turn that would complete ends `error` with this. */
   failure?: { name: string; message: string }
+  /** The turn's time to first output (turn-clock.ts), sent with its end. */
+  clock?: TurnClock
 }
 
 /** A steered message no turn has read yet. `message` is the object handed to `agent.steer()`. */
@@ -1189,7 +1195,7 @@ export class PiRuntime {
     }
     let resolve!: (outcome: TurnOutcome) => void
     const outcome = new Promise<TurnOutcome>((r) => (resolve = r))
-    const turn: Turn = { messageId, input, agent: agentName, resolve, outcome }
+    const turn: Turn = { messageId, input, agent: agentName, resolve, outcome, clock: new TurnClock(this.now(), this.now) }
     this.waiting.set(messageId, turn)
     // Queued now: the v2 stream gets it at its queued seq (session-log.ts).
     reliveSessionLogMessage(messageId)
@@ -1611,6 +1617,7 @@ export class PiRuntime {
     this.turnPromptMapped = false
     this.turnPromptRelived = false
     this.steerReads.clear()
+    turn.clock?.started()
     this.hooks.onTurnBegin?.({ rootId: this.rootId, messageId: turn.messageId })
     // A runner's turn starts failed until its workflow ends done (a spent runner's: with its run's outcome). On a
     // caller, a notice header only asks for an API read of that runner now; no prompt text decides a run's end.
@@ -1709,6 +1716,7 @@ export class PiRuntime {
           status: outcome === 'error' ? 'error' : 'idle',
           ...(error ? { error } : {}),
           ...(finalText ? { finalText } : {}),
+          ...(turn.clock?.timing() ? { timing: turn.clock.timing() } : {}),
         })
     }
     if (abandoned) return
@@ -1728,7 +1736,14 @@ export class PiRuntime {
     this.hooks.onSteerRead?.({ rootId: this.rootId, messageId: next.messageId })
     let resolveNext!: (outcome: TurnOutcome) => void
     const nextOutcome = new Promise<TurnOutcome>((r) => (resolveNext = r))
-    await this.runTurn({ messageId: next.messageId, input: next.input, agent: this.agentName, resolve: resolveNext, outcome: nextOutcome })
+    await this.runTurn({
+      messageId: next.messageId,
+      input: next.input,
+      agent: this.agentName,
+      resolve: resolveNext,
+      outcome: nextOutcome,
+      clock: new TurnClock(this.now(), this.now),
+    })
   }
 
   /**
@@ -2100,12 +2115,14 @@ export class PiRuntime {
    * The multi-agent extensions this box serves: `send_message` and
    * `list_agents` wherever the box has a control plane (`session.messaging`),
    * and the team task tools while the project's `agent_teams` flag is on and
-   * this session leads a team (depth 0) or is a teammate (`session.team_tasks`).
+   * this session leads a team (depth 0) or is a teammate (`session.team_tasks`),
+   * and `update_plan` on a task a Kortix Bot started (`kortix.bot.task`).
    */
   private multiAgentExtensions(): InlineExtension[] {
     const plane = () => this.controlPlane()
     if (!plane()) return []
     const extensions = [messaging({ controlPlane: plane })]
+    if (this.subagentContext.botTask) extensions.push(taskPlan({ controlPlane: plane }))
     const lead = this.teamListLead()
     if (lead) extensions.push(teamTasks({ controlPlane: plane, teamLead: () => lead, isTeammate: () => this.subagentContext.teamLead !== undefined }))
     return extensions
@@ -2698,6 +2715,13 @@ export class PiRuntime {
       return
     }
     for (const frame of frames) this.publish(frame, frame.transcriptOnly ? { transcriptOnly: true } : undefined)
+    // The running turn's time to first output (turn-clock.ts). After the translation: `message_start` mints the id.
+    const clock = this.active?.clock
+    if (clock && event.type === 'message_start' && event.message.role === 'assistant') clock.replyStarted(event.message, this.adapter.messageId)
+    if (clock && event.type === 'message_update') {
+      const kind = firstOutputOf(event.assistantMessageEvent)
+      if (kind) clock.outputArrived(kind)
+    }
   }
 
   /** Sequence one wire frame onto the bus AND fold it into the transcript. */

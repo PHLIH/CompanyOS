@@ -59,12 +59,64 @@ Around that loop:
 
 <video src="/media/guide/get-started.mp4" aria-label="Getting started in Kortix: open a workspace and start its first session" controls muted playsInline preload="metadata" style={{ width: '100%', borderRadius: '8px', border: '1px solid var(--border)' }} />
 
-Create a workspace, run a session, connect an app and invite your team. You do all of it in the web app.
+Create a workspace, run a session, connect an app and invite your team. You do all of it in the web app. If you already work with Claude Code or Codex, your coding agent can set up the workspace with you instead: see [Set up with your coding agent](#set-up-with-your-coding-agent).
 
 ### What you need
 
 - A Kortix account. Sign up at [kortix.com](https://kortix.com).
 - Nothing else. Kortix can host your workspace's repository, so you do not need a GitHub account.
+
+<a id="agent-led-setup" />
+<a id="easy-setup" />
+
+### Set up with your coding agent
+
+Paste one prompt into Claude Code, Codex or another coding agent with a shell, in your project's folder. Your agent sets up a general-purpose Kortix workspace for the project with you: it signs you in, recommends what the project needs, connects your apps and proves the setup with one real task. It needs no template and no software factory. It recommends a [template](/docs/developers#templates) only when your project fits one.
+
+<SetupPrompt />
+
+The homepage shows the same prompt under **Set up with your coding agent**. Your agent follows the guide at [kortix.com/setup.md](https://kortix.com/setup.md).
+
+**What you need**
+
+- Claude Code, Codex or another coding agent that can run shell commands, on macOS or Linux. On Windows, run it inside WSL.
+- A browser on the same computer, for the sign-ins.
+- A Kortix account, or none yet: a new person signs up on the sign-in page.
+
+**What happens**
+
+<Steps>
+<Step title="Your agent installs the CLI">
+It installs or updates the `kortix` CLI and reads the guide step by step.
+</Step>
+<Step title="You approve the sign-in">
+Your browser opens the Kortix sign-in. Click **Authorize**. Your agent waits for you.
+</Step>
+<Step title="Your agent looks first, then asks once">
+It reads the project and checks what exists already: a workspace, its connectors, the Kortix MCP server. Then it asks every question in one message, each with its recommended answer. Reply `go`, or `go` with your changes.
+</Step>
+<Step title="You finish the setup page">
+Your agent creates the workspace, or continues the one you have, and opens its setup page in your browser. Pick the model plan, sign in to each app and add Slack there. No password or key passes through your agent.
+</Step>
+<Step title="Your agent proves the setup">
+It runs one useful task in a Kortix session and shows you the result. Then it reports what is ready and what is blocked, with the step that unblocks each blocked item.
+</Step>
+</Steps>
+
+Your agent never signs in for you, and the setup does not finish while you are away: each sign-in waits for your click. Run the prompt again at any time: your agent continues the earlier setup and creates nothing twice.
+
+**Troubleshooting**
+
+| What you see | What to do |
+| --- | --- |
+| The browser does not open for the sign-in | Open the link `kortix login` prints. Over SSH, or on Linux with no display, `kortix login` prints a link and a code to confirm in any browser instead. |
+| `kortix: command not found` after the install | The installer put `kortix` in `~/.local/bin`, which is not on your `PATH`. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile, open a new terminal and paste the prompt again. |
+| Your agent says an older `kortix` comes first on `PATH` | Remove the copy it names (`which -a kortix` lists them), then tell your agent to continue. |
+| Your agent asks to reuse a workspace you do not know | It is the CLI's default workspace, not this project's. Answer no, and your agent creates a new one. |
+| The setup page still lists a step | Finish that row. Your agent waits up to 30 minutes, then tells you what is left. Tell it to continue when the row is done. |
+| The report lists a blocked item | Do the step it names, for example a sign-in, then tell your agent to continue. |
+
+To run the same steps yourself, see [Set up an existing repository](/docs/developers#set-up-an-existing-repository).
 
 ### Create your first workspace
 
@@ -476,7 +528,7 @@ Drive holds files that outlive a session. Every person has their own folder, **M
 
 - **My files.** Your own folder. Only you and the people you share it with see it. Workspace admins open it only when a workspace owner turns on **Admins can open private sessions, channels and folders** under **Workspace settings** → **General**. The folder lists each admin who opened it. In a private session that you started, it opens as `/drives/me` and as `~/Desktop`, so the agent reads your context and saves its work where you look.
 - **Shared Drives.** With shared Drives on, a workspace admin creates a Drive and adds agents to it. Every session of those agents opens the Drive, and everyone who may use one of those agents can open it in Drive. Admins also see **All files**, the whole folder tree. Shared Drives are experimental and off by default. Turn them on in **Workspace admin** → **Feature flags** → **Shared drives**.
-- **What a session opens.** A private session that you started opens **My files**. A session in a private channel's thread also opens that channel's folder. With shared Drives on, a session also opens the Drives of its agent. The file `/drives/README.md` in the session lists what is open.
+- **What a session opens.** A private session that you started opens **My files**. A session another person can reach does not: a shared session, a session in a Space they see, a session that one of those started, or a fork of one of those. A session also stops opening it when another person sends it a message (an admin, a teammate, a Bot chat member), answers its question, reacts to its message, gives change request feedback or approves its connector call with a note, or when a trigger, an email or another person's agent sends it work. This includes a trigger that you set on your own private session: after it runs once, that session no longer opens **My files**. A session that email, Telegram, Discord or a phone call prompts never opens it. Once another person could reach a session, it never opens your **My files** again, even after you stop sharing it. If the folder is still in that session's computer, your next message removes it first. If your folder cannot leave a running session, the session does not take another person's message until the folder is gone. A session in a private channel's thread also opens that channel's folder. With shared Drives on, a session also opens the Drives of its agent. The file `/drives/README.md` in the session lists what is open.
 - **Search.** `kortix search <words>` finds files by name and by text in every folder you may open, including folders a session did not open. In a session, it searches the folders that session may use.
 - **Large files.** Drive takes a file of any size, up to the workspace's storage limit: in the web app, with `kortix drive put <local> <path>`, or through the API. A file over 64 MiB uploads in 1 MiB blocks, and only the blocks that Drive does not have yet are sent. The file appears when its last block arrives.
 
@@ -1032,7 +1084,8 @@ A goal moves through draft, active, waiting on you, verifying, and done. A perso
 
 | Who | Can |
 | --- | --- |
-| The person who started the goal, the person it is for, a project admin | See it, pause, resume, stop, start it again, answer it, change its criteria. |
+| The person who started the goal | See it, pause, resume, stop, start it again, answer it, rename it, change its criteria. |
+| The person it is for, a project admin | See it, pause, resume, stop, start it again, change its settings. The goal works in its starter's own folder, so only the starter's words reach its agent: they cannot answer it, rename it or change its criteria. |
 | Someone the goal's folder is shared with | See it. The page shows them no controls. |
 | The goal's owner session | Write the criteria while the goal is a draft, report progress, ask you a question, hand over to a fresh session, ask for verification. |
 | The goal's verifier session | Give the verdict. |
@@ -1062,7 +1115,7 @@ When the owner session's context is full, it writes a handover to `log.md` and a
 
 #### Questions to you
 
-When only you can unblock the goal, it asks you and waits in **Waiting on you**. While it waits, the heartbeat is off: waiting costs no turns. It wakes when you answer on the goal's page, or at a follow-up time it set. Your answer reaches the agent under your name, once, even if you send it again after an error.
+When only you can unblock the goal, it asks you, the person who started it, and waits in **Waiting on you**. While it waits, the heartbeat is off: waiting costs no turns. It wakes when you answer on the goal's page, or at a follow-up time it set. Your answer reaches the agent under your name, once, even if you send it again after an error.
 
 <a id="check" />
 
@@ -1609,13 +1662,23 @@ A workspace's sandboxes and Files run in Europe. Turn on the **US sandboxes** fe
 - With the EU data boundary on, the flag stays off.
 - When a deployment has no US region, the flag is not offered.
 
+In another person's private session, this setting lets an admin read the chat and nothing more:
+
+- The admin reads the session, its messages and its log.
+- The admin cannot send a message, answer a question, or fork or start the session. Their agents cannot send it a message either.
+- The admin cannot change the session's settings. A rename is the only change.
+- The admin cannot start a session in a private Space they are not a member of.
+- The admin cannot open the session's computer, files, terminal or preview.
+- The admin cannot share the session, or share or write the instructions of a private Space they did not create.
+- The admin can still rename, stop, delete or restore the session. Restart and recover start its computer, so they stay closed.
+
 ### EU data boundary
 
 The EU data boundary keeps a workspace's sandboxes and files inside the European Union. Owners and admins turn it on under **Workspace settings** → **General** → **Compliance** → **EU data boundary**. The CLI is `kortix accounts data-boundary on`. Add `--workspace <id>` to act on a workspace other than the active one.
 
 A new workspace can start with it on. Open **Advanced** when you create the workspace and select **EU data boundary**; the box is not selected by default. The CLI is `kortix workspaces create "<name>" --eu-data-boundary`. The option applies to a workspace that Kortix hosts the configuration of; a workspace you connect to your own GitHub repository turns it on later in **Workspace settings** → **General**.
 
-While it is on, sandboxes and files stay in the EU, and Composio connectors are refused. A refused action says so and names the feature; nothing is changed or downgraded silently. Every other feature keeps working. Some of them send data through services outside the EU: the table says which.
+While it is on, sandboxes, files and web search stay in the EU, and Composio connectors and image search are refused. A refused action says so and names the feature; nothing is changed or downgraded silently. Every other feature keeps working. Some of them send data through services outside the EU: the table says which.
 
 | Part | With the EU data boundary on |
 | --- | --- |
@@ -1623,7 +1686,7 @@ While it is on, sandboxes and files stay in the EU, and Composio connectors are 
 | Connectors | Composio connectors are refused. Connectors that call their service directly, such as Google, still work. |
 | AI models | Every model and provider still works, with a warning when you set one up. Kortix models and Claude and ChatGPT subscription logins run in the United States. Your own Amazon Bedrock key in an `eu-*` region keeps data in the EU with a bare or `eu.` model id. Any other provider keeps data where that provider and your setup put it. |
 | Channels | Slack, Microsoft Teams, Telegram, Discord, email and phone still work. Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes (Resend) and phone numbers (Telnyx) run in the United States. |
-| Web search and page fetch | Still work. Tavily, Serper and Firecrawl run them, in the United States. |
+| Web search and page fetch | From January 13, 2027, searches run on Staan, in the EU; until then agents can't search the web. If Staan fails, the search fails: it never goes to a service outside the EU. Kortix reads web pages itself, in the EU: HTML and text pages up to 2 MB, without running JavaScript, so a PDF can't be read. Image search and website crawls are refused. |
 | Dictation | Still works. It runs on a speech service in the United States. |
 | Push notifications | Notifications to the Kortix mobile app still work. Every app's notifications reach iPhones through Apple and Android phones through Google; ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them. |
 

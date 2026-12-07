@@ -4,7 +4,7 @@ import type { Bot, BotInboxItem } from '@kortix/sdk';
 import { useBotInbox, useResolveBotInboxItem } from '@kortix/sdk/react';
 import { CaretRightIcon, FileTextIcon, LinkSimpleIcon } from '@phosphor-icons/react';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
@@ -16,6 +16,15 @@ import Loading from '../../primitives/loading';
 import { Textarea } from '../../primitives/textarea';
 import { errorToast } from '../../primitives/toast';
 import { shortRelative } from '../../session/actions/project-session-list-helpers';
+
+/**
+ * Typed answers and notes, by `item_id`. Answering removes the item at once
+ * (the write is optimistic), so its field unmounts. A refused answer brings
+ * the item back, and this map gives the remounted field its text again. The
+ * entry goes when the server accepts the answer. Module scope: it outlives
+ * the item's component, and the text never leaves this tab.
+ */
+const drafts = new Map<string, string>();
 
 /** A link the inbox opens in a new tab; anything else that names a file opens in the panel. */
 const isUrl = (link: string) => /^https?:\/\//i.test(link);
@@ -182,8 +191,10 @@ function ItemBody({ body }: { body: string }) {
 /**
  * One open item: its kind and age, its title and body, the result under
  * review. A decision offers its options as buttons, the Bot's pick in the
- * primary style, and a note only when the viewer asks for one. Review and
- * permission take a written answer; a report only needs "Mark read".
+ * secondary style and marked "(recommended)", and a note only when the
+ * viewer asks for one. Review and permission take a written answer (⌘Enter /
+ * Ctrl+Enter sends it); a report only needs "Mark as read". Answering removes
+ * the item at once; a refusal brings it back with its draft and a toast.
  */
 function InboxItem({
   projectId,
@@ -201,29 +212,26 @@ function InboxItem({
   const t = useTranslations('botPage.inbox');
   const id = useId();
   const resolve = useResolveBotInboxItem(projectId, botId);
-  const [answer, setAnswer] = useState('');
-  const [noting, setNoting] = useState(false);
-  const [sent, setSent] = useState<string | null>(null);
-  const pending = resolve.isPending;
+  const [answer, setAnswerState] = useState(() => drafts.get(item.item_id) ?? '');
+  const [noting, setNoting] = useState(() => !!drafts.get(item.item_id));
   const report = item.kind === 'report';
   const decision = item.options.length > 0;
   const note = answer.trim();
 
-  const send = (value: string | undefined, key: string) => {
-    if (pending) return;
-    setSent(key);
-    resolve.mutate(
-      { itemId: item.item_id, ...(value ? { answer: value } : {}) },
-      {
-        onError: () => {
-          setSent(null);
-          errorToast(report ? t('markReadFailed') : t('answerFailed'));
-        },
-      },
+  const setAnswer = (value: string) => {
+    setAnswerState(value);
+    if (value) drafts.set(item.item_id, value);
+    else drafts.delete(item.item_id);
+  };
+  // `mutateAsync`, not `mutate` with callbacks: the item unmounts at once, and a
+  // per-call callback never runs after its component is gone. The promise does.
+  const send = (value: string | undefined) => {
+    const itemId = item.item_id;
+    resolve.mutateAsync({ itemId, ...(value ? { answer: value } : {}) }).then(
+      () => drafts.delete(itemId),
+      () => errorToast(report ? t('markReadFailed') : t('answerFailed')),
     );
   };
-  const busy = (key: string) => (pending && sent === key ? { 'aria-busy': true as const } : {});
-  const spinner = (key: string) => (pending && sent === key ? <Loading className="size-4 shrink-0" /> : null);
 
   const answerField = (
     <div className="space-y-1.5">
@@ -237,6 +245,13 @@ function InboxItem({
         maxHeight={200}
         autoFocus={decision}
         onChange={(event) => setAnswer(event.target.value)}
+        onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
+          if (decision || event.nativeEvent.isComposing) return;
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && note) {
+            event.preventDefault();
+            send(note);
+          }
+        }}
       />
     </div>
   );
@@ -250,23 +265,21 @@ function InboxItem({
       </div>
       {item.link ? <InboxLink link={item.link} onOpenFile={onOpenFile} /> : null}
       {readOnly ? null : report ? (
-        <Button variant="outline" size="sm" disabled={pending} {...busy('read')} onClick={() => send(undefined, 'read')}>
-          {spinner('read')}
+        <Button variant="outline" size="sm" onClick={() => send(undefined)}>
           {t('markRead')}
         </Button>
       ) : decision ? (
-        <fieldset disabled={pending} className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
+            {/* The Bot's pick is the one secondary button: the panel holds no filled button. */}
             {item.options.map((option) => (
               <Button
                 key={option}
                 size="sm"
-                variant={option === item.recommended ? 'default' : 'outline'}
-                {...busy(`option:${option}`)}
-                onClick={() => send(note ? `${option}\n\n${note}` : option, `option:${option}`)}
+                variant={option === item.recommended ? 'secondary' : 'outline'}
+                onClick={() => send(note ? `${option}\n\n${note}` : option)}
               >
-                {spinner(`option:${option}`)}
-                {option}
+                {option === item.recommended ? t('recommended', { option }) : option}
               </Button>
             ))}
             {noting ? null : (
@@ -276,15 +289,14 @@ function InboxItem({
             )}
           </div>
           {noting ? answerField : null}
-        </fieldset>
+        </div>
       ) : (
-        <fieldset disabled={pending} className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-3">
           {answerField}
-          <Button size="sm" {...busy('resolve')} onClick={() => send(note || undefined, 'resolve')}>
-            {spinner('resolve')}
+          <Button variant="secondary" size="sm" disabled={!note} onClick={() => send(note)}>
             {t('sendAnswer')}
           </Button>
-        </fieldset>
+        </div>
       )}
     </li>
   );

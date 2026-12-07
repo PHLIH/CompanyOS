@@ -55,14 +55,15 @@ export async function mountComputer(
     logger.warn(`[computer] ${mountPoint} is not mounted: ${why}`)
     return { failed: why }
   }
-  if (!existsSync('/dev/fuse')) return failed('this sandbox has no /dev/fuse')
   if (!existsSync(PYTHON)) return failed(`${PYTHON} is missing`)
   if (prefix[0] && !Bun.which(prefix[0])) return failed(`${prefix[0]} is missing`)
 
+  // Open, then read the error: a separate existence check would race the open.
   let fd: number
   try {
     fd = openSync('/dev/fuse', constants.O_RDWR)
   } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return failed('this sandbox has no /dev/fuse')
     return failed(`open /dev/fuse: ${(err as Error).message}`)
   }
   const helper = await runHelper(prefix, ['mount', String(process.pid), String(fd), mountPoint, String(opts.uid), String(opts.gid)])

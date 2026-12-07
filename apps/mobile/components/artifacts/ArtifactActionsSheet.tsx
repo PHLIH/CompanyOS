@@ -48,11 +48,12 @@ import { SheetTextInput } from '@/components/kortix/SheetInput';
 import { useToast } from '@/components/kortix/toast-provider';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
-import { artifactShareUrl } from '@/lib/artifacts/artifacts';
+import { artifactDownloadUrl, artifactShareUrl } from '@/lib/artifacts/artifacts';
 import { haptics } from '@/lib/haptics';
 import {
   ArrowClockwiseIcon,
   ArrowSquareOutIcon,
+  DownloadSimpleIcon,
   FolderIcon,
   FolderSimpleDashedIcon,
   PencilSimpleIcon,
@@ -190,13 +191,17 @@ export const ArtifactActionsSheet = React.forwardRef<ArtifactActionsSheetRef, Ar
       });
     }, [artifact, closeThen]);
 
+    // A file artifact (.pptx, .xlsx, .pdf) downloads as the file it is; a page opens in the browser.
+    const downloadUrl = artifact
+      ? artifactDownloadUrl('version' in artifact ? { ...artifact, view_url: artifact.version.view_url } : artifact)
+      : null;
     const openInBrowser = React.useCallback(() => {
       if (!artifact) return;
-      const url = resolveLocalUrl('version' in artifact ? artifact.version.view_url : artifact.view_url);
+      const url = resolveLocalUrl(downloadUrl ?? ('version' in artifact ? artifact.version.view_url : artifact.view_url));
       closeThen(() => {
         openLink(url).catch(() => toast.error(t('artifacts.openError')));
       });
-    }, [artifact, closeThen, t, toast]);
+    }, [artifact, downloadUrl, closeThen, t, toast]);
 
     const togglePin = React.useCallback(() => {
       if (!artifact) return;
@@ -349,8 +354,8 @@ export const ArtifactActionsSheet = React.forwardRef<ArtifactActionsSheetRef, Ar
                     ) : null}
                     <SettingsRow icon={ShareNetworkIcon} label={t('artifacts.shareLink')} right={null} onPress={share} />
                     <SettingsRow
-                      icon={ArrowSquareOutIcon}
-                      label={t('artifacts.openInBrowser')}
+                      icon={downloadUrl ? DownloadSimpleIcon : ArrowSquareOutIcon}
+                      label={t(downloadUrl ? 'artifacts.download' : 'artifacts.openInBrowser')}
                       right={null}
                       onPress={openInBrowser}
                     />

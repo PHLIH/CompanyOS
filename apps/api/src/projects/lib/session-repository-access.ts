@@ -84,10 +84,17 @@ export interface RefreshRepositoryAccessDeps {
   loadAgents: (projectId: string) => Promise<LoadedAgents | null>;
   isServiceAccount: (accountId: string, userId: string) => Promise<boolean>;
   launcherMayRead: typeof launcherMayReadRepository;
-  persist: (sessionId: string, access: boolean) => Promise<void>;
+  /** Store the decided value; `projectId` is the session's project. */
+  persist: (sessionId: string, access: boolean, projectId: string) => Promise<void>;
 }
 
-async function loadAgentsForProject(projectId: string): Promise<LoadedAgents | null> {
+/**
+ * The agents of the project's current manifest. `maxListPages` (a request's
+ * gate): a compile of a config volume head that has no stored compile lists
+ * each folder in at most that many pages, and past them the read fails, so
+ * the stored value stands.
+ */
+async function loadAgentsForProject(projectId: string, maxListPages?: number): Promise<LoadedAgents | null> {
   const project = await loadGitProjectRow(projectId);
   if (!project?.defaultBranch) return null;
   const { loadProjectAgents } = await import('../agents');
@@ -102,17 +109,50 @@ async function loadAgentsForProject(projectId: string): Promise<LoadedAgents | n
       gitAuthToken: null,
       metadata: project.metadata,
     },
-    { forceRefresh: 'tip-proof', rethrowReadErrors: true },
+    { forceRefresh: 'tip-proof', rethrowReadErrors: true, ...(maxListPages !== undefined ? { maxListPages } : {}) },
   );
 }
 
+/** The gate's read: the head compile a request may start is bounded as every compile on a request path (`CONFIG_LIST_MAX_PAGES` pages a listing, `CONFIG_COMPILE_MAX_LIST_PAGES` in all, `CONFIG_COMPILE_MAX_READ_BYTES` of files). */
+async function loadAgentsAtGate(projectId: string): Promise<LoadedAgents | null> {
+  const { CONFIG_LIST_MAX_PAGES } = await import('../config-volume');
+  return loadAgentsForProject(projectId, CONFIG_LIST_MAX_PAGES);
+}
+
 /** One statement: a concurrent metadata write keeps every other key. */
-async function persistRepositoryAccess(sessionId: string, access: boolean): Promise<void> {
+async function persistRepositoryAccess(sessionId: string, access: boolean, projectId: string): Promise<void> {
   const patch = { repository_access: access, workspace_mode: access ? 'branch' : 'runtime' };
   await db
     .update(projectSessions)
     .set({ metadata: sql`coalesce(${projectSessions.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
     .where(eq(projectSessions.sessionId, sessionId));
+  followRepositoryAccessLater(sessionId, projectId);
+}
+
+// replica-local: the mount follows this process started; tests await them (repositoryAccessFollowsSettled).
+const following = new Set<Promise<void>>();
+
+/**
+ * The project folder mount follows repository access (drives/project-folder.ts),
+ * after the answer: the caller never waits for a box. Loaded here: the drive
+ * service must not load with the session lifecycle modules.
+ */
+function followRepositoryAccessLater(sessionId: string, projectId: string): void {
+  const follow = import('../../drives/service')
+    .then(({ followRepositoryAccess }) => followRepositoryAccess(sessionId, projectId))
+    .catch((error: unknown) => {
+      logger.warn('[session-repository-access] the project folder mount did not follow the change; the session\'s next mount pass brings it in line', {
+        session_id: sessionId,
+        error: errorMessage(error),
+      });
+    })
+    .finally(() => following.delete(follow));
+  following.add(follow);
+}
+
+/** Resolves when every project folder follow this process started has finished. */
+export async function repositoryAccessFollowsSettled(): Promise<void> {
+  await Promise.all([...following]);
 }
 
 const defaultDeps: RefreshRepositoryAccessDeps = {
@@ -121,6 +161,9 @@ const defaultDeps: RefreshRepositoryAccessDeps = {
   launcherMayRead: launcherMayReadRepository,
   persist: persistRepositoryAccess,
 };
+
+/** {@link defaultDeps} for a request's gate ({@link sessionRepositoryAccessNow}): its head read is bounded by pages ({@link loadAgentsAtGate}). */
+const gateDeps: RefreshRepositoryAccessDeps = { ...defaultDeps, loadAgents: loadAgentsAtGate };
 
 /**
  * Decide the session's repository access from the current kortix.yaml and
@@ -167,7 +210,7 @@ export async function refreshSessionRepositoryAccess(
     return stored;
   }
   if (decided === stored) return stored;
-  await deps.persist(session.sessionId, decided);
+  await deps.persist(session.sessionId, decided, session.projectId);
   logger.info('[session-repository-access] repository access follows the current agent grant', {
     session_id: session.sessionId,
     project_id: session.projectId,
@@ -181,7 +224,13 @@ export async function refreshSessionRepositoryAccess(
 /**
  * May this session use the repository right now? The stored value, and for a
  * stored `false` the rule asked again: a grant merged since the session started
- * takes effect at the gate that would otherwise refuse.
+ * takes effect at the gate that would otherwise refuse. The gate runs on a
+ * request: when the config volume head has no stored compile, its compile
+ * lists each folder in at most `CONFIG_LIST_MAX_PAGES` pages, all its folders
+ * in at most `CONFIG_COMPILE_MAX_LIST_PAGES`, and reads at most
+ * `CONFIG_COMPILE_MAX_READ_BYTES` of files; past one of them the stored value
+ * stands until a full compile of the head is stored (a session start, the
+ * publish after a save).
  */
 export async function sessionRepositoryAccessNow(
   input: { sessionId: string; accountId: string; projectId: string },
@@ -203,5 +252,5 @@ export async function sessionRepositoryAccessNow(
     )
     .limit(1);
   if (!session) return false;
-  return refreshSessionRepositoryAccess({ ...input, ...session }, { only: 'grant' }, deps);
+  return refreshSessionRepositoryAccess({ ...input, ...session }, { only: 'grant' }, deps ?? gateDeps);
 }

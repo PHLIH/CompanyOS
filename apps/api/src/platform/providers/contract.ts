@@ -176,6 +176,12 @@ export interface ProvisionResult {
   externalId: string;
   baseUrl: string;
   metadata: Record<string, unknown>;
+  /**
+   * How long the provider's own steps took, in ms (session speed records,
+   * projects/speed). Platinum: `platinum_vm_ms` (the create call until the box
+   * runs, the volume mount included) and `platinum_expose_ms`.
+   */
+  timing?: Record<string, number>;
 }
 
 /** An optional volume a box booted without, and Platinum's refusal of it (`metadata.droppedVolumes`). */

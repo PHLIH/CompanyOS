@@ -357,8 +357,6 @@ const ProjectSheelLayout = ({
   // OS title-bar band; on the web each view draws its own. Shared gate so the
   // two can never both render — see sidebar-opener.ts.
   const desktopShell = useDesktopShell();
-  // Back and Forward after the collapsed toggle: the desktop toolbar, behind `desktop_toolbar`.
-  const desktopToolbar = useFeatureFlag(projectId, 'desktop_toolbar').enabled === true;
   // The desktop window's tab strip owns the title-bar band; every project view
   // renders below it. Every window width, down to the 720 × 480 minimum (where
   // the sidebar is a sheet and the shell's toggle still opens it).
@@ -393,7 +391,7 @@ const ProjectSheelLayout = ({
       data-kx-titlebar-owner=""
       // The toggle below is followed by Back and Forward: a collapsed view's
       // title-bar row clears all three (globals.css, `[data-kx-titlebar-nav]`).
-      data-kx-titlebar-nav={desktopShell && desktopToolbar && !rail ? '' : undefined}
+      data-kx-titlebar-nav={desktopShell && !rail ? '' : undefined}
     >
       {/* Collapsed: an invisible strip on the viewport's left edge summons
           the sidebar as a hover flyout; it self-hides while docked open. With
@@ -453,7 +451,7 @@ const ProjectSheelLayout = ({
       {/* Back and Forward follow the toggle, as in the open sidebar's
           title-bar row. Same gate as the toggle, so every view that clears
           the toggle clears them too. */}
-      {desktopShell && desktopToolbar && !isExpanded && !rail && (
+      {desktopShell && !isExpanded && !rail && (
         <DesktopHistoryControls className="fixed top-[var(--kx-titlebar-control-top)] left-[calc(var(--kx-titlebar-control-left)+var(--kx-titlebar-control-size)+2px)] z-50" />
       )}
       {/* On the web there is deliberately no shell-level opener: each view

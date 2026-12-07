@@ -20,6 +20,7 @@ import { projectFeatureFlagEnabled } from '../../feature-flags/for-project';
 import type { FeatureFlagKey } from '../../feature-flags/registry';
 import { bearerToken } from '../../shared/bearer-token';
 import { logger } from '../../lib/logger';
+import { markTiming } from '../../lib/server-timing';
 import { kortixAgentTools, toolListing } from './catalog';
 import { KORTIX_CALLER_HEADER, verifyCaller } from '../../shared/in-process-caller';
 import { KORTIX_CALLER_SESSION_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
@@ -66,9 +67,16 @@ const UNAUTHORIZED = (description: string): Answer => ({
   headers: { 'WWW-Authenticate': `Bearer error="invalid_token", error_description="${description}"` },
 });
 
-function toolResult(output: unknown): Record<string, unknown> {
+/**
+ * The result in both MCP shapes. A file's bytes (`content_base64`, the Browser's `downloads`) go in
+ * `structuredContent` only: the text names where they are, so the answer carries them once under the
+ * gateway's answer cap.
+ */
+export function toolResult(output: unknown): Record<string, unknown> {
   const structured = output && typeof output === 'object' && !Array.isArray(output) ? (output as Record<string, unknown>) : { result: output };
-  return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured };
+  const bytes = structured.content_base64;
+  const text = typeof bytes === 'string' ? { ...structured, content_base64: `${bytes.length} base64 characters in structuredContent.content_base64` } : structured;
+  return { content: [{ type: 'text', text: JSON.stringify(text) }], structuredContent: structured };
 }
 
 const toolError = (message: string) => ({ content: [{ type: 'text', text: message }], isError: true });
@@ -88,6 +96,7 @@ async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountSta
   if (typeof name !== 'string') return rpcError(rpc.id, -32602, 'Invalid params: name must be a tool name');
   const tool = kortixAgentTools(service).find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
   if (!tool) return rpcError(rpc.id, -32602, `Unknown tool: ${name}. tools/list names the ${SERVICE_TITLES[service]} tools.`);
+  markTiming('mcp');
   const flag = SERVICE_FLAGS[service];
   if (flag && !(await flagEnabled(state.projectId, flag))) {
     return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolError(featureDisabledBody(flag).error) } };
@@ -107,7 +116,9 @@ async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountSta
     inProcessCaller: verifyCaller(request.headers.get(KORTIX_CALLER_HEADER)),
   };
   try {
+    markTiming('tool');
     const output = await tool.run(args, ctx);
+    markTiming('tool-end');
     return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolResult(output) } };
   } catch (error) {
     if (error instanceof ToolInputError) {

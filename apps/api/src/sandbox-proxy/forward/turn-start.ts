@@ -2,7 +2,7 @@ import { isWireIdAheadOf } from '../../projects/wire-message-id';
 import type { ProvisionTimeline } from '../../platform/services/provision-timeline';
 import { syncSandboxEnvForPrompt } from '../../projects/lib/sandbox-env-sync';
 import { remintGrantForAgentSwitch } from '../../projects/lib/session-token-grant';
-import { bindSessionTurnIdentity } from '../../projects/lib/on-behalf-of';
+import { bindSessionTurnIdentity, markSessionReachedByTurn } from '../../projects/lib/on-behalf-of';
 import { generateSessionTitleFromFirstPrompt } from '../../projects/session-title-generate';
 import {
   convergeModelCatalogForTurnStart,
@@ -41,7 +41,7 @@ import {
 } from '../prompt-dedupe';
 import { recordSessionActivity } from '../../projects/session-activity';
 import { MEMORY_TURN_SYSTEM_MAX_CHARS } from '@kortix/api-contract';
-import { botMemoryOn, channelsFlagOn, isMemoryTurnRoute, memoryChannelsOn, myKortixTurnMemory, turnSystemText, withMemoryTurn, withNoReply, withPromptAuthor, withSpaceAgents, withThreadFiles, withoutClientSystem } from '../../memory/turn-body';
+import { botMemoryOn, channelsFlagOn, isMemoryTurnRoute, memoryChannelsOn, myKortixTurnMemory, turnSystemText, withMemoryTurn, withNoReply, withPromptAuthor, withSpaceAgents, withThreadFiles, withoutClientSystem, workspaceMemoryOn } from '../../memory/turn-body';
 import { isMyKortixAgentName } from '@kortix/shared';
 import { logger } from '../../lib/logger';
 import { isPlatinumConfigured } from '../../shared/platinum';
@@ -54,14 +54,30 @@ import type { ForwardRequest, ForwardState } from './context';
 
 // The REAL collaborators for the pre-prompt turn-start block. Built HERE, not in
 // ../pre-prompt-env-sync.ts: this module is re-evaluated by every proxy suite
-// under its own `mock.module` stubs, so binding the five modules here is what
+// under its own `mock.module` stubs, so binding the six modules here is what
 // keeps those stubs effective. Binding them in the extracted module instead
 // would cache the real ones for the whole process the first time any test
-// touched it.
+// touched it. Each one is read when it is called, not when this module loads:
+// a suite whose own imports load this module before its stubs still reaches them.
 const REAL_PRE_PROMPT_DEPS: PrePromptEnvSyncDeps = {
   syncEnv: (...args) => syncSandboxEnvForPrompt(...args),
   remintGrant: (...args) => remintGrantForAgentSwitch(...args),
   bindTurnIdentity: (...args) => bindSessionTurnIdentity(...args),
+  markTurnReach: (input) => markSessionReachedByTurn(input),
+  // Loaded on use: the drive service must not load with the proxy modules.
+  followPendingMounts: (input) =>
+    import('../../drives/service')
+      .then(({ followPendingMountPass }) => followPendingMountPass(input.sessionId))
+      .catch((error: unknown) => {
+        // A box that still holds `/Project` above this turn's level refuses the turn (by name: no value import of the drive service).
+        if (error instanceof Error && error.name === 'ProjectFolderStayed') throw error;
+        logger.warn('[turn-start] the pending mount pass did not run before the turn; the drive worker retries it', { session_id: input.sessionId, error: error instanceof Error ? error.message : String(error) });
+      }),
+  // One deadline for every box follow of the turn's preparation; a suite whose drive service lacks it runs without one.
+  withinFollowBudget: async (run) => {
+    const { withinPromptFollowBudget } = await import('../../drives/service');
+    return withinPromptFollowBudget ? withinPromptFollowBudget(run) : run();
+  },
   generateTitle: (...args) => generateSessionTitleFromFirstPrompt(...args),
   claudeSubscriptionMissing: async (input) =>
     missingClaudeSubscription({
@@ -306,14 +322,14 @@ export async function syncEnvBeforeTurnStart(
   providerHeaders: Record<string, string>,
 ): Promise<Response | null> {
   const { record, sandboxId, port, userId, origin, serviceKey, access, incomingHeaders, promptDedupeKey } = req;
-  const requestedAgent = requestedPromptAgent(state.requestBody, incomingHeaders);
+  const requestedAgent = requestedPromptAgent(state.requestBody);
   // Authorization runs before the dedupe claim. Drop only the legacy
   // 'default' sentinel so the runtime resolves the manifest's `default_agent` (the
   // real default the session booted with). A *concrete* requested agent
   // stays on the authorized switch path: the caller's grant decides, and
   // the pre-prompt env sync re-scopes box and token to that agent.
   if (requestedAgent === DEFAULT_AGENT_SENTINEL) {
-    state.requestBody = bodyWithoutPromptAgent(state.requestBody, incomingHeaders);
+    state.requestBody = bodyWithoutPromptAgent(state.requestBody);
   }
   const refusal = await runPrePromptEnvSync(
     {
@@ -327,6 +343,13 @@ export async function syncEnvBeforeTurnStart(
       serviceKey,
       requestedAgent,
       bindTurnIdentity: access.kind === 'principal' && access.bindTurnIdentity === true,
+      // A session token or the sandbox's own key: no bind marks this turn, so
+      // the reach mark and the drop run before the forward, as for a queued
+      // delivery. A server delivery (`sandboxAuthored` false) marked in `continueSession`.
+      reachTurn:
+        access.kind === 'principal' && access.sandboxAuthored && access.bindTurnIdentity !== true
+          ? { viaSessionId: access.boundCredentialSessionId }
+          : undefined,
       body: state.requestBody,
       incomingHeaders,
     },
@@ -364,8 +387,8 @@ export async function syncEnvBeforeTurnStart(
  * any agent: its space, the surface it started from, who started it, its
  * parent session; `sessionWhereTurn`, one read), then the memory the turn
  * lists. My Kortix in the person's DM with it, or in no space: the person's
- * own index (`myKortixMemoryTurn`) and, under `chat`, the board of the chat's
- * other threads. Any other thread filed in a space, My Kortix in a channel
+ * own index and the workspace memory note (`personalTurnMemory`) and, under
+ * `chat`, the board of the chat's other threads. Any other thread filed in a space, My Kortix in a channel
  * included: that space's memory layers (`memoryTurnContext`); a My Kortix
  * channel thread also gets the board. The first turn records the list
  * ("Used memory"). A `system` the client sent is always dropped: only the API
@@ -433,17 +456,17 @@ export async function withTurnStartLayers(req: TurnLayerRequest, input: ArrayBuf
     if (myKortix && myKortixTurnMemory(where?.space ?? null, isMyKortixAgentName) === 'personal') {
       const [memory, board] = await Promise.all([
         isPlatinumConfigured()
-          ? import('../../memory/my-memory').then(({ myKortixMemoryTurn }) => myKortixMemoryTurn(req.record.projectId, sessionId, req.userId))
-          : null,
+          ? import('../../memory/turn-context').then(({ personalTurnMemory }) => personalTurnMemory(req.record.projectId, sessionId, req.userId))
+          : [],
         chatThreadBoardTurn(req.record.projectId, sessionId, req.userId),
       ]);
       // The board before the memory list: the end is what gets cut.
-      put([board, memory?.system]);
+      put([board, ...memory]);
       return state.requestBody;
     }
     const board = myKortix ? await chatThreadBoardTurn(req.record.projectId, sessionId, req.userId) : null;
-    // Flags off (`chat`, and `kortix_bot` for a Bot session): the memory and drives services are never loaded on this path.
-    if (!(await memoryChannelsOn(req.record.projectId)) && !(await botMemoryOn(req.record.projectId))) {
+    // Flags off (`chat`, `kortix_bot` for a Bot session, `config_volume` for workspace memory): the memory and drives services are never loaded on this path.
+    if (!(await memoryChannelsOn(req.record.projectId)) && !(await botMemoryOn(req.record.projectId)) && !(await workspaceMemoryOn(req.record.projectId))) {
       put([board]);
       return state.requestBody;
     }

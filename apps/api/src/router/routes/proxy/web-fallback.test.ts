@@ -17,6 +17,14 @@ const fetched: string[] = [];
 const config: Record<string, unknown> = { KORTIX_BILLING_INTERNAL_ENABLED: true, SERPER_API_URL: 'https://google.serper.dev' };
 mock.module('../../../config', () => ({ config }));
 
+// No account here has the EU data boundary on (integration-web-search-eu.test.ts covers it).
+mock.module('../../../accounts/data-boundary-core', () => ({
+  accountDataBoundary: async () => null,
+  dataBoundaryRefusal: () => ({}),
+  EU_WEB_SEARCH_FROM: '9999-12-31',
+  euWebSearchState: () => 'no_key',
+}));
+
 mock.module('./helpers', () => ({
   tryAuthenticate: async () =>
     authMode === 'kortix-key'

@@ -23,6 +23,16 @@ import { flattenPromptText, sanitizeInboxPromptParts } from './prompt-parts';
 import { mintWireMessageId } from '../wire-message-id';
 import type { SessionInvocationSource } from './types';
 
+
+/**
+ * The inbox key of the prompt a session create carries. Only the create names
+ * a row with it: a prompt POST whose client id is `pending-first` gets the same
+ * key and dedupes into that row.
+ */
+export function pendingFirstPromptIdempotencyKey(sessionId: string): string {
+  return `prompt:${sessionId}:pending-first`;
+}
+
 export interface PendingPromptConversion {
   /** Insert values for `session_lifecycle_commands`, or null when the prompt
    *  has no content (metadata-only hand-off — picks still stored). */
@@ -79,7 +89,7 @@ export function convertPendingPromptToInboxRow(input: {
     actorUserId: input.actorUserId,
     text: flattenPromptText(sanitized.parts),
     // One first prompt per session, and a create-retry dedupes into it.
-    idempotencyKey: `prompt:${input.sessionId}:pending-first`,
+    idempotencyKey: pendingFirstPromptIdempotencyKey(input.sessionId),
     clientMessageId: `pending:${input.sessionId}`,
     // Minted with no transcript to place against — the drain re-mints it
     // against the live root before delivering, same as the localStorage

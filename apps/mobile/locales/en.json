@@ -1392,7 +1392,8 @@
     },
     "type": {
       "doc": "Doc",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "File"
     },
     "loadError": "Could not load artifacts.",
     "retry": "Try again",
@@ -1431,7 +1432,9 @@
     "askAgent": "Ask AI",
     "askAgentRemove": "Remove {{title}}",
     "askAgentLoadError": "Couldn't attach “{{title}}”. Tap it to try again, or remove it.",
-    "askAgentLoading": "“{{title}}” is still attaching. Send again in a moment."
+    "askAgentLoading": "“{{title}}” is still attaching. Send again in a moment.",
+    "download": "Download",
+    "fileNoPreview": "Download the file to open it on this device."
   },
   "library": {
     "title": "Library",
@@ -1451,5 +1454,38 @@
     "loadError": "Could not load your library.",
     "openAppError": "Could not open this app",
     "clearFilter": "Shows everything again"
+  },
+  "versions": {
+    "title": "Versions",
+    "heldTitle": "Waiting for a person",
+    "heldAutomerge": "The agent may not apply config changes on its own.",
+    "historyTitle": "All versions",
+    "current": "Current",
+    "noMessage": "No message",
+    "showMore": "Show more",
+    "gitOnly": "This workspace keeps its config in git. Its history is the repository's commits.",
+    "loadFailed": "Could not load versions",
+    "detailFailed": "Could not load this version",
+    "filesChanged": "Files changed",
+    "status": {
+      "added": "Added",
+      "removed": "Removed",
+      "changed": "Changed"
+    },
+    "restoreVersion": "Restore version",
+    "revertVersion": "Revert version",
+    "restoreTitle": "Restore this version?",
+    "restoreDescription": "The config goes back to this version, as one new version. Every version stays in the list.",
+    "restoreConfirm": "Restore",
+    "revertTitle": "Revert this version?",
+    "revertDescription": "Its changes are undone on the current config, as one new version. Every version stays in the list.",
+    "revertConfirm": "Revert",
+    "restoredToast": "Version restored",
+    "revertedToast": "Version reverted",
+    "heldToast": "Waiting for a person",
+    "noopToast": "Nothing changed",
+    "restoreFailed": "Could not restore the version",
+    "revertFailed": "Could not revert the version",
+    "openReviewHint": "Opens Review"
   }
 }

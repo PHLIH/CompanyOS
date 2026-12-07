@@ -16,6 +16,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
+import { NEEDS_INPUT_PRIMARY_BUTTON, NEEDS_INPUT_PRIMARY_LABEL } from './needs-input-primary';
 import { Icon } from '@/components/ui/icon';
 import { haptics } from '@/lib/haptics';
 import { ShieldWarningIcon } from '@/lib/icons';
@@ -83,11 +84,13 @@ export function PermissionPromptCard({ permission, onReply }: PermissionPromptCa
           <Button
             variant="default"
             size="lg"
-            className="rounded-full"
+            className={`rounded-full ${NEEDS_INPUT_PRIMARY_BUTTON}`}
             disabled={replying}
             onPress={() => reply('once')}
           >
-            <Text maxFontSizeMultiplier={BUTTON_LABEL_MAX_FONT_SCALE.lg}>Allow once</Text>
+            <Text className={NEEDS_INPUT_PRIMARY_LABEL} maxFontSizeMultiplier={BUTTON_LABEL_MAX_FONT_SCALE.lg}>
+              Allow once
+            </Text>
           </Button>
         </View>
       </View>

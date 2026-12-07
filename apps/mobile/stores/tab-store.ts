@@ -35,6 +35,7 @@ export const PAGE_TABS: Record<string, PageTab> = {
   'page:files-nav':         { id: 'page:files-nav',         label: 'Files' },
   'page:settings':          { id: 'page:settings',          label: 'Settings' },
   'page:members':           { id: 'page:members',           label: 'Members' },
+  'page:versions':          { id: 'page:versions',          label: 'Versions' },
 };
 
 // ---------------------------------------------------------------------------

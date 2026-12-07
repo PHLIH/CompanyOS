@@ -55,7 +55,10 @@ let lifecycleEvents: string[] = [];
  *  failure never burns more than one BUILD_ATTEMPTS slot. */
 let oversizeAttempts = 0;
 
+// Spread the real module: a hand-listed stub loses every export added later.
+const realPlatinum = await import('../shared/platinum');
 mock.module('../shared/platinum', () => ({
+  ...realPlatinum,
   isPlatinumConfigured: () => true,
   platinumJsonResponse: async () => {
     throw new Error('unexpected default Platinum materialization request');

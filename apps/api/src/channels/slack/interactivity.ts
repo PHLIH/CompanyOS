@@ -351,12 +351,15 @@ async function handleSetSelection(
   kind: 'agent' | 'model',
   inbound: SlackInbound,
 ): Promise<void> {
-  let value: { c?: string; a?: string; m?: string };
+  let value: unknown;
   try {
-    value = JSON.parse(rawValue || '{}') as { c?: string; a?: string; m?: string };
+    value = JSON.parse(rawValue);
   } catch {
     return;
   }
+  if (!value || typeof value !== 'object') return;
+  const selected = kind === 'agent' && 'a' in value ? value.a : kind === 'model' && 'm' in value ? value.m : undefined;
+  if (typeof selected !== 'string' || !('c' in value) || typeof value.c !== 'string') return;
   const teamId = payload.team?.id ?? '';
   // From the Switch agent modal: the answer replaces the modal's content.
   const modalId = payload.view?.id;
@@ -364,7 +367,7 @@ async function handleSetSelection(
   // opened the modal for (`private_metadata`; connectors cannot open views).
   // Never the button's `value`: whoever posted the button wrote that.
   const channelId = (modalId ? payload.view?.private_metadata : payload.channel?.id) ?? '';
-  if (!teamId || !channelId || (value.c && value.c !== channelId)) return;
+  if (!teamId || !channelId || value.c !== channelId) return;
   const ctx = { teamId, channelId, projectScopedProjectId: inboundProjectId(inbound) ?? undefined };
   const reply = modalId
     ? async (text: string) => {
@@ -381,13 +384,40 @@ async function handleSetSelection(
   if (kind === 'model') {
     // One path for `/kortix model <id>` and the picker: checked as the person
     // who clicked, with this conversation's keys (channels/slack/model-choice.ts).
-    await reply(await applySlackModelChoice({ ...ctx, slackUserId, command: '/kortix' }, value.m ?? ''));
+    await reply(await applySlackModelChoice({ ...ctx, slackUserId, command: '/kortix' }, selected));
     return;
   }
-  const requested = value.a || null;
+  const requested = selected || null;
   const result = await changeChannelAgent(slackUserOf({ teamId, slackUserId }), slackSettingsChannel(ctx), requested);
   const text = agentChangeText(result, requested ?? '', '/kortix', NO_LINK_TEXT);
   await reply(`${result.ok ? '✓' : '⚠️'} ${text}`);
+}
+
+// Navigation never writes a setting. Reload the catalog for the person clicking,
+// rather than carrying agent names (or scope) in an untrusted button value.
+async function handleAgentPickerPage(payload: SlackInteractionPayload, inbound: SlackInbound): Promise<void> {
+  let value: unknown;
+  try {
+    value = JSON.parse(payload.actions?.[0]?.value ?? '');
+  } catch {
+    return;
+  }
+  if (!value || typeof value !== 'object' || !('c' in value) || !('p' in value)) return;
+  if (typeof value.p !== 'number' || !Number.isSafeInteger(value.p) || value.p < 0) return;
+  const teamId = payload.team?.id ?? '';
+  const modalId = payload.view?.id;
+  const channelId = (modalId ? payload.view?.private_metadata : payload.channel?.id) ?? '';
+  if (!teamId || !channelId || value.c !== channelId) return;
+  const selection = await currentChannelSelection({ teamId, channelId, projectId: inboundProjectId(inbound) });
+  if (!selection || selection.foreignRow) return;
+  const agents = await loadScopedChannelAgents({ teamId, projectId: selection.projectId, slackUserId: payload.user?.id });
+  const blocks = buildAgentPickerBlocks(channelId, selection.agentName, agents, undefined, value.p);
+  if (modalId) {
+    const token = await clickToken(teamId, inbound);
+    if (token) await updateModal(token, modalId, switchAgentModal(channelId, blocks));
+  } else {
+    await respondViaUrl(payload.response_url, { response_type: 'ephemeral', replace_original: true, blocks });
+  }
 }
 
 // A `/kortix` panel "Change model/agent/project" button. Re-runs the matching
@@ -876,6 +906,11 @@ export async function handleBlockAction(
   if (action.action_id.startsWith('review_')) {
     const parsed = parseReviewActionId(action.action_id);
     if (parsed) await handleReviewAction(payload, parsed, inbound);
+    return;
+  }
+
+  if (action.action_id.startsWith('agent_picker_page_')) {
+    await handleAgentPickerPage(payload, inbound);
     return;
   }
 

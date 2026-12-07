@@ -57,6 +57,19 @@ export function isOpenState(state: string): boolean {
   return (GOAL_OPEN_STATES as readonly string[]).includes(state);
 }
 
+/**
+ * The goal's creator, as a person. A goal works in the creator's own folder
+ * (`/drives/me/Goals/<slug>`), and its sessions belong to the creator and
+ * mount that folder. So only the creator's words reach its agent: an answer,
+ * the criteria and the title (goal mode puts them into every turn of its
+ * chat). Text of another person in a session beside the creator's folder is
+ * what the reach mark forbids (drives/session-reach.ts); marking the goal's
+ * session would drop its own folder.
+ */
+export function isGoalCreator(goal: Pick<GoalRow, 'createdByUserId'>, actor: GoalActor): boolean {
+  return actor.kind === 'user' && actor.userId === goal.createdByUserId;
+}
+
 /** A person who manages this goal: its creator, its assigned user, or a project admin. */
 export function isGoalManager(goal: Pick<GoalRow, 'createdByUserId' | 'assignedUserId'>, actor: GoalActor): boolean {
   if (actor.kind !== 'user') return false;
@@ -74,6 +87,7 @@ const RESUMABLE_BLOCKS = new Set(['credits', 'flag_off', 'session_cap', 'storage
 
 export function capabilitiesFor(goal: GoalRow, actor: GoalActor): GoalCapabilities {
   const manager = isGoalManager(goal, actor);
+  const creator = isGoalCreator(goal, actor);
   const open = isOpenState(goal.state);
   const paused = goal.pausedAt !== null;
   const ownerLost = goal.blockedReason === 'owner_lost' && open;
@@ -86,8 +100,8 @@ export function capabilitiesFor(goal: GoalRow, actor: GoalActor): GoalCapabiliti
     resume: manager && open && (paused || (goal.blockedReason !== null && RESUMABLE_BLOCKS.has(goal.blockedReason))),
     stop: manager && open,
     restart: manager && (goal.state === 'stopped' || ownerLost),
-    answer: manager && open && !paused && !ownerLost,
-    edit_criteria: manager && open,
+    answer: creator && open && !paused && !ownerLost,
+    edit_criteria: creator && open,
   };
 }
 

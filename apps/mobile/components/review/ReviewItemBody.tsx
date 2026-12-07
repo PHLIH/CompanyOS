@@ -101,10 +101,25 @@ export function ReviewBody({
             // One action: the sheet title already names it.
             <Section key={action.id} title={action.title === item.title ? undefined : action.title}>
               <Text variant="muted">{action.consequence}</Text>
+              {action.previewAuthorized !== false && action.approvalContext ? (
+                <Text selectable>{action.approvalContext}</Text>
+              ) : null}
+              {action.previewAuthorized !== false && action.resolvedPreview ? (
+                <Text variant="code" selectable>{JSON.stringify(action.resolvedPreview, null, 2)}</Text>
+              ) : null}
+              {action.previewAuthorized !== false && action.resolvedError ? (
+                <Text variant="muted">
+                  Couldn't load the draft. Review the agent's description carefully.
+                </Text>
+              ) : null}
               {action.previewAuthorized === false ? (
                 <Text variant="muted">You do not have access to this call's arguments.</Text>
               ) : action.argsPreview.length === 0 ? (
-                <Text variant="muted">No arguments.</Text>
+                <Text variant="muted">
+                  {action.reviewComplete === false && !action.resolvedPreview
+                    ? 'No reviewable preview was recorded. You can deny this request.'
+                    : 'No arguments.'}
+                </Text>
               ) : (
                 <View className="gap-2">
                   {action.argsPreview.map((arg) => (

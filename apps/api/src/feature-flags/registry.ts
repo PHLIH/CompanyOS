@@ -55,13 +55,12 @@
  *     for a typo. `kortix system-skills` follows the same rule for a skill.
  *   • IAM — `iamActions` on the entry: the account permission catalog leaves
  *     them out until a project of the account has the flag on.
- *   • Notification kind — map it to its flag in `NOTIFICATION_KIND_FLAGS`
- *     (@kortix/sdk notifications.ts). The settings screens hide its row with
- *     `hiddenNotificationKinds` while the flag is off in every workspace of
- *     the person, read from the workspace list the app already holds (no
- *     query on the preferences read, which runs on every page load). The
- *     inbox hides a flagged kind's rows from a project with the flag off. The
- *     preferences API's `hidden_kinds` stays for a kind the server must hide.
+ *   • Notification kind — no kind is feature-flagged today. Before adding
+ *     one, implement its settings and inbox gating together. Settings use
+ *     the SDK's `hiddenNotificationKinds`, which currently returns only the
+ *     preferences API's `hidden_kinds`; the projects argument is retained
+ *     for compatibility, not flag evaluation. A flagged inbox kind must be
+ *     hidden for a project with the flag off.
  *   • Web — `useFeatureFlag` hides every entry point (sidebar row, More menu,
  *     palette via `requiresFlag`, permission group via `featureFlag` in
  *     agent-editor-catalog.ts); a page a deep link still reaches renders
@@ -190,6 +189,11 @@ const GENERIC_SURFACES_NOTE =
  * `computer` connector. The platform-wide `TUNNEL_ENABLED` env is the only gate.
  */
 const FLAGS: readonly FeatureFlagDef[] = [
+  // `desktop_toolbar` graduated (2026-12-07): in the desktop app the title bar
+  // holds the sidebar toggle with Back and Forward, the sidebar foot holds the
+  // workspace, Search and Help in one row, and Settings shows the same toolbar.
+  // The web app never read it. A stored `experimental.desktop_toolbar` override
+  // is inert; the API still sends `true` to older clients.
   // `marketplace` withdrawn (2026-11-20): the marketplace was removed (11
   // installs in the 90 days before). Its routes answer 410 (routes/retired.ts).
   // The API no longer lists, resolves or accepts the key. A stored
@@ -720,7 +724,12 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'which the box reads whatever the flag says: they exist only on Bot chat sessions. A child of a Bot session is recorded as a run ' +
       '(lib/bots/runs.ts) and settles on its turn end (subagent-notice.ts). BOX: the API writes the whole Bot prompt into `kortix.agent.instructions` ' +
       '(lib/bots/prompt.ts), which every released kortixd reads at boot; a changed prompt replaces the chat session (`kortix.bot.version`, generation + 1). ' +
-      'WEB: the icon rail shows a Bots button under Home and /workspaces/:id/bot renders while this is on.',
+      'WEB: the icon rail shows a Bots button under Home and /workspaces/:id/bot renders while this is on. ' +
+      'iMessage has no flag of its own: it is on when this flag is on and the server has an iMessage provider (imessageConfigured(): ' +
+      'IMESSAGE_PROVIDER, IMESSAGE_WEBHOOK_SECRET and IMESSAGE_LINE_HANDLE set, IMESSAGE_PROVIDER_API_KEY for linq, never the local provider in prod). ' +
+      'Without one, POST /bots/:botId/imessage/pairing and DELETE /bots/:botId/imessage/handles/:handle answer 404 imessage_unavailable and ' +
+      'GET /bots/:botId/imessage/handles answers available: false. POST /v1/webhooks/imessage re-checks both per text (imessageBotGate). ' +
+      'Tables bot_handles, bot_pairing_codes, bot_handle_throttle (migration 20261203201534235_bot_imessage.sql).',
   },
   {
     key: 'agent_rail',
@@ -761,10 +770,13 @@ const FLAGS: readonly FeatureFlagDef[] = [
       '(`configSourceFor`, projects/config-source/index.ts). A session created then records the volume version its ' +
       'agent roster was read at (`project_sessions.metadata.config_version`); only the create compile reads it. ' +
       'Restart, open and reload compile at the session\'s `base_ref`: the current head, or git when the flag is off. ' +
-      'Until plan task P4 writes to the volume, a workspace served from its volume refuses every config write to its ' +
-      'default branch (409 `served_from_config_volume`: the commit writer, change-request merges, git pushes); to make ' +
-      'an urgent change an operator turns the flag off, and reads return to git, which equals the volume because no ' +
-      'write landed after the import. ' + GENERIC_SURFACES_NOTE + ' KORTIX_CONFIG_VOLUMES=on makes it the default ' +
+      'A workspace served from its volume refuses every config write to its default branch (409 ' +
+      '`served_from_config_volume`: the commit writer, change-request merges), and the git proxy refuses a push that ' +
+      'changes a config path on any branch (`served_from_config_volume`, naming `kortix config push`). Config writes ' +
+      'land on the volume, and the git export writes each version to the repository as one commit ' +
+      '(projects/config-git-export). Turning the flag on makes the export due at once; turning it off first waits, ' +
+      'at most 45 s and while the flag is still on, for the export to hold every version, and then reads return to ' +
+      'git. ' + GENERIC_SURFACES_NOTE + ' KORTIX_CONFIG_VOLUMES=on makes it the default ' +
       'for every project without its own choice, KORTIX_CONFIG_VOLUMES=off is the kill switch (the flag resolves off ' +
       'for every project, whatever is stored), unset leaves it to each project (default off). With the switch off, ' +
       'a read at a config volume version id still reaches Platinum, because git cannot serve that version.',
@@ -903,28 +915,13 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'lists artifacts with their folders. No route reads it. BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
   },
   {
-    key: 'desktop_toolbar',
-    name: 'Desktop toolbar',
-    description: 'In the desktop app, the title bar holds the sidebar toggle with Back and Forward, the sidebar foot holds the workspace, Search and Help in one row, and Settings shows the same toolbar in place of your name. Off, the desktop app keeps its earlier title bar. The web app is unchanged.',
-    stability: 'experimental',
-    // Work in progress (2026-12-05): the desktop title-bar toolbar from #13720 waits behind this
-    // flag until it is reviewed on every platform.
-    wip: true,
-    available: () => true,
-    platformDefault: () => false,
-    enforcement: 'ui-only',
-    enforcementNote:
-      'UI-ONLY: in the Electron desktop app, the project sidebar header (project-sidebar.tsx) draws DesktopWindowNav (toggle, Back, Forward), ' +
-      'its foot one row (workspace, Search, Help), the project shell draws Back and Forward after the collapsed toggle (project-shell.tsx), and ' +
-      'Settings swaps its identity header for the toolbar (settings-panel-body.tsx). Off, those surfaces are as before. The web app never reads it. ' +
-      'No route reads it. BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
-  },
-  {
     key: 'untrusted_sessions',
     name: 'Untrusted sessions',
     description:
       'A session that read a message from someone outside the workspace (an email, a Telegram or Discord message, a chat user with no Kortix identity) asks a person before every write and cannot reach secrets, keys, members or billing. The message may be written to hijack the agent. Off: sessions are still marked, and nothing is held.',
     stability: 'beta',
+    // Off by default, so experimental (Marko, 2026-12-04).
+    wip: true,
     available: () => true,
     platformDefault: () => false,
     enforcement: 'behavioral',

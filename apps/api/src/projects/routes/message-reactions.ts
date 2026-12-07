@@ -111,7 +111,7 @@ export function registerMessageReactionRoutes(): void {
       if (loaded instanceof Response) return loaded;
       const ids = [...new Set((c.req.query('session_ids') ?? '').split(',').map((id) => id.trim()).filter(Boolean))];
       if (ids.length > MAX_SESSIONS) return c.json({ error: `At most ${MAX_SESSIONS} sessions`, code: 'TOO_MANY_SESSIONS' }, 400);
-      const visible = await loadVisibleSessionsForList(loaded, ids, c.get('sessionId') ?? null, callerKortixSessionId(c));
+      const visible = await loadVisibleSessionsForList(loaded, ids, c.get('sessionId') ?? null, callerKortixSessionId(c), { oversight: true });
       const seen = ids.filter((id) => {
         const access = visible.get(id);
         return !!access && !sessionIsTombstoned(access.row);

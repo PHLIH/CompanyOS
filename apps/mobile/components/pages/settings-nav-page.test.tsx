@@ -18,6 +18,8 @@ const Empty = () => null;
 type Can = { allowed: boolean; reason: string | null; isLoading: boolean; isError: boolean };
 const can = (allowed: boolean, isLoading = false): Can => ({ allowed, reason: null, isLoading, isError: false });
 let cans: Record<string, Can> = {};
+/** The workspace's `config_volume` flag (Versions row). */
+let configVolume = false;
 const probes: Array<{ target: unknown; actions: readonly string[] }> = [];
 const openedPages: string[] = [];
 let rows: Array<{ label?: string; onPress?: () => void }> = [];
@@ -46,6 +48,7 @@ const fakes: Record<string, Record<string, unknown>> = {
       probes.push({ target, actions });
       return Object.fromEntries(actions.map((action) => [action, cans[action] ?? can(false, true)]));
     },
+    useFeatureFlag: (_projectId: string, key: string) => ({ enabled: key === 'config_volume' && configVolume, isLoading: false }),
   },
   '@/components/accounts/account-management': { AccountManagement: ({ accountId, projectId, children }: { accountId: string; projectId: string; children?: React.ReactNode }) => React.createElement('Management', { accountId, projectId }, children) },
   '@/components/kortix/page-content': { PageContent: host('PageContent') },
@@ -123,6 +126,7 @@ afterEach(() => {
   tree = undefined;
   probes.length = 0;
   openedPages.length = 0;
+  configVolume = false;
 });
 
 const row = (label: string) => rows.find((r) => r.label === label);
@@ -230,5 +234,24 @@ describe('consolidated workspace management', () => {
     const management = tree.root.findByType('Management');
     expect(management.props.accountId).toBe('acc-1');
     expect(management.props.projectId).toBe('proj-1');
+  });
+});
+
+describe('Versions (Config Volume Plan P5.2)', () => {
+  test('with config_volume on, a viewer who may read files opens Versions from Details', () => {
+    configVolume = true;
+    renderAs({ 'project.file.read': can(true) });
+    expect(probes.at(-1)!.actions).toContain('project.file.read');
+    row('Versions')?.onPress?.();
+    expect(openedPages).toEqual(['page:versions']);
+  });
+  test('no Versions row while the workspace keeps its config in git, or for a viewer who may not read files', () => {
+    renderAs({ 'project.file.read': can(true) });
+    expect(row('Versions')).toBeUndefined();
+    configVolume = true;
+    renderAs({ 'project.file.read': can(false) });
+    expect(row('Versions')).toBeUndefined();
+    renderAs({});
+    expect(row('Versions')).toBeUndefined();
   });
 });

@@ -11,6 +11,12 @@
  * owner session carrying the event's own reason text (G09), keyed
  * `goal-event:<goal_id>:<source>:<source_id>` so a repeated event queues once.
  *
+ * The reason holds nothing another person can edit. The wake is queued as the
+ * goal creator's (`system:goal`, the creator's id), and the goal's session
+ * mounts the creator's own folder: a change request title, which any member
+ * who may push edits, would run as the creator's words beside it
+ * (drives/session-reach.ts). The agent reads the change request itself.
+ *
  * SEAM (Triggers): `wakeGoal` is the one entry point for every event that
  * targets a goal. Today one source calls it: a merged change request whose
  * origin session works on a goal (`wakeGoalForMergedChangeRequest`, from the

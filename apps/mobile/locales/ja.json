@@ -1386,7 +1386,8 @@
     },
     "type": {
       "doc": "ドキュメント",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "ファイル"
     },
     "loadError": "アーティファクトを読み込めませんでした。",
     "retry": "再試行",
@@ -1425,7 +1426,9 @@
     "askAgent": "AI に聞く",
     "askAgentRemove": "{{title}} を外す",
     "askAgentLoadError": "「{{title}}」を添付できませんでした。タップして再試行するか、外してください。",
-    "askAgentLoading": "「{{title}}」はまだ添付中です。少し待ってからもう一度送信してください。"
+    "askAgentLoading": "「{{title}}」はまだ添付中です。少し待ってからもう一度送信してください。",
+    "download": "ダウンロード",
+    "fileNoPreview": "このデバイスで開くには、ファイルをダウンロードしてください。"
   },
   "library": {
     "title": "ライブラリ",
@@ -1445,5 +1448,38 @@
     "loadError": "ライブラリを読み込めませんでした。",
     "openAppError": "このアプリを開けませんでした",
     "clearFilter": "すべてを再表示します"
+  },
+  "versions": {
+    "title": "バージョン",
+    "heldTitle": "担当者の対応待ち",
+    "heldAutomerge": "このエージェントは設定の変更を自分で適用できません。",
+    "historyTitle": "すべてのバージョン",
+    "current": "現在",
+    "noMessage": "メッセージなし",
+    "showMore": "さらに表示",
+    "gitOnly": "このワークスペースは設定を git に保存しています。履歴はリポジトリのコミットです。",
+    "loadFailed": "バージョンを読み込めませんでした",
+    "detailFailed": "このバージョンを読み込めませんでした",
+    "filesChanged": "変更されたファイル",
+    "status": {
+      "added": "追加",
+      "removed": "削除",
+      "changed": "変更"
+    },
+    "restoreVersion": "バージョンを復元",
+    "revertVersion": "バージョンを元に戻す",
+    "restoreTitle": "このバージョンを復元しますか？",
+    "restoreDescription": "設定がこのバージョンに戻り、新しいバージョンとして保存されます。すべてのバージョンは一覧に残ります。",
+    "restoreConfirm": "復元",
+    "revertTitle": "このバージョンを元に戻しますか？",
+    "revertDescription": "その変更が現在の設定で取り消され、新しいバージョンとして保存されます。すべてのバージョンは一覧に残ります。",
+    "revertConfirm": "元に戻す",
+    "restoredToast": "バージョンを復元しました",
+    "revertedToast": "バージョンを元に戻しました",
+    "heldToast": "担当者の対応待ち",
+    "noopToast": "変更はありません",
+    "restoreFailed": "バージョンを復元できませんでした",
+    "revertFailed": "バージョンを元に戻せませんでした",
+    "openReviewHint": "Review を開きます"
   }
 }

@@ -36,7 +36,7 @@ mock.module('./drain', () => ({
   },
 }));
 
-const { claimBootPrompt, releaseBootHold } = await import('./boot-claim');
+const { claimBootPrompt, recoverUnadmittedBootClaim, releaseBootHold } = await import('./boot-claim');
 const { BOOT_CLAIM_WINDOW_MS, convertPendingPromptToInboxRow } = await import('./pending-prompt');
 const { claimDueLifecycleCommands } = await import('./command-claims');
 const { requeueAbandonedPrompt } = await import('./redelivery');
@@ -265,6 +265,58 @@ describe('a composer first prompt held for the boot claim', () => {
     } finally {
       project = saved;
     }
+  });
+
+  test('a claim slower than its answer budget takes nothing; the drain sends the prompt now', async () => {
+    const { sessionId, row } = await heldSession();
+    drained.length = 0;
+    let open!: () => void;
+    layersGate = new Promise((resolve) => (open = resolve));
+    try {
+      const slow = claimBootPrompt({ sessionId, sandboxId: sessionId, projectId: project.project_id, agentName: 'default', answerBudgetMs: 30 });
+      await Bun.sleep(60);
+      open();
+      expect(await slow).toBeNull();
+    } finally {
+      layersGate = null;
+    }
+    const released = await readRow(row.commandId);
+    expect(released.status).toBe('queued');
+    expect((released.payload as Record<string, unknown>).bootClaimUntil).toBeUndefined();
+    expect(released.availableAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(await boxTurns(sessionId)).toEqual({});
+    await Bun.sleep(20);
+    expect(drained).toEqual([{ idempotencyKey: row.idempotencyKey! }]);
+  });
+
+  test('a box that booted without its claimed prompt gets it back through the drain', async () => {
+    const { sessionId, row } = await heldSession();
+    // The claim took the row, but its answer reached a daemon that had stopped reading.
+    const claim = await boxClaim(sessionId);
+    expect(claim).not.toBeNull();
+    drained.length = 0;
+    expect(await recoverUnadmittedBootClaim(sessionId, sessionId)).toBe('requeued');
+    const requeued = await readRow(row.commandId);
+    expect(requeued.status).toBe('queued');
+    expect(requeued.availableAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(requeued.result).toMatchObject({ redelivered_from: claim!.turnToken });
+    expect(await boxTurns(sessionId)).toEqual({});
+    expect(await ledgerTurns(sessionId)).toEqual([{ turn_token: claim!.turnToken, message_id: claim!.messageId, state: 'ended' }]);
+    await Bun.sleep(20);
+    expect(drained).toEqual([{ idempotencyKey: row.idempotencyKey! }]);
+    // Exactly once: no box takes it again, the drain does, and a second recovery finds nothing.
+    expect(await boxClaim(sessionId)).toBeNull();
+    expect(await recoverUnadmittedBootClaim(sessionId, sessionId)).toBe('none');
+    expect((await drainClaim(row.idempotencyKey!)).length).toBe(1);
+  });
+
+  test('a recovery never undoes a turn the runtime accepted', async () => {
+    const { sessionId, row } = await heldSession();
+    const claim = await boxClaim(sessionId);
+    expect(await acceptSandboxTurn({ sandboxId: sessionId }, claim!.turnToken, { runtimeSessionId: 'root', messageId: claim!.messageId })).toBe(true);
+    expect(await recoverUnadmittedBootClaim(sessionId, sessionId)).toBe('none');
+    expect((await readRow(row.commandId)).result).toMatchObject({ status: 'delivered' });
+    expect(Object.values(await boxTurns(sessionId)).map((turn) => turn.state)).toEqual(['active']);
   });
 
   test('an expired hold is not claimed by the box', async () => {

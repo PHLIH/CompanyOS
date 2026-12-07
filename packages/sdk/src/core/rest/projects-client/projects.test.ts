@@ -1058,7 +1058,6 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'agent_payments',
     'platinum_browser',
     'library',
-    'desktop_toolbar',
     'untrusted_sessions',
   ];
   expect([...FEATURE_FLAG_KEYS].sort()).toEqual(expected.sort());
@@ -1114,6 +1113,17 @@ test('secrets_egress graduated: enforced exposure needs no flag, the key still t
   expect(FEATURE_FLAG_KEYS).not.toContain(graduated);
   const project = { experimental: {} } as Pick<KortixProject, 'experimental'>;
   const sent: boolean | undefined = project.experimental?.secrets_egress;
+  expect(sent).toBeUndefined();
+});
+
+test('desktop_toolbar graduated: the desktop title-bar toolbar needs no flag, the key still typechecks', () => {
+  // The desktop toolbar is on for every project since 2026-12-07. The API sends
+  // `experimental.desktop_toolbar: true` for older clients, but it no longer
+  // lists, resolves, or accepts the key.
+  const graduated: FeatureFlagKey = 'desktop_toolbar';
+  expect(FEATURE_FLAG_KEYS).not.toContain(graduated);
+  const project = { experimental: {} } as Pick<KortixProject, 'experimental'>;
+  const sent: boolean | undefined = project.experimental?.desktop_toolbar;
   expect(sent).toBeUndefined();
 });
 

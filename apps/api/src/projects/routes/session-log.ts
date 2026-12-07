@@ -181,6 +181,7 @@ async function sessionReadGate(
     peerRead: true,
     triggerReaderRead: true,
     personRead: true,
+    oversight: true,
   });
   // A deleted session reads nothing (KRTX-2744): its stored log and
   // loss report are content of a session the trash model advertises as gone. The restore

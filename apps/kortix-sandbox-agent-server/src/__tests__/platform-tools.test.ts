@@ -1606,3 +1606,48 @@ describe('kortix_schedules resume after run_now', () => {
     }
   })
 })
+
+
+describe('schedule run testing parity at the CLI boundary', () => {
+  beforeEach(() => setSystemTime(new Date('2026-11-27T13:00:00.000Z')))
+  afterEach(() => setSystemTime())
+  const cases = [
+    { label: 'queued', status: 'queued', outcome: 'still running', admission: 'still running' },
+    { label: 'running', status: 'running', outcome: 'still running', admission: 'still running' },
+    { label: 'succeeded', status: 'fired', run_status: 'succeeded', outcome: 'finished', admission: '' },
+    { label: 'failed', status: 'failed', error: 'synthetic failure', outcome: 'failed', admission: 'synthetic failure' },
+    { label: 'skipped', status: 'skipped', error: 'synthetic skip', outcome: 'skipped', admission: 'synthetic skip' },
+    { label: 'missing', status: 'missing', outcome: 'still running', admission: 'has not shown up yet' },
+    { label: 'unreadable', status: 'unreadable', outcome: 'still running', admission: 'Could not read the test run' },
+    ...['completed', 'idle', 'failed', 'stopped', 'working', 'unreadable'].map((board) => ({
+      label: `board ${board}`, status: 'fired', run_status: 'running', board,
+      outcome: ['completed', 'idle'].includes(board) ? 'finished' : ['failed', 'stopped'].includes(board) ? 'failed' : 'still running',
+      admission: ['completed', 'idle'].includes(board) ? '' : ['failed', 'stopped'].includes(board) ? `test run ${board}` : 'still running',
+    })),
+    // A persisted stopped status is displayed as failure, but admission historically allows it.
+    { label: 'persisted stopped', status: 'fired', run_status: 'stopped', outcome: 'failed', admission: '' },
+  ]
+  for (const sample of cases) {
+    for (const many of [false, true]) {
+      test(`${sample.label}: ${many ? 'many' : 'single'} run_now and resume`, async () => {
+        const id = 'trigger.abcabcabcabc'
+        const row = { ...sample, session_id: 'synthetic-session', started_at: '2026-11-27T12:58:00.000Z' }
+        const rows = sample.status === 'missing' ? [] : [row, { status: 'failed', started_at: '2026-11-27T12:57:59.999Z' }]
+        const read = sample.status === 'unreadable' ? 'exit 1' : `echo '${JSON.stringify({ runs: rows })}'`
+        const board = 'board' in sample ? sample.board : null
+        fakeKortix(`'triggers run ${id}') echo Fired ;;
+  'triggers runs ${id} --limit=5 --json') ${read} ;;
+  'sessions show synthetic-session --json') ${board === 'unreadable' ? 'exit 1' : `echo '${JSON.stringify({ board_state: board })}'`} ;;
+  'sessions log synthetic-session --limit 20 --json') echo '{"threads":[]}' ;;
+  'triggers resume ${id} --json') echo Resumed ;;`)
+        const result = await run('kortix_schedules', { action: 'run_now', ...(many ? { ids: [id] } : { id }) })
+        expect(result.ok).toBe(true)
+        expect(result.card.title).toBe(many ? `1 test runs: 1 ${sample.outcome}` : `The test run ${sample.outcome === 'finished' ? 'finished' : sample.outcome === 'failed' ? 'failed' : sample.outcome === 'skipped' ? 'was skipped' : 'is still running'}`)
+        const resumed = await run('kortix_schedules', { action: 'resume', id })
+        expect(resumed.ok).toBe(!sample.admission)
+        if (sample.admission) expect(resumed.error?.message).toContain(sample.admission)
+        expect(argvs().filter((a) => a.startsWith('triggers resume')).length).toBe(sample.admission ? 0 : 1)
+      })
+    }
+  }
+})

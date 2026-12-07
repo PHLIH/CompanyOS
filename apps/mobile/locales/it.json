@@ -1391,7 +1391,8 @@
     },
     "type": {
       "doc": "Documento",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "File"
     },
     "loadError": "Impossibile caricare gli artefatti.",
     "retry": "Riprova",
@@ -1430,7 +1431,9 @@
     "askAgent": "Chiedi all’IA",
     "askAgentRemove": "Rimuovi {{title}}",
     "askAgentLoadError": "Impossibile allegare «{{title}}». Toccalo per riprovare o rimuovilo.",
-    "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo."
+    "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo.",
+    "download": "Scarica",
+    "fileNoPreview": "Scarica il file per aprirlo su questo dispositivo."
   },
   "library": {
     "title": "Libreria",
@@ -1450,5 +1453,38 @@
     "loadError": "Impossibile caricare la libreria.",
     "openAppError": "Impossibile aprire questa app",
     "clearFilter": "Mostra di nuovo tutto"
+  },
+  "versions": {
+    "title": "Versioni",
+    "heldTitle": "In attesa di una persona",
+    "heldAutomerge": "L'agente non può applicare da solo le modifiche alla configurazione.",
+    "historyTitle": "Tutte le versioni",
+    "current": "Attuale",
+    "noMessage": "Nessun messaggio",
+    "showMore": "Mostra altro",
+    "gitOnly": "Questo workspace tiene la sua configurazione in git. La sua cronologia sono i commit del repository.",
+    "loadFailed": "Impossibile caricare le versioni",
+    "detailFailed": "Impossibile caricare questa versione",
+    "filesChanged": "File modificati",
+    "status": {
+      "added": "Aggiunto",
+      "removed": "Rimosso",
+      "changed": "Modificato"
+    },
+    "restoreVersion": "Ripristina versione",
+    "revertVersion": "Annulla versione",
+    "restoreTitle": "Ripristinare questa versione?",
+    "restoreDescription": "La configurazione torna a questa versione, come una nuova versione. Ogni versione resta nell'elenco.",
+    "restoreConfirm": "Ripristina",
+    "revertTitle": "Annullare questa versione?",
+    "revertDescription": "Le sue modifiche vengono annullate nella configurazione attuale, come una nuova versione. Ogni versione resta nell'elenco.",
+    "revertConfirm": "Annulla",
+    "restoredToast": "Versione ripristinata",
+    "revertedToast": "Versione annullata",
+    "heldToast": "In attesa di una persona",
+    "noopToast": "Nessuna modifica",
+    "restoreFailed": "Impossibile ripristinare la versione",
+    "revertFailed": "Impossibile annullare la versione",
+    "openReviewHint": "Apre Review"
   }
 }

@@ -1,3 +1,4 @@
+import { getTranslations } from '@/i18n/get-translations';
 import { NextRequest, NextResponse } from 'next/server';
 
 import {
@@ -38,8 +39,9 @@ function sameOriginFetch(request: NextRequest): boolean {
 }
 
 export async function GET(request: NextRequest) {
+  const t = await getTranslations('auth.routeErrors');
   if (!sameOriginFetch(request)) {
-    return NextResponse.json({ message: 'Cross-site request refused' }, { status: 403, headers: NO_STORE });
+    return NextResponse.json({ message: t('crossSite') }, { status: 403, headers: NO_STORE });
   }
   const params = request.nextUrl.searchParams;
   const minTtl = Number(params.get('min_ttl'));
@@ -63,8 +65,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const t = await getTranslations('auth.routeErrors');
   if (!sameOriginRequest(request)) {
-    return NextResponse.json({ message: 'Cross-site request refused' }, { status: 403, headers: NO_STORE });
+    return NextResponse.json({ message: t('crossSite') }, { status: 403, headers: NO_STORE });
   }
   const raw = request.nextUrl.searchParams.get('scope');
   const scope = raw === 'local' || raw === 'none' ? raw : 'global';

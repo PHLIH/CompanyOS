@@ -13,6 +13,8 @@ import {
   refundToolReservation,
   injectApiKey,
 } from './helpers';
+import { accountDataBoundary } from '../../../accounts/data-boundary-core';
+import { serveInsideEuBoundary } from './eu-boundary';
 import { boundFirecrawlRequest } from './firecrawl-budget';
 import { serveWebFallback } from './web-fallback';
 
@@ -75,10 +77,16 @@ export async function handleProxy(c: any, service: ProxyServiceConfig, prefix: s
   const auth = await tryAuthenticate(c);
 
   if (auth.isKortixUser && auth.accountId && !auth.isPassthrough) {
-    // Mode 1: Kortix-owned key — inject our key, bill the tool price
+    // Mode 1: Kortix-owned key — inject our key, bill the tool price.
+    // callKortixProxy keeps an EU data boundary account inside the EU.
     return handleKortixProxy(c, service, subPath, queryString, method, auth.accountId);
   } else if (auth.isPassthrough && auth.accountId) {
-    // Mode 2: User's own key — passthrough, billed the tool price.
+    // Mode 2: User's own key — passthrough, billed the tool price. With the
+    // EU data boundary on, the account's own key does not reach the US
+    // service either (eu-boundary.ts).
+    if (await accountDataBoundary(auth.accountId)) {
+      return serveInsideEuBoundary(service, subPath, method, await getRequestBody(c, method), auth.accountId);
+    }
     return handleKortixPassthrough(c, service, subPath, queryString, method, auth.accountId);
   } else {
     // Mode 3: No Kortix token — pure passthrough, no billing.
@@ -266,6 +274,12 @@ export async function callKortixProxy(input: {
 
   const requestBody = input.body;
   await assertSafeFirecrawlTarget(service, method, requestBody);
+  // An account with the EU data boundary on never reaches these US services:
+  // search runs on Staan, pages are read from the EU, and the rest is refused
+  // (eu-boundary.ts). Here, so the HTTP route and Kortix Toolbox both pass it.
+  if (await accountDataBoundary(accountId)) {
+    return serveInsideEuBoundary(service, subPath, method, requestBody, accountId);
+  }
   const kortixKey = service.getKortixApiKey();
   if (!kortixKey) {
     const fallback = await serveWebFallback(service, subPath, requestBody, 'no key');

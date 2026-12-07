@@ -126,6 +126,15 @@ let postDelayMs = 0;
 const simulatedInFlightCommands = new Set<string>();
 
 let pauseAfterPosts: number | null = null;
+// The reach mark and the drop of the creator's folders read and write the
+// session row (integration-session-turn-reach covers them on a real
+// database); this file's `db` fake serves the drain only.
+const realOnBehalfOf = await import('../../lib/on-behalf-of');
+mock.module('../../lib/on-behalf-of', () => ({
+  ...realOnBehalfOf,
+  markSessionReachedByTurn: async () => false,
+  dropCreatorFoldersOfMarkedSession: async () => undefined,
+}));
 const realConfig = await import('../../../config');
 mock.module('../../../config', () => ({
   ...realConfig,

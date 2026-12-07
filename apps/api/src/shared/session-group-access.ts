@@ -40,6 +40,16 @@ export function canManageGroup(row: GroupAccessRow, viewer: GroupViewer): boolea
 }
 
 /**
+ * May this viewer change who sees the group, or write the instructions every
+ * session of it reads at turn start? Its creator only. Account session
+ * oversight reads a session's chat only: sharing the group would open every
+ * session in it to the admin, and instructions speak to those sessions.
+ */
+export function canShareGroup(row: GroupAccessRow, viewer: GroupViewer): boolean {
+  return row.createdBy === viewer.userId;
+}
+
+/**
  * Does the owner of a session filed in a group still see the group? A session
  * no person started (`ownerId` null: a trigger, a backend caller) has nobody
  * to remove and keeps its group. `oversight` (account session oversight) is

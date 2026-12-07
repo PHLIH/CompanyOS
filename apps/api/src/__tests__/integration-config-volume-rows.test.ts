@@ -75,7 +75,8 @@ describe('config_volumes', () => {
     openBarrier = { want: 2, release: [] };
     const [a, b] = await Promise.all([ensureConfigVolume(p.project_id), ensureConfigVolume(p.project_id)]);
     openBarrier = null;
-    expect(opens).toBe(2);
+    // Each first use opens twice: once, then again after the queue read (openUnqueuedConfigVolume).
+    expect(opens).toBe(4);
     expect(a.volume).toEqual(b.volume);
     const rows = await db.select().from(configVolumes).where(eq(configVolumes.projectId, p.project_id));
     expect(rows).toHaveLength(1);

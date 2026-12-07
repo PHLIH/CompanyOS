@@ -158,7 +158,9 @@ function isExpectedResponse(status: number, data: any, message: string): boolean
         // A state a GitHub owner fixes, not a defect: the host shows the fix.
         data?.code === REPOSITORY_DISCONNECTED_CODE ||
         // No workspace yet: the host shows "Create a workspace or join one".
-        data?.code === NO_WORKSPACE_CODE)) ||
+        data?.code === NO_WORKSPACE_CODE ||
+        // A workspace that keeps its config in git: the config version views show that state.
+        data?.code === 'config_volume_off')) ||
     (status === 503 &&
       (data?.code === ANALYTICS_UNAVAILABLE_CODE ||
         data?.code === ACCOUNTS_LIST_UNAVAILABLE_CODE ||

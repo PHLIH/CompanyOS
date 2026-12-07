@@ -1,8 +1,8 @@
 /**
  * Boot.
  *
- *   register elements → CLI renderer → <BootScreen/> → host config →
- *   Kortix client → token preflight → project → (--new) session → <Root/>
+ *   register elements → CLI renderer → Kortix client → <Root/> on the saved
+ *   workspace → token and workspace proved in parallel → (rare) remount
  *
  * The order matters.
  *
@@ -17,9 +17,12 @@
  *     (press twice), and every exit path goes through `shutdown()` so the
  *     terminal is restored — an alternate-screen renderer that dies without
  *     `destroy()` leaves the user with a broken shell.
- *  4. The renderer comes up BEFORE the network reads, so the boot screen
- *     (`features/boot`) narrates them: the wordmark, then one line per step.
- *     A slow host used to be a blank terminal for seconds. While the alternate
+ *  4. The first frame is the app, before any network read (`bootPlan`): the
+ *     saved workspace opens at once, and `checkBoot` proves the token and the
+ *     workspace after it. A rejected token remounts on the login screen; a
+ *     dead workspace remounts on the first live one. Only a first run (no
+ *     saved workspace) and `--new --terminal` wait on the boot screen
+ *     (`features/boot`), which narrates each read. While the alternate
  *     screen is up nothing writes to stderr — a stray line corrupts the frame —
  *     so every boot note becomes the first toast instead.
  *
@@ -68,7 +71,10 @@ export interface RunTuiOptions {
   projectId?: string | null;
   /** Open this session at boot. */
   sessionId?: string | null;
-  /** Create a session in the project at boot and open it (`kortixt --new`). */
+  /**
+   * `kortixt --new`: open on a new session with this agent. The first prompt
+   * creates it; with `openTerminal` boot creates it first, for the shell.
+   */
   newSession?: { agentName?: string } | null;
   /**
    * Open the session terminal full screen at boot (`--terminal`,
@@ -101,9 +107,10 @@ const DEFAULT_BOOT_SESSION_DEPS: BootSessionDeps = {
 };
 
 /**
- * `--new`: the session `kortixt` opens. Created BEFORE the renderer exists so
- * the app boots straight into it; a failure is a note, not a dead TUI — the
- * sidebar still works and Ctrl+N is one key away.
+ * `--new --terminal`: the session whose shell opens full screen, created on
+ * the boot screen. A failure is a note, not a dead TUI: the sidebar still
+ * works and Ctrl+N is one key away. `--new` alone creates nothing: the
+ * draft's first prompt creates the session.
  */
 export async function bootSession(
   projectId: string | null,
@@ -213,6 +220,8 @@ interface RootProps {
   initialNotice: string | null;
   initialProjectId: string | null;
   initialSessionId: string | null;
+  /** `--new --agent`: the agent the draft's first prompt starts. */
+  draftAgent: string | null;
   onQuit: () => void;
 }
 
@@ -234,6 +243,7 @@ function Root({
   initialAccountId,
   initialTerminalFull,
   initialUi: bootUi,
+  draftAgent,
   onboarded,
   onQuit,
 }: RootProps) {
@@ -302,6 +312,7 @@ function Root({
       initialSessionId={initialSessionId}
       initialTerminalFull={initialTerminalFull}
       initialUi={bootUi}
+      draftAgent={draftAgent}
       onboarded={onboarded}
       onQuit={onQuit}
       onSwitchHost={() => {
@@ -329,6 +340,67 @@ export async function preflight(host: ResolvedHost): Promise<string | null> {
     result.error?.status ?? 0,
     result.error?.message ?? 'token rejected',
   );
+}
+
+/** What the app mounts with. */
+interface BootState {
+  host: ResolvedHost | null;
+  notice: string | null;
+  notes: string[];
+  projectId: string | null;
+  accountId: string | null;
+  sessionId: string | null;
+}
+
+export type BootPlan =
+  | { kind: 'login' }
+  | { kind: 'app'; projectId: string; accountId: string | null }
+  | { kind: 'resolve' };
+
+/**
+ * What boot can open before any network read.
+ *
+ *   no host                    → the login screen
+ *   `--workspace` or the saved default workspace → the app, proved after the first frame
+ *   no workspace, or `--new --terminal`          → the boot screen resolves first
+ */
+export function bootPlan(
+  host: ResolvedHost | null,
+  options: Pick<RunTuiOptions, 'projectId' | 'newSession' | 'openTerminal'>,
+): BootPlan {
+  if (!host) return { kind: 'login' };
+  if (options.newSession && options.openTerminal) return { kind: 'resolve' };
+  const projectId = options.projectId?.trim() || host.defaultProjectId;
+  if (!projectId) return { kind: 'resolve' };
+  return {
+    kind: 'app',
+    projectId,
+    accountId: projectId === host.defaultProjectId ? (host.defaultProjectAccountId ?? null) : null,
+  };
+}
+
+export interface BootCheck {
+  /** Why the token failed; null when it is good. */
+  notice: string | null;
+  projectOk: boolean;
+  /** The workspace's account, when it answered. */
+  accountId: string | null;
+}
+
+/** The token and the workspace, proved in parallel after the first frame. */
+export async function checkBoot(
+  host: ResolvedHost,
+  plan: { projectId: string },
+  deps: { getProject: (projectId: string) => Promise<unknown> } = DEFAULT_RESOLVE_PROJECT_DEPS,
+): Promise<BootCheck> {
+  const [notice, project] = await Promise.all([
+    preflight(host),
+    deps.getProject(plan.projectId).then(
+      (row) => ({ ok: true, accountId: (row as { account_id?: string | null } | null)?.account_id ?? null }),
+      () => ({ ok: false, accountId: null }),
+    ),
+  ]);
+  return { notice, projectOk: project.ok, accountId: project.accountId };
 }
 
 /**
@@ -396,19 +468,86 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
     process.on('SIGTERM', onSigterm);
     process.on('SIGHUP', onSighup);
 
-    // ── the boot screen ────────────────────────────────────────────────────
+    const sidebarUi = (): UiPrefs =>
+      options.showSidebar === undefined
+        ? initialUi()
+        : { ...initialUi(), sidebar: { ...initialUi().sidebar, on: options.showSidebar } };
+    // Each mount gets a new key: a correction after the first frame (a
+    // rejected token, a dead workspace) starts the app over on the right state.
+    let mounts = 0;
+    const mount = (state: BootState) => {
+      mounts += 1;
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <QueryPolling client={queryClient} />
+          <Root
+            key={mounts}
+            initialHost={state.host}
+            initialNotice={state.notice}
+            bootNotice={state.notes.length ? state.notes.join(' ') : null}
+            initialProjectId={state.projectId}
+            initialSessionId={state.sessionId}
+            initialAccountId={state.accountId}
+            initialTerminalFull={fullTerminalAtBoot(options.openTerminal, state.sessionId)}
+            initialUi={sidebarUi()}
+            draftAgent={options.newSession?.agentName ?? null}
+            onboarded={readPrefs(prefsPath()).onboarded}
+            onQuit={() => shutdown(0)}
+          />
+        </QueryClientProvider>,
+      );
+    };
+
     let host = options.host;
+    if (host) initKortix(host);
+    const plan = bootPlan(host, options);
+    const sessionId = options.sessionId?.trim() || null;
+
+    // The usual start: the saved workspace opens in the first frame, and the
+    // token and the workspace are proved after it, in parallel.
+    if (plan.kind !== 'resolve') {
+      mount({
+        host,
+        notice: null,
+        notes: [],
+        projectId: plan.kind === 'app' ? plan.projectId : null,
+        accountId: plan.kind === 'app' ? plan.accountId : null,
+        sessionId,
+      });
+      if (plan.kind === 'app' && host) {
+        const proved = host;
+        void checkBoot(proved, plan)
+          .then(async (check) => {
+            if (check.notice) {
+              mount({ host: null, notice: check.notice, notes: [], projectId: null, accountId: null, sessionId: null });
+              return;
+            }
+            if (check.projectOk) {
+              // `--workspace` in another account: the sidebar follows the workspace's account.
+              if (check.accountId && check.accountId !== plan.accountId) {
+                mount({ host: proved, notice: null, notes: [], projectId: plan.projectId, accountId: check.accountId, sessionId });
+              }
+              return;
+            }
+            const notes: string[] = [];
+            const projectId = await resolveProjectId(
+              [options.projectId, proved.defaultProjectId],
+              proved.accountId || null,
+              { ...DEFAULT_RESOLVE_PROJECT_DEPS, note: (text) => notes.push(text) },
+            );
+            mount({ host: proved, notice: null, notes, projectId, accountId: null, sessionId: null });
+          })
+          .catch((error: unknown) => shutdown(1, error));
+      }
+      return;
+    }
+
+    // No saved workspace (a first run), or `--new --terminal`, whose shell
+    // needs the session before the first frame: the boot screen narrates.
     const steps: BootStep[] = [
-      {
-        id: 'host',
-        label: host ? 'Signing in' : 'No host yet',
-        state: host ? 'waiting' : 'done',
-        detail: host ? hostOrigin(host.backendUrl) : 'opening the login screen',
-      },
-      ...(host ? [{ id: 'project', label: 'Opening the workspace', state: 'waiting' as const }] : []),
-      ...(host && options.newSession
-        ? [{ id: 'session', label: 'Starting a session', state: 'waiting' as const }]
-        : []),
+      { id: 'host', label: 'Signing in', state: 'waiting', detail: hostOrigin(host!.backendUrl) },
+      { id: 'project', label: 'Opening the workspace', state: 'waiting' },
+      ...(options.newSession ? [{ id: 'session', label: 'Starting a session', state: 'waiting' as const }] : []),
     ];
     const paint = () => root.render(<BootScreen steps={[...steps]} version={version} />);
     const mark = (id: string, state: BootStep['state'], detail?: string) => {
@@ -424,7 +563,6 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
       let notice: string | null = null;
       if (host) {
         mark('host', 'running');
-        initKortix(host);
         notice = await preflight(host);
         if (notice) {
           mark('host', 'failed', 'token rejected');
@@ -477,29 +615,14 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
           createdSessionId ? undefined : 'see the note',
         );
       }
-      const initialSessionId = createdSessionId ?? options.sessionId?.trim() ?? null;
-
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <QueryPolling client={queryClient} />
-          <Root
-            initialHost={host}
-            initialNotice={notice}
-            bootNotice={bootNotes.length ? bootNotes.join(' ') : null}
-            initialProjectId={projectId}
-            initialSessionId={initialSessionId}
-            initialAccountId={bootAccountId}
-            initialTerminalFull={fullTerminalAtBoot(options.openTerminal, initialSessionId)}
-            initialUi={
-              options.showSidebar === undefined
-                ? initialUi()
-                : { ...initialUi(), sidebar: { ...initialUi().sidebar, on: options.showSidebar } }
-            }
-            onboarded={readPrefs(prefsPath()).onboarded}
-            onQuit={() => shutdown(0)}
-          />
-        </QueryClientProvider>,
-      );
+      mount({
+        host,
+        notice,
+        notes: bootNotes,
+        projectId,
+        accountId: bootAccountId,
+        sessionId: createdSessionId ?? sessionId,
+      });
     };
     boot().catch((error: unknown) => shutdown(1, error));
   });

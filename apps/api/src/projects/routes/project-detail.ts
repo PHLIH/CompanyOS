@@ -1,6 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { type SQL, eq, sql } from 'drizzle-orm';
+import { queueProjectFolderRecheck } from '../../drives/service';
 /** One project: read, detail, and update. */
 import { PROJECT_ACTIONS } from '../../iam';
 import { auth, errors, json, lenientBody } from '../../openapi';
@@ -24,6 +25,9 @@ import { renameAccountOfSoleProject } from '../lib/workspace-name';
 import { normalizeProjectIcon } from '../lib/project-icon';
 import { normalizeProjectGlyph } from '../lib/project-glyph';
 import { workspaceIdParam } from '../../shared/route-params';
+import { requestConfigWriter } from '../../middleware/config-writer';
+import { heldBodyOf } from '../lib/config-save';
+import { HELD_CHANGE_RESPONSE } from '../lib/held-change-response';
 import type { AppEnv } from '../../types';
 import { metadataMerge, projectsView, updateProjectRows, updateProjectRowsReturning, type ProjectRowInsert, type ProjectRowSet } from '../../workspaces/rows';
 
@@ -200,7 +204,9 @@ export function registerProjectDetailRoutes(): void {
       },
       responses: {
         200: json(ProjectSchema, 'The updated project'),
-        ...errors(400, 404, 409),
+        // A rename on a workspace served from its config volume, by an agent whose change waits for a person.
+        ...HELD_CHANGE_RESPONSE,
+        ...errors(400, 403, 404, 409, 422, 502, 503),
       },
     }),
     // biome-ignore lint/suspicious/noExplicitAny: the shared handler answers a plain Response.
@@ -313,8 +319,13 @@ export async function patchProjectRecord(c: Context<AppEnv>): Promise<Response> 
 
   // kortix.yaml owns project.name: commit the rename first; a refused commit renames nothing.
   if (name && name !== loaded.row.name) {
-    const declared = await commitProjectName(loaded.row, name);
-    if (!declared.ok) return c.json({ error: declared.error, code: declared.code ?? 'manifest_write_failed' }, declared.status as 400 | 409);
+    const declared = await commitProjectName(loaded.row, name, requestConfigWriter(c, loaded.row.accountId));
+    if (!declared.ok) {
+      // An agent's rename waits for a person (202): nothing in this request is written.
+      const held = heldBodyOf(declared);
+      if (held) return c.json(held, 202);
+      return c.json({ ...declared.body, error: declared.error, code: declared.code ?? 'manifest_write_failed' }, declared.status as 400 | 404 | 409 | 422 | 502 | 503);
+    }
     metadataExpr = metadataExpr
       ? sql`${metadataExpr} || ${JSON.stringify({ [MANIFEST_PROJECT_NAME_KEY]: name })}::jsonb`
       : metadataMerge({ [MANIFEST_PROJECT_NAME_KEY]: name });
@@ -324,6 +335,11 @@ export async function patchProjectRecord(c: Context<AppEnv>): Promise<Response> 
   const [row] = await updateProjectRowsReturning(eq(projectsView.projectId, projectId), updates);
 
   if (!row || row.status === 'archived') return c.json({ error: 'Not found' }, 404);
+  // The default branch decides whether a session's change lands without a
+  // person, so it is an input of the level at which the session's box mounts
+  // the project folder `/Project` (drives/project-folder.ts). Every box that
+  // holds it writable is queued for the drive worker before this answers.
+  if (updates.defaultBranch && updates.defaultBranch !== loaded.row.defaultBranch) await queueProjectFolderRecheck(projectId);
   // Workspace name = account name = project name: the account's only
   // project renames the account with it.
   if (name && name !== loaded.row.name) await renameAccountOfSoleProject(row, name);

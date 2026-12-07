@@ -32,7 +32,7 @@ export function appConnectorEventType(connectorSlug: string, type: string): stri
   return `connector.${typeSegment(connectorSlug)}.${type}`;
 }
 
-export interface AppConnectorManifest {
+interface AppConnectorManifest {
   actions: NormalizedAction[];
   events: ConnectorEventType[];
 }

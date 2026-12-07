@@ -8,32 +8,42 @@ no machine, cold start or compute bill; instant rollback.
 | Source | Deploy |
 | --- | --- |
 | HTML, CSS, JavaScript | `--type static` |
-| Prebuilt Vite or React `dist/` | deploy `apps/<slug>/dist --type static --spa` |
-| Vite or React source | build it here (`npm run build` in `apps/<slug>`), then deploy `apps/<slug>/dist --type static --spa` |
-| Next.js static export | set `output: 'export'`, build, then deploy `apps/<slug>/out --type static --spa` |
+| Prebuilt Vite or React `dist/` | deploy `$BUILD/dist --type static --spa` |
+| Vite or React source | build it in `$BUILD` (`npm run build`), then deploy `$BUILD/dist --type static --spa` |
+| Next.js static export | set `output: 'export'`, build in `$BUILD`, then deploy `$BUILD/out --type static --spa` |
+
+`SRC=$(kortix apps source <slug>)` is where you edit. `BUILD=$(kortix apps
+stage <slug>)` is where you install and build: the same folder in the
+checkout, a copy in a stage folder outside the checkout when the source is in
+the project folder (SKILL.md, "Where the code lives"). Run `stage` after each
+edit and before the build, never between the build and the deploy. A deploy
+of `$BUILD/dist` is a deploy of a path: it records no Drive source.
 
 Inspect `package.json`/lockfile; run the declared `build` with that package manager (npm/Yarn/Bun/pnpm), never assume pnpm.
 
 ```bash
-npm --prefix apps/storefront run build
-kortix apps deploy apps/storefront/dist --slug storefront --name Storefront --type static --spa
+BUILD=$(kortix apps stage storefront)
+(cd "$BUILD" && npm ci && npm run build)
+kortix apps deploy "$BUILD/dist" --slug storefront --name Storefront --type static --spa
+kortix apps deploy "$BUILD/dist" --manifest-app storefront   # later deploys: the block in kortix.yaml
 ```
 
 ## Build here, deploy the output
 
 Build here, then deploy the output directory itself as the path
-(`kortix apps deploy apps/storefront/dist`):
+(`kortix apps deploy "$BUILD/dist"`):
 
 - The CLI reads `.gitignore`, `.dockerignore`, and `.kortixignore` only from
   the directory it uploads. A repository `.gitignore` that lists `dist/` does
-  not hide `apps/storefront/dist` when that directory is the path.
+  not hide `$BUILD/dist` when that directory is the path.
 - The CLI never uploads `.env*` files. A build-time value (`VITE_*` or
   `NEXT_PUBLIC_*` in `.env.production`) reaches the App only through a build
   you ran here, before the deploy. An App that uses a Convex backend App needs no
   build-time URL: `kortixBinding` reads its own origin (bindings.md).
-- Keep `dist/` and `out/` in the repository's `.gitignore`. Committed build
-  output bloats the repository every session clones (`kortix validate`
-  warns).
+- In the checkout, keep `dist/` and `out/` in the repository's `.gitignore`.
+  Committed build output bloats the repository every session clones
+  (`kortix validate` warns). A build in the stage folder of a project-folder
+  App never reaches the project folder.
 - A static App holds at most 20,000 files of at most 50 MiB each. A larger
   site fails with `invalid_site`.
 - A static publish never serves `.git/`, `.env*` or `.DS_Store`, at any

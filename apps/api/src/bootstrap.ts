@@ -109,12 +109,18 @@ let draining = false;
 // Boot finished (`bootServices`, its session-path warm included): the API's
 // readiness waits for it, as the worker's does, so a new task takes traffic warm.
 let servicesBooted = false;
-export { schemaReady, draining, servicesBooted };
+// One logged-in read went through on this process (replica/serving-path-check.ts):
+// a task that finished booting but cannot serve stays out of the load balancer.
+let servingPathProven = false;
+export { schemaReady, draining, servicesBooted, servingPathProven };
 export function markSchemaReady(): void {
   schemaReady = true;
 }
 export function markServicesBooted(): void {
   servicesBooted = true;
+}
+export function markServingPathProven(): void {
+  servingPathProven = true;
 }
 
 /**
@@ -284,6 +290,14 @@ async function startReplicaServices(kind: ProcessKind) {
   // the workspaces active in the last hour find their config mirror warm
   // (replica/session-path-warm.ts). Readiness waits for it, at most its budget.
   if (serving) await warmSessionPath();
+  // Then readiness also waits for one logged-in read on this process, and keeps
+  // waiting while it fails. Not awaited: boot's other work does not wait for it.
+  // A process the load balancer does not route to has nothing to prove.
+  if (serving && config.DATABASE_URL) {
+    void import('./replica/serving-path-check').then((m) => m.proveServingPath()).then(markServingPathProven);
+  } else {
+    markServingPathProven();
+  }
 }
 
 // Boot the per-process services, then begin leader election. The lease holder

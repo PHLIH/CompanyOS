@@ -1,4 +1,5 @@
 import type { ModelKey } from '@kortix/sdk/react';
+import { isClaudeSubscriptionModel } from './model-tags';
 
 export const NO_MODEL_AVAILABLE_MESSAGE = 'No models available for this session yet.';
 export const NO_MODEL_AVAILABLE_ACTION_MESSAGE =
@@ -28,6 +29,17 @@ export function unavailableModelConnection(
   // A Claude subscription model needs the caller's own Claude login, never a project provider.
   if (model.providerID === 'claude-agent' || model.provider === 'claude-agent') return 'claude';
   return model.availability === 'login' && options.chatGptAvailable ? 'chatgpt' : 'provider';
+}
+
+/**
+ * True when the project offers Claude plan models (`claude-agent`) that the
+ * caller cannot run yet: their own Claude sign-in would unlock them. Anthropic
+ * API-key models never count; a project that turned Claude models off offers none.
+ */
+export function claudePlanToConnect(
+  models: ReadonlyArray<{ enabled?: boolean; available?: boolean; providerID?: string; provider?: string | null }>,
+): boolean {
+  return models.some((model) => isClaudeSubscriptionModel(model) && model.available === false && model.enabled !== false);
 }
 
 /** Providers that run on a member's own ChatGPT or Claude plan. */

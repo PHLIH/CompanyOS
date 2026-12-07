@@ -243,6 +243,22 @@ describe('kortix cr revert', () => {
     });
   }
 
+  test('409: the message, the code, the conflict files and the remediation print terminal-safe, a file on one line', async () => {
+    revertAnswer = {
+      status: 409,
+      body: { error: 'Nothing was reverted \x1b]0;a title\x07now.', code: 'CR_REVERT_CONFLICT\x1b[2J', conflicts: ['a\nforged.md'], remediation: 'Merge \x1b[31mmain first.' },
+    };
+    const r = await runCli(REVERT_CMD, writeConfig(startServer()));
+    expect(r.code).toBe(1);
+    for (const control of ['\x1b', '\x07']) expect(r.stderr).not.toContain(control);
+    const err = errLines(r.stderr);
+    expect(err[0]).toBe('✗  Nothing was reverted ?now.');
+    expect(err).toContain('code: CR_REVERT_CONFLICT?');
+    expect(err).toContain('a?forged.md');
+    expect(err).not.toContain('forged.md');
+    expect(r.stderr).toContain('Merge ?main first.');
+  });
+
   test('503 CR_GOVERNANCE_UNVERIFIED (Retry-After) prints the HTTP line, no code line, exit 1', async () => {
     revertAnswer = {
       status: 503,

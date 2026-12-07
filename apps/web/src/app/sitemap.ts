@@ -64,7 +64,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // The only public pages that are not content records. The scroll stories
   // are English only, so each has one URL and no hreflang set.
-  for (const pathname of ['/a1o', '/changelog/releases', ...STORIES.map((s) => storyPath(s.slug))]) {
+  for (const pathname of ['/a1o', '/changelog/releases', '/stories', ...STORIES.map((s) => storyPath(s.slug))]) {
     if (!showsMarketingLink(pathname)) continue;
     const entry = htmlEntry(pathname);
     entries.set(entry.url, entry);

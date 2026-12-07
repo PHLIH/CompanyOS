@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { appIconClaim, appIconUrl, externalIconUrl, MAX_ICON_BYTES, siteIconPath } from './site-icon';
 import type { SiteFile } from './static-site';
 
@@ -82,8 +82,13 @@ describe('externalIconUrl: the icon of an external App page', () => {
 describe('appIconUrl: the signed icon URL', () => {
   const deploymentId = '0b6c1f8e-2f4d-4c55-9a3e-6f1d2b7c8a90';
 
+  afterEach(() => setSystemTime());
+
   test('names the release, verifies, and stays the same within its 12 h window', () => {
     const at = Date.UTC(2026, 11, 5, 13, 0, 0);
+    // The verify reads the clock: pin it to the mint time, so the token is not
+    // judged against the real date (it expired on 2026-12-07 00:00 UTC).
+    setSystemTime(new Date(at));
     const url = appIconUrl(deploymentId, at);
     expect(url).toMatch(/\/v1\/apps\/icons\/[^/]+$/);
     expect(appIconUrl(deploymentId, at + 60_000)).toBe(url);

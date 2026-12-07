@@ -203,6 +203,7 @@ const COMMAND_HANDLERS: Record<string, RootCommandHandler> = {
   drive: (rest) => import('./commands/drive.ts').then((m) => m.runDrive(rest)),
   search: (rest) => import('./commands/search.ts').then((m) => m.runSearch(rest)),
   cr: (rest) => import('./commands/cr.ts').then((m) => m.runCr(rest)),
+  config: (rest) => import('./commands/config.ts').then((m) => m.runConfig(rest)),
   review: (rest) => import('./commands/review.ts').then((m) => m.runReview(rest)),
   // Hidden alias, not in the command table: the name `automations` had before Triggers won. Its `add` was runtime.
   automations: (rest) => import('./commands/triggers.ts').then((m) => m.runTriggers(rest[0] === 'add' || rest[0] === 'create' ? [...rest, '--runtime'] : rest)),
@@ -280,6 +281,19 @@ async function main(rawArgv: string[]): Promise<number> {
   if (argv[0] === '--version' || argv[0] === '-v') {
     printVersion();
     return 0;
+  }
+  // The dev channel updates itself (dev-update.ts): the hidden worker command,
+  // then, for every other command, a due check started in the background.
+  if (argv[0] === '__dev-update') {
+    const { runDevUpdate } = await import('./dev-update.ts');
+    const result = await runDevUpdate({ version: VERSION }).catch(() => null);
+    return result ? 0 : 1;
+  }
+  if (argv[0] !== 'update' && argv[0] !== 'uninstall') {
+    const { maybeStartDevUpdate, takeDevUpdateNotice } = await import('./dev-update.ts');
+    const notice = isMachineOutput(argv) || !process.stderr.isTTY ? null : takeDevUpdateNotice();
+    if (notice) process.stderr.write(`${C.dim}${notice}${C.reset}\n`);
+    maybeStartDevUpdate(VERSION);
   }
   // Bare `kortix` and explicit help are the same landing screen. Only the bare
   // form offers to update: `kortix --help` is what people (and scripts) reach

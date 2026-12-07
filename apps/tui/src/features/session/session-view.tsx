@@ -35,6 +35,7 @@ import { useRenderer } from '@opentui/react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ResolvedHost } from '../../auth/hosts.ts';
+import type { SessionActivity } from '../../lib/herdr-status.ts';
 import { printable } from '../../lib/printable.ts';
 import { hintFor } from '../../keymap.ts';
 import { kortix } from '../../kortix.ts';
@@ -42,6 +43,7 @@ import { extractUrls, extractUrlsFromScreen } from '../../lib/links.ts';
 import { clip } from '../../lib/text.ts';
 import { glyph, theme } from '../../theme.ts';
 import type { CommandContext, CommandName } from '../../commands/registry.ts';
+import type { StartPicks } from '../../commands/session-actions.ts';
 import { Panel, Splash, type SplashLine, type ToastKind } from '../../ui/index.ts';
 import { type LinkRow, sameLinks, withLinks } from '../links/index.ts';
 import { type UsePortsResult, detectForwardablePorts, usePorts } from '../ports/index.ts';
@@ -85,7 +87,7 @@ export type ComposerMetrics = PromptInputMetrics;
 
 /** Rows to keep clear under the transcript. Always ≥ what the composer draws. */
 export function composerReserve(metrics: ComposerMetrics): number {
-  return metrics.rows + COMPOSER_CHROME_ROWS + metrics.aboveRows;
+  return metrics.rows + COMPOSER_CHROME_ROWS + metrics.aboveRows + (metrics.belowRows ?? 0);
 }
 
 /** The transcript's height for a content box of `contentRows`. */
@@ -124,6 +126,8 @@ export interface SessionViewProps {
   host: ResolvedHost;
   projectId: string;
   sessionId: string;
+  /** The model and effort picked in the draft that created this session. */
+  initialPicks?: StartPicks | null;
   /** Display name, resolved from the project's session list. */
   title?: string;
   /** The focused region, or null when focus is elsewhere (the sidebar). */
@@ -149,11 +153,13 @@ export interface SessionViewProps {
   /** What the composer can offer (minus this session's capabilities, read here). */
   context: Omit<CommandContext, 'capabilities' | 'hasSession'>;
   onCommand(command: CommandName, args: string): void;
-  /** The agent picker chose an agent this session cannot run: a new session with it. */
-  onNewSessionWithAgent?(agent: string, draft: string): void;
+  /** The agent picker chose another agent: switch this session to it. */
+  onSwitchAgent?(agent: string, draft: string): void;
   onToast(message: string, kind?: ToastKind): void;
   /** The runtime's `/kortix/health` capabilities, hoisted for the app's commands. */
   onCapabilities?: (capabilities: readonly string[] | null) => void;
+  /** What the session is doing (busy, asking, failed), hoisted for the Herdr status report. Null on unmount. */
+  onActivity?: (activity: SessionActivity | null) => void;
   /** The composer metrics, hoisted so the app can stand down while the slash menu is open. */
   onComposerMetrics?: (metrics: ComposerMetrics) => void;
   /** A host panel above the input: `/sessions`, `/projects`, a confirm. */
@@ -203,6 +209,7 @@ export function SessionView({
   host,
   projectId,
   sessionId,
+  initialPicks = null,
   title,
   focus,
   width,
@@ -216,9 +223,10 @@ export function SessionView({
   onCloseTerminal,
   context,
   onCommand,
-  onNewSessionWithAgent,
+  onSwitchAgent,
   onToast,
   onCapabilities,
+  onActivity,
   onComposerMetrics,
   panel = null,
   panelTakesKeyboard = true,
@@ -264,6 +272,19 @@ export function SessionView({
   useEffect(() => {
     onCapabilities?.(capabilities);
   }, [capabilities, onCapabilities]);
+
+  // What the session is doing, for the app's Herdr status report.
+  const asking =
+    session.questions.length > 0
+      ? 'question'
+      : session.permissions.length > 0
+        ? 'permission'
+        : null;
+  const failed = Boolean(session.startError);
+  useEffect(() => {
+    onActivity?.({ sessionId, busy: session.isBusy, asking, failed });
+  }, [onActivity, sessionId, session.isBusy, asking, failed]);
+  useEffect(() => () => onActivity?.(null), [onActivity]);
 
   // The full-screen terminal. It needs the runtime, so a request made while the
   // session boots (`--terminal`) waits here and starts on the first ready
@@ -361,7 +382,9 @@ export function SessionView({
       setMetrics((current) =>
         current.rows === next.rows &&
         current.aboveRows === next.aboveRows &&
-        current.menuOpen === next.menuOpen
+        current.menuOpen === next.menuOpen &&
+        current.empty === next.empty &&
+        current.belowRows === next.belowRows
           ? current
           : next,
       );
@@ -524,11 +547,12 @@ export function SessionView({
               session={session}
               projectId={projectId}
               sessionId={sessionId}
+              initialPicks={initialPicks}
               focused={focus === 'composer'}
               width={innerWidth}
               context={composerContext}
               onCommand={onCommand}
-              onNewSessionWithAgent={onNewSessionWithAgent}
+              onSwitchAgent={onSwitchAgent}
               onToast={onToast}
               onRequestFocus={focusComposer}
               onMetrics={onMetrics}

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  claudePlanToConnect,
   isModelRequiredButUnavailable,
   modelRejectingAttachedImages,
   NO_MODEL_AVAILABLE_ACTION_MESSAGE,
@@ -218,5 +219,29 @@ describe('a send with no runnable model', () => {
 
   test('is refused with the toast when no provider modal is reachable', () => {
     expect(noModelSendAction({ modelUnavailable: true, canConnectProvider: false })).toBe('refuse');
+  });
+});
+
+describe('claudePlanToConnect', () => {
+  const claude = (patch: { enabled?: boolean; available?: boolean }) => ({ providerID: 'claude-agent', ...patch });
+  const anthropicKey = { providerID: 'kortix', provider: 'anthropic', available: true };
+
+  test('a Claude plan model the project allows but the caller has not connected', () => {
+    expect(claudePlanToConnect([anthropicKey, claude({ available: false })])).toBe(true);
+  });
+
+  test('a connected Claude plan has nothing to connect', () => {
+    expect(claudePlanToConnect([claude({ available: true })])).toBe(false);
+    expect(claudePlanToConnect([claude({})])).toBe(false);
+  });
+
+  test('a project that turned Claude models off offers no sign-in', () => {
+    expect(claudePlanToConnect([claude({ enabled: false, available: false })])).toBe(false);
+  });
+
+  test('Anthropic API-key models never stand in for a Claude plan', () => {
+    expect(claudePlanToConnect([anthropicKey])).toBe(false);
+    expect(claudePlanToConnect([{ ...anthropicKey, available: false }])).toBe(false);
+    expect(claudePlanToConnect([])).toBe(false);
   });
 });

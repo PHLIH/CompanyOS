@@ -2120,6 +2120,11 @@ export const projectSessions = kortixSchema.table(
     spaceId: uuid('space_id'),
     // The session group it is filed in (`session_groups`). null = no group.
     groupId: uuid('group_id'),
+    // When a person other than the creator could first reach the session: its
+    // sharing, a Space, or a session up its chain of starters. Set once by the
+    // API (drives/session-reach.ts), never cleared, never written by a client.
+    // Set: the session never mounts its creator's personal folders again.
+    reachedByOthersAt: timestamp('reached_by_others_at', { withTimezone: true }),
     // Backend-only per-session secrets allowlist (KaaB): a list of project-secret
     // IDENTIFIERS this session may receive. Set ONLY by a backend-origin caller
     // at create; immutable afterward. Semantics are pure NARROWING — the injected
@@ -10442,6 +10447,38 @@ export const configVersionPaths = kortixSchema.table('config_version_paths', {
   check('config_version_paths_path_bytes_check', sql`octet_length(${table.path}) <= 1024`),
 ]).enableRLS();
 
+/**
+ * The git export of a workspace's config volume (Config Volume Plan P7.1,
+ * apps/api/src/projects/config-git-export/): one row per project the export
+ * job looked at. Each version becomes one commit on the repository (managed:
+ * the default branch; the account's own: branch `kortix`). Git itself says
+ * what was exported (the `Kortix-Config-Version` trailer); this row is the
+ * status and the retry schedule. `last_error_code` is a class
+ * (`push_rejected`), never repository content or a remote's message.
+ */
+export const configGitExports = kortixSchema.table('config_git_exports', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.projectId, { onDelete: 'cascade' }),
+  /** The newest version exported, as its commit's trailer names it. */
+  lastVersionId: text('last_version_id'),
+  /** The commit of {@link lastVersionId}. */
+  lastCommitSha: text('last_commit_sha'),
+  status: text('status').notNull(),
+  /** Failed runs in a row; 0 after a run that exported. */
+  attempts: integer('attempts').default(0).notNull(),
+  /** No run before this time; null: the next tick. */
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+  lastErrorCode: text('last_error_code'),
+  /** The volume head when the row turned `failed`: a new head retries it. */
+  failedHeadVersionId: text('failed_head_version_id'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  /** When a person paused the export (P7.2); null: it runs. The job never looks at a paused project. */
+  pausedAt: timestamp('paused_at', { withTimezone: true }),
+  /** The person who paused it. */
+  pausedBy: uuid('paused_by'),
+}, (table) => [
+  check('config_git_exports_status_check', sql`${table.status} IN ('ok', 'retrying', 'failed', 'skipped')`),
+]).enableRLS();
+
 // Session sandboxes whose folder access narrowed but whose mounts could not be
 // brought in line yet (a hot detach the provider refused or never answered).
 // While a row is here the sync routes authorize that sandbox against what it
@@ -10888,7 +10925,9 @@ export const cliDeviceGrants = kortixSchema.table('cli_device_grants', {
  * row only says that the path is shared, how, and with whom.
  *   entry       `index.md` / `index.html` in a folder `root`; a single file's
  *               name otherwise (then only that file is served)
- *   type        doc: the entry is Markdown; html: the entry is an HTML page
+ *   type        doc: the entry is Markdown; html: the entry is an HTML page;
+ *               file: the entry is a document Kortix opens in its file viewer
+ *               (.pptx, .xlsx, .csv, .pdf, .docx)
  *   visibility  private: the creator and `shared_with_user_ids`
  *               project: every member who may read the project
  *               public:  anyone with the link
@@ -10941,7 +10980,7 @@ export const artifacts = kortixSchema.table('artifacts', {
   index('idx_artifacts_gallery_folder').on(table.galleryFolderId).where(sql`${table.galleryFolderId} is not null`),
   index('idx_artifacts_project_updated').on(table.projectId, table.updatedAt),
   uniqueIndex('idx_artifacts_drive_path').on(table.driveId, table.root, table.entry),
-  check('artifacts_type_check', sql`${table.type} in ('doc', 'html')`),
+  check('artifacts_type_check', sql`${table.type} in ('doc', 'html', 'file')`),
   check('artifacts_kind_check', sql`${table.kind} is null or ${table.kind} in ('slides', 'sheet', 'doc', 'pdf', 'page')`),
   check('artifacts_visibility_check', sql`${table.visibility} in ('private', 'project', 'public')`),
 ]);
@@ -11612,6 +11651,11 @@ export const botRuns = kortixSchema.table(
     status: text('status').default('running').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
+    /**
+     * The task's plan, as its session last wrote it (`PUT …/sessions/:id/plan`):
+     * `[{ title, status }]`, `status` `pending`, `in_progress` or `completed`. Empty until it writes one.
+     */
+    steps: jsonb('steps').$type<{ title: string; status: 'pending' | 'in_progress' | 'completed' }[]>().default(sql`'[]'::jsonb`).notNull(),
   },
   (table) => [
     check('bot_runs_trigger_check', sql`${table.trigger} in ('chat', 'channel', 'child', 'schedule')`),
@@ -11673,5 +11717,158 @@ export const botChannels = kortixSchema.table(
   (table) => [
     primaryKey({ columns: [table.botId, table.spaceId] }),
     index('idx_bot_channels_space').on(table.spaceId),
+  ],
+).enableRLS();
+
+/**
+ * The files of a held change (Config Volume Plan P4.4): an agent's config
+ * change that waits for a person, served as change request `cr_id`. One row
+ * per path. `content`: the file's bytes, null for a remove. `mode`: the mode
+ * the save sends (420 = 0o644, 493 = 0o755), null for a remove or when the
+ * store names none. `base`: the config version the write that set the row
+ * read; the merge checks the path against it. A held change holds at most
+ * 500 rows and 25 MiB of content (`CONFIG_CHANGE_MAX_PATHS`,
+ * `CONFIG_CHANGE_MAX_BYTES`). The rows are deleted when the request is merged
+ * or closed; the first base, message and author stay on the request
+ * (`metadata.held_change`, `description`).
+ */
+export const configHeldFiles = kortixSchema.table('config_held_files', {
+  crId: uuid('cr_id').notNull().references(() => changeRequests.crId, { onDelete: 'cascade' }),
+  path: text('path').notNull(),
+  content: bytea('content'),
+  mode: integer('mode'),
+  base: text('base').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.crId, table.path] }),
+  check('config_held_files_mode_check', sql`${table.mode} is null or ${table.mode} in (420, 493)`),
+  check('config_held_files_remove_check', sql`${table.content} is not null or ${table.mode} is null`),
+]).enableRLS();
+
+// ─── Bots over iMessage (flag `kortix_bot` + a configured provider). RLS on, no policy: only the API reads these. ───
+
+/**
+ * One phone number or Apple ID email paired to a Bot on one iMessage line.
+ * A handle talks to one Bot at a time; `switch` moves the row to another Bot.
+ */
+export const botHandles = kortixSchema.table(
+  'bot_handles',
+  {
+    /** `imessage`. */
+    platform: text('platform').notNull(),
+    /** The line the handle texts (api `imessageLineId()`). */
+    lineId: text('line_id').notNull(),
+    /** Normalized: E.164 (`+15551230001`) or a lowercase email. */
+    handle: text('handle').notNull(),
+    botId: uuid('bot_id')
+      .notNull()
+      .references(() => bots.botId, { onDelete: 'cascade' }),
+    /** The Kortix person the handle speaks as. No FK, like `bots.owner_user_id`. */
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    /** Idempotency key of the newest unanswered iMessage prompt; the turn end answers it. */
+    pendingPromptKey: text('pending_prompt_key'),
+    /** The Bot chat session that prompt went to. */
+    pendingSessionId: text('pending_session_id'),
+    pendingSince: timestamp('pending_since', { withTimezone: true }),
+    /** When the line last sent the `switch` list; a digit selects only shortly after. */
+    switchOfferedAt: timestamp('switch_offered_at', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.platform, table.lineId, table.handle] }),
+    check('bot_handles_platform_check', sql`${table.platform} in ('imessage')`),
+    index('idx_bot_handles_bot_user').on(table.botId, table.userId),
+    // The turn-end reply hook reads the handles waiting on one session.
+    index('idx_bot_handles_pending_session')
+      .on(table.pendingSessionId)
+      .where(sql`${table.pendingSessionId} IS NOT NULL`),
+  ],
+).enableRLS();
+
+/** A single-use code that pairs the handle that texts it to `(bot, user)`. Only the hash is stored. */
+export const botPairingCodes = kortixSchema.table(
+  'bot_pairing_codes',
+  {
+    /** sha256 hex of the uppercase code. */
+    codeHash: text('code_hash').primaryKey(),
+    botId: uuid('bot_id')
+      .notNull()
+      .references(() => bots.botId, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('idx_bot_pairing_codes_bot_user').on(table.botId, table.userId, table.createdAt),
+    // The `bot-imessage-cleanup` sweep deletes codes long past expiry.
+    index('idx_bot_pairing_codes_expiry').on(table.expiresAt),
+  ],
+).enableRLS();
+
+/** Per-handle counters shared by every API replica: wrong pairing codes and replies to unknown handles. */
+export const botHandleThrottle = kortixSchema.table(
+  'bot_handle_throttle',
+  {
+    platform: text('platform').notNull(),
+    lineId: text('line_id').notNull(),
+    handle: text('handle').notNull(),
+    /** `pair_fail` or `unknown_reply`. */
+    kind: text('kind').notNull(),
+    windowStartedAt: timestamp('window_started_at', { withTimezone: true }).notNull(),
+    count: integer('count').default(0).notNull(),
+    blockedUntil: timestamp('blocked_until', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.platform, table.lineId, table.handle, table.kind] }),
+    check('bot_handle_throttle_kind_check', sql`${table.kind} in ('pair_fail', 'unknown_reply')`),
+    // The `bot-imessage-cleanup` sweep deletes rows whose window ended long ago.
+    index('idx_bot_handle_throttle_window').on(table.windowStartedAt),
+  ],
+).enableRLS();
+
+/**
+ * How long a session took to start and a prompt took to answer, step by step
+ * (`apps/api/src/projects/speed/`). One row per boot (`kind = 'start'`, key
+ * `<sandbox_id>:<boot epoch ms>`) and one per prompt (`kind = 'prompt'`, key
+ * `<session_id>:<user message id>`). Several processes add their steps to the
+ * same row: the API, the box's turn-end and boot relays, and the browser that
+ * sent the prompt. Each step is a duration measured on one clock, never a
+ * difference of two machines' clocks. Timings and our own ids only: no prompt
+ * text, no names. Rows are deleted after 90 days (`worker/jobs/session-timings-retention.ts`).
+ */
+export const sessionTimings = kortixSchema.table(
+  'session_timings',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    /** `start` (a boot or a wake) | `prompt` (a person's or an agent's prompt). */
+    kind: text('kind').notNull(),
+    key: text('key').notNull(),
+    projectId: uuid('project_id').notNull(),
+    sessionId: text('session_id').notNull(),
+    /** Prompt: the user message id. Null for a start. */
+    messageId: text('message_id'),
+    /** When the API received the prompt, or when the boot began. */
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    /** Step name → milliseconds. */
+    steps: jsonb('steps').$type<Record<string, number>>().default({}).notNull(),
+    /** What the steps depend on: model, provider, path (new | wake | running), source. */
+    facts: jsonb('facts').$type<Record<string, string | number | boolean | null>>().default({}).notNull(),
+    /** Prompt: the turn ended. Start: the API saw the runtime answer. */
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    /** The analytics event left (once per row). */
+    emittedAt: timestamp('emitted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('session_timings_key_idx').on(table.key),
+    check('session_timings_kind_check', sql`${table.kind} in ('start', 'prompt')`),
+    index('session_timings_session_idx').on(table.sessionId, table.createdAt.desc()),
+    // The retention job deletes by age.
+    index('session_timings_created_idx').on(table.createdAt),
+    // The emit sweep reads completed rows that have not left yet.
+    index('session_timings_unemitted_idx').on(table.completedAt).where(sql`${table.emittedAt} is null`),
   ],
 ).enableRLS();

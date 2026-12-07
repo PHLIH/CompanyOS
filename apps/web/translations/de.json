@@ -1436,10 +1436,6 @@
           "name": "Kortix Bot",
           "description": "Eine Bot-Seite unter Home in der Seitenleiste. Jede Person chattet privat mit einem Bot. Der Bot arbeitet im Hintergrund, fragt, wenn er dich braucht, und bringt das Ergebnis zurück."
         },
-        "desktop_toolbar": {
-          "name": "Desktop toolbar",
-          "description": "In der Desktop-App enthält die Titelleiste den Seitenleisten-Schalter mit Zurück und Vorwärts, der Fuß der Seitenleiste zeigt den Arbeitsbereich, Suche und Hilfe in einer Zeile, und die Einstellungen zeigen dieselbe Werkzeugleiste anstelle deines Namens. Ausgeschaltet behält die Desktop-App ihre bisherige Titelleiste. Die Web-App bleibt unverändert."
-        },
         "library": {
           "name": "Library",
           "description": "Eine Library-Seite für alles, was Agenten erstellen: Die Apps, die sie bereitstellen, und die Dokumente, Folien, Tabellen und Seiten, die sie veröffentlichen, teilen sich ein Raster, eine Suche und eine Ordnerstruktur, mit einem Tab pro Art und Erstellen für Folien und Tabellen. Ausgeschaltet sind Apps und Artifacts zwei Seiten mit eigenen Zeilen in der Seitenleiste. In Arbeit."
@@ -3432,6 +3428,11 @@
         "title": "Dieser Link ist unvollständig",
         "description": "Fordere auf der Anmeldeseite eine neue E-Mail an."
       }
+    },
+    "routeErrors": {
+      "crossSite": "Websiteübergreifende Anfrage abgelehnt",
+      "invalidRequest": "Ungültige Anfrage",
+      "missingSession": "Keine Sitzung nach der Verifizierung"
     }
   },
   "onboarding": {
@@ -22461,10 +22462,10 @@
     "noPermissionDescription": "Hält die Daten dieses Workspace in der EU. Nur Workspace-Inhaber und Admins können das ändern.",
     "modelsNoticeTitle": "Die EU-Datengrenze ist an",
     "enableTitle": "EU-Datengrenze einschalten?",
-    "enableDescription": "Sandboxes und Dateien bleiben in der EU, und Connectoren, die außerhalb der EU laufen, werden für alle in diesem Workspace ausgeschaltet. Modelle, Kanäle, Websuche, Diktat und Benachrichtigungen der Mobile-App funktionieren weiter, über Dienste außerhalb der EU.",
+    "enableDescription": "Sandboxes und Dateien bleiben in der EU, und die Websuche läuft nur in der EU. Connectoren und die Bildersuche, die außerhalb der EU laufen, werden für alle in diesem Workspace ausgeschaltet. Modelle, Kanäle, Diktat und Benachrichtigungen der Mobile-App funktionieren weiter, über Dienste außerhalb der EU.",
     "enableConfirm": "Einschalten",
     "disableTitle": "EU-Datengrenze ausschalten?",
-    "disableDescription": "Alle Connectoren funktionieren wieder, und neue Sandboxes und Dateien können außerhalb der EU entstehen.",
+    "disableDescription": "Alle Connectoren und die Bildersuche funktionieren wieder, die Websuche läuft wieder über Dienste in den USA, und neue Sandboxes und Dateien können außerhalb der EU entstehen.",
     "disableConfirm": "Ausschalten",
     "enabledToast": "EU-Datengrenze an",
     "disabledToast": "EU-Datengrenze aus",
@@ -22523,12 +22524,14 @@
       },
       "channels": {
         "name": "Kanäle",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord, E-Mail und Telefon funktionieren weiter. Nachrichten laufen über den Dienst, den du verbindest: Wo er sie speichert, hängt von diesem Dienst und deinem Tarif dort ab. Kortix-E-Mail-Postfächer und -Telefonnummern laufen in den USA.",
-        "open": "Nachrichten laufen über den Dienst, den du verbindest: Wo er sie speichert, hängt von diesem Dienst und deinem Tarif dort ab. Kortix-E-Mail-Postfächer und -Telefonnummern laufen in den USA."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, E-Mail, Telefon und iMessage funktionieren weiter. Nachrichten laufen über den Dienst, den du verbindest: Wo er sie speichert, hängt von diesem Dienst und deinem Tarif dort ab. Kortix-E-Mail-Postfächer und -Telefonnummern laufen in den USA. Kortix Bot über iMessage läuft ebenfalls in den USA.",
+        "open": "Nachrichten laufen über den Dienst, den du verbindest: Wo er sie speichert, hängt von diesem Dienst und deinem Tarif dort ab. Kortix-E-Mail-Postfächer und -Telefonnummern laufen in den USA. Kortix Bot über iMessage läuft ebenfalls in den USA."
       },
       "web_search": {
         "name": "Websuche",
-        "depends": "Agenten suchen weiter im Web und lesen Seiten, über Tavily, Serper und Firecrawl in den USA.",
+        "in_eu": "Suchen laufen über Staan, in der EU. Kortix liest Webseiten selbst, in der EU. Die Bildersuche ist ausgeschaltet.",
+        "blocked": "Agenten können bis zum {date} nicht im Web suchen. Danach laufen Suchen über Staan, in der EU. Kortix liest Webseiten selbst, in der EU. Die Bildersuche ist ausgeschaltet.",
+        "blocked_no_service": "Agenten können nicht im Web suchen: Auf diesem Deployment ist kein Suchdienst in der EU eingerichtet. Kortix liest Webseiten selbst, in der EU. Die Bildersuche ist ausgeschaltet.",
         "open": "Tavily, Serper und Firecrawl übernehmen das, in den USA."
       },
       "toolbox": {
@@ -25927,7 +25930,8 @@
     "title": "Artefakte",
     "type": {
       "doc": "Dokument",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Datei"
     },
     "scope": {
       "all": "Alle",
@@ -25956,7 +25960,6 @@
     "actions": "Aktionen",
     "actionsFor": "Aktionen für {name}",
     "openNewTab": "In neuem Tab öffnen",
-    "downloadOriginal": "Original herunterladen",
     "downloadFailed": "„{title}“ konnte nicht heruntergeladen werden. Versuche es erneut.",
     "pin": "Anheften",
     "unpin": "Lösen",
@@ -26087,7 +26090,19 @@
     "linkCopyFailed": "Der Link konnte nicht kopiert werden. Markiere ihn im Feld und kopiere ihn.",
     "shareDropsPeople": "{count, plural, one {Beim Speichern wird die hinzugefügte Person entfernt. Nur Privat behält eine Liste von Personen.} other {Beim Speichern werden die # hinzugefügten Personen entfernt. Nur Privat behält eine Liste von Personen.}}",
     "askAgentHistoryError": "Frühere Chats konnten nicht geladen werden.",
-    "embedUnavailable": "Dieser Link hat keine Vorschau und bleibt ein Link."
+    "embedUnavailable": "Dieser Link hat keine Vorschau und bleibt ein Link.",
+    "download": "Herunterladen",
+    "downloadAs": {
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (.pdf)",
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)",
+      "docx": "Word (.docx)",
+      "md": "Markdown (.md)",
+      "html": "HTML-Seite (.html)"
+    },
+    "downloadZip": "Alle Dateien (.zip)",
+    "downloadPreparing": "Download wird vorbereitet…"
   },
   "emailConnect": {
     "homeTitle": "Wo das Postfach liegt",
@@ -26460,8 +26475,8 @@
         "title": "Noch kein Speicher in {place}",
         "titleDm": "Noch kein Speicher mit {place}",
         "description": "Agents speichern hier, was sie lernen, und lesen es vor jeder Antwort.",
-        "titleCompany": "Noch kein Unternehmensspeicher",
-        "openCompany": "Unternehmensspeicher öffnen · {count, plural, one {# Seite} other {# Seiten}}"
+        "titleCompany": "Noch kein Workspace-Speicher",
+        "openCompany": "Workspace-Speicher öffnen · {count, plural, one {# Seite} other {# Seiten}}"
       },
       "source": {
         "thread": "Thread „{label}“ öffnen",
@@ -26474,7 +26489,7 @@
       "used": {
         "label": "Speicher von {places} genutzt · {count, plural, one {# Seite} other {# Seiten}}",
         "title": "Seiten, mit denen dieser Thread begann",
-        "company": "Unternehmen",
+        "company": "Workspace",
         "removed": "Entfernt"
       },
       "searchError": "Dieser Speicher konnte nicht durchsucht werden.",
@@ -26484,9 +26499,9 @@
       },
       "company": {
         "subtitle": "Was jeder Agent in diesem Workspace weiß.",
-        "gateDescription": "Der Unternehmensspeicher gehört zu Spaces: Jeder Agent in diesem Workspace beginnt jeden Thread mit dem, was das Team hier gesichert hat.",
-        "title": "Speicher",
-        "place": "Unternehmen"
+        "title": "Workspace-Speicher",
+        "place": "Workspace",
+        "unavailable": "In diesem Workspace noch nicht verfügbar."
       },
       "rememberThis": {
         "label": "Merken",
@@ -26503,8 +26518,8 @@
         "import": "Datei"
       },
       "pageCount": "{count, plural, one {# Seite} other {# Seiten}}",
-      "companyLink": "Unternehmensspeicher · {count, plural, one {# Seite} other {# Seiten}}",
-      "companyLinkHint": "Der Agent hier nutzt auch den Unternehmensspeicher.",
+      "companyLink": "Workspace-Speicher · {count, plural, one {# Seite} other {# Seiten}}",
+      "companyLinkHint": "Der Agent hier nutzt auch den Workspace-Speicher.",
       "group": {
         "other": "Über uns",
         "people": "Personen",
@@ -27901,6 +27916,7 @@
         "general": "Allgemein",
         "branding": "Branding",
         "git": "Git",
+        "versions": "Versionen",
         "sandbox": "Sandbox",
         "featureFlags": "Feature-Flags",
         "apiKeys": "API-Schlüssel",
@@ -28782,7 +28798,12 @@
     "askClarification": "Nachfragen",
     "clarificationFailed": "Nachfrage konnte nicht gesendet werden. Versuche es erneut.",
     "discussionLabel": "Die Frage besprechen, ohne sie zu beantworten",
-    "sendClarification": "Nachfrage senden"
+    "sendClarification": "Nachfrage senden",
+    "continue": "Weiter",
+    "skip": "Überspringen",
+    "needsInput": "Braucht deine Eingabe",
+    "skipNote": "Was du überspringst, entscheidet der Agent.",
+    "selectAll": "Wähle alles Zutreffende"
   },
   "appCreate": {
     "title": "App erstellen",
@@ -28832,32 +28853,32 @@
       "pitchDeck": {
         "title": "Pitch-Deck",
         "description": "Problem, Produkt, Traktion und das Ziel der Runde in zehn Folien",
-        "prompt": "Erstelle ein Foliendeck, das unser Unternehmen in zehn Folien vorstellt: das Problem, unser Produkt, wie es funktioniert, Traktion, der Markt, das Team und was wir brauchen. Nutze echte Fakten aus Files, wo es sie gibt. Veröffentliche es als Artefakt."
+        "prompt": "Erstelle ein Foliendeck, das unser Unternehmen in zehn Folien vorstellt: das Problem, unser Produkt, wie es funktioniert, Traktion, der Markt, das Team und was wir brauchen. Nutze echte Fakten aus Files, wo es sie gibt. Lege sie als PowerPoint-Datei mit PDF-Kopie in der Bibliothek ab."
       },
       "quarterlyReview": {
         "title": "Quartalsbericht",
         "description": "Ergebnisse gegenüber den Zielen, mit Diagrammen und dem Plan fürs nächste Quartal",
-        "prompt": "Erstelle ein Foliendeck für unseren Quartalsbericht: Ergebnisse je Ziel mit einem Diagramm, was gut lief, was nicht, und der Plan für das nächste Quartal. Nutze echte Zahlen aus Files oder unseren verbundenen Tools. Veröffentliche es als Artefakt."
+        "prompt": "Erstelle ein Foliendeck für unseren Quartalsbericht: Ergebnisse je Ziel mit einem Diagramm, was gut lief, was nicht, und der Plan für das nächste Quartal. Nutze echte Zahlen aus Files oder unseren verbundenen Tools. Lege sie als PowerPoint-Datei mit PDF-Kopie in der Bibliothek ab."
       },
       "productLaunch": {
         "title": "Produktlaunch",
         "description": "Was erscheint, für wen es ist und wie wir es ankündigen",
-        "prompt": "Erstelle ein Foliendeck für einen Produktlaunch: was erscheint, für wen es ist, welches Problem es löst, ein Demo-Ablauf, Preise und der Ankündigungsplan. Veröffentliche es als Artefakt."
+        "prompt": "Erstelle ein Foliendeck für einen Produktlaunch: was erscheint, für wen es ist, welches Problem es löst, ein Demo-Ablauf, Preise und der Ankündigungsplan. Lege sie als PowerPoint-Datei mit PDF-Kopie in der Bibliothek ab."
       },
       "budget": {
         "title": "Budget",
         "description": "Geplante und tatsächliche Ausgaben nach Kategorie, mit Summen",
-        "prompt": "Erstelle eine Tabelle für unser Budget: eine Zeile pro Kategorie mit geplanten und tatsächlichen Ausgaben und der Differenz, Monatsspalten und eine Summenzeile. Veröffentliche sie als Artefakt."
+        "prompt": "Erstelle eine Tabelle für unser Budget: eine Zeile pro Kategorie mit geplanten und tatsächlichen Ausgaben und der Differenz, Monatsspalten und eine Summenzeile. Lege sie als Excel-Datei in der Bibliothek ab."
       },
       "salesPipeline": {
         "title": "Vertriebspipeline",
         "description": "Deals nach Phase mit Wert, Verantwortlichen und nächstem Schritt",
-        "prompt": "Erstelle eine Tabelle für unsere Vertriebspipeline: eine Zeile pro Deal mit Firma, Phase, Wert, verantwortlicher Person, nächstem Schritt und Abschlussdatum, sortiert nach Phase. Nutze Deals aus unserem verbundenen CRM, falls es eines gibt. Veröffentliche sie als Artefakt."
+        "prompt": "Erstelle eine Tabelle für unsere Vertriebspipeline: eine Zeile pro Deal mit Firma, Phase, Wert, verantwortlicher Person, nächstem Schritt und Abschlussdatum, sortiert nach Phase. Nutze Deals aus unserem verbundenen CRM, falls es eines gibt. Lege sie als Excel-Datei in der Bibliothek ab."
       },
       "contentCalendar": {
         "title": "Redaktionsplan",
         "description": "Beiträge nach Datum, Kanal und Verantwortlichen für den Monat",
-        "prompt": "Erstelle eine Tabelle für den Redaktionsplan des nächsten Monats: eine Zeile pro Beitrag mit Datum, Kanal, Thema, verantwortlicher Person und Status. Veröffentliche sie als Artefakt."
+        "prompt": "Erstelle eine Tabelle für den Redaktionsplan des nächsten Monats: eine Zeile pro Beitrag mit Datum, Kanal, Thema, verantwortlicher Person und Status. Lege sie als Excel-Datei in der Bibliothek ab."
       },
       "projectBrief": {
         "title": "Projektsteckbrief",
@@ -29054,8 +29075,8 @@
       "intro": {
         "hello": "Hallo, ich bin {name}.",
         "ask": "Woran soll ich zuerst arbeiten?",
-        "putToWork": "Diesen Bot einsetzen",
-        "ownTitle": "Eigene Aufgabe schreiben…",
+        "putToWork": "{name} einsetzen",
+        "ownTitle": "Eigene schreiben",
         "ownHint": "Schreib im Nachrichtenfeld, was du brauchst"
       },
       "examples": {
@@ -29077,7 +29098,8 @@
       "unarchive": "Wiederherstellen",
       "unarchiveFailed": "Bot konnte nicht wiederhergestellt werden",
       "rememberThis": "Merken",
-      "remembered": "Im Gedächtnis gespeichert",
+      "rememberedShared": "Im gemeinsamen Gedächtnis gespeichert. Alle, die {name} nutzen, sehen es.",
+      "rememberedMine": "In deinem Gedächtnis gespeichert. Nur du siehst es.",
       "rememberFailed": "Konnte nicht gespeichert werden",
       "sendFailed": "Die Nachricht konnte nicht gesendet werden",
       "reply": "Antworten",
@@ -29094,7 +29116,6 @@
       "discard": "Verwerfen",
       "save": "Speichern",
       "saveFailed": "Bot konnte nicht gespeichert werden",
-      "editDetails": "Details bearbeiten",
       "browser": "Browser",
       "files": "Dateien",
       "terminal": "Terminal"
@@ -29108,7 +29129,6 @@
     },
     "inbox": {
       "emptyTitle": "Nichts braucht dich",
-      "emptyDescription": "{name} fragt hier, wenn es eine Entscheidung braucht.",
       "loadFailed": "Anfragen wurden nicht geladen",
       "kind": {
         "decision": "Entscheidung",
@@ -29116,7 +29136,7 @@
         "permission": "Berechtigung",
         "report": "Bericht"
       },
-      "recommended": "Empfohlen: {option}",
+      "recommended": "{option} (empfohlen)",
       "openLink": "Link öffnen",
       "answerLabel": "Deine Antwort",
       "markRead": "Als gelesen markieren",
@@ -29138,7 +29158,6 @@
       "memoryMine": "Nur du",
       "channels": "Channels",
       "addChannel": "Zu Channel hinzufügen",
-      "noChannels": "Noch in keinem Channel.",
       "noChannelsToAdd": "Keine weiteren Channels",
       "channelsLoadFailed": "Die Channels konnten nicht geladen werden.",
       "remove": "Entfernen",
@@ -29147,6 +29166,7 @@
       "channelRemoved": "Aus #{channel} entfernt",
       "channelAddFailed": "Der Bot konnte nicht zu #{channel} hinzugefügt werden",
       "channelRemoveFailed": "Der Bot konnte nicht aus #{channel} entfernt werden",
+      "undo": "Rückgängig",
       "archiveLabel": "Bot archivieren",
       "archiveButton": "Archivieren…",
       "archive": "Archivieren",
@@ -29181,17 +29201,53 @@
       "bot": "Bot",
       "people": "Personen",
       "invitePeople": "Personen einladen",
+      "editPeople": "Personen bearbeiten",
       "inviteDescription": "Sie chatten mit {name} im selben Chat und sehen jede Nachricht darin.",
       "peopleEveryone": "Alle im Workspace",
+      "everyoneOffTitle": "Zugriff für alle ausschalten?",
+      "everyoneOffDescription": "Nur eingeladene Personen behalten den Zugriff.",
+      "everyoneOffConfirm": "Ausschalten",
       "peopleOwner": "Eigentümer",
       "peopleMember": "Mitglied",
       "peopleGroup": "Gruppe",
       "peopleLoadFailed": "Die Personen konnten nicht geladen werden.",
       "peopleRemoveFailed": "{name} konnte nicht entfernt werden",
+      "peopleRemoved": "{name} entfernt",
       "peopleSaveFailed": "Die Personen konnten nicht gespeichert werden",
       "peopleSaved": "Personen gespeichert",
-      "peopleSave": "Speichern",
-      "peopleCancel": "Abbrechen"
+      "peopleAdd": "{count} hinzufügen",
+      "peopleSaveChanges": "Änderungen speichern",
+      "peopleCancel": "Abbrechen",
+      "imessageThisDevice": "Auf diesem Gerät einrichten",
+      "imessageThisDeviceHint": "Öffnet Nachrichten mit dem eingetragenen Code. Sende die Nachricht, um dich zu verbinden.",
+      "imessageOpenMessages": "Nachrichten öffnen",
+      "imessageIphone": "Auf deinem iPhone einrichten",
+      "imessageIphoneHint": "Scanne den QR-Code mit der iPhone-Kamera und sende dann die Nachricht.",
+      "imessageShowQr": "QR-Code anzeigen",
+      "imessageHideQr": "QR-Code ausblenden",
+      "imessageQrLabel": "QR-Code, der Nachrichten öffnet, um dich mit {name} zu verbinden",
+      "imessageManual": "Sende „{text}“. Von einer neuen Nummer reicht der Code allein.",
+      "imessageNewCode": "Neuen Code holen",
+      "imessagePairFailed": "Code konnte nicht erstellt werden.",
+      "imessageNumbers": "Verbundene Nummern",
+      "imessageNumbersEmpty": "Nummern, die du verbindest, erscheinen hier.",
+      "imessageNumbersLoadFailed": "Die verbundenen Nummern konnten nicht geladen werden.",
+      "imessageConnectedOn": "Verbunden am {date}",
+      "imessageLastText": "Letzte Nachricht am {date}",
+      "imessageDisconnect": "Trennen",
+      "imessageDisconnectLabel": "{handle} trennen",
+      "imessageRemoved": "{handle} getrennt",
+      "imessageRemoveFailed": "{handle} konnte nicht getrennt werden",
+      "imessageUnavailable": "iMessage ist in diesem Workspace nicht verfügbar.",
+      "imessageConnect": "Telefon verbinden",
+      "imessageCode": "Code",
+      "imessageTextTo": "Senden an",
+      "imessageCopyMessage": "Nachricht kopieren",
+      "imessageCopyLine": "Nummer kopieren",
+      "imessageExpiresIn": "Läuft in {minutes} Min. ab",
+      "imessageConnected": "{handle} verbunden. Schreib {name} jederzeit.",
+      "imessageDisconnectTitle": "{handle} trennen?",
+      "imessageDisconnectDescription": "{name} antwortet nicht mehr auf Nachrichten von dieser Nummer."
     },
     "startFromTemplate": "Oder starte mit einer Vorlage",
     "rail": {
@@ -29201,7 +29257,7 @@
       "search": "Bots suchen",
       "noMatch": "Keine passenden Bots",
       "empty": "Noch keine Bots",
-      "loadFailed": "Bots wurden nicht geladen",
+      "loadFailed": "Bots konnten nicht geladen werden",
       "archived": "Archiviert",
       "allBots": "Alle Bots",
       "moreOptions": "Weitere Optionen",
@@ -29211,7 +29267,7 @@
       "emptyTitle": "Dein erster Bot",
       "emptyDescription": "Ein Bot arbeitet im Hintergrund und bringt dir das Ergebnis.",
       "templates": "Mit einer Vorlage starten",
-      "loadFailed": "Bots wurden nicht geladen",
+      "loadFailed": "Bots konnten nicht geladen werden",
       "loadFailedDescription": "Bots arbeiten im Hintergrund weiter.",
       "groups": {
         "needsYou": "Braucht dich",
@@ -29225,7 +29281,7 @@
       "settings": "Einstellungen",
       "needsYou": "Braucht dich",
       "archived": "Archiviert",
-      "editDetails": "Details bearbeiten"
+      "textFromPhone": "Vom Handy schreiben"
     },
     "work": {
       "emptyTitle": "Noch keine Arbeit",
@@ -29265,9 +29321,6 @@
       "descriptionLabel": "Beschreibung",
       "descriptionPlaceholder": "Was dieser Bot tut, in einer Zeile",
       "nameRequired": "Name ist erforderlich",
-      "title": "Details bearbeiten",
-      "cancel": "Abbrechen",
-      "save": "Speichern",
       "failed": "Bot konnte nicht gespeichert werden"
     },
     "media": {
@@ -29295,13 +29348,14 @@
       "channelsEmptyDescription": "Füge {name} einem Channel hinzu, um dort mit seinen Mitgliedern zu arbeiten.",
       "everyoneHint": "Alle in diesem Workspace können {name} nutzen und in seinem Chat schreiben.",
       "agentRowHint": "Seine Einstellungen legen fest, welche Apps dieser Bot nutzen kann.",
-      "memoryEmptyTitle": "Noch nichts im Gedächtnis",
       "memoryEmptyShared": "{name} speichert hier, was er bei der Arbeit lernt.",
       "memoryEmptyMine": "Was {name} über dich behält, erscheint hier.",
       "memoryPages": "Gedächtnisseiten",
       "memoryUpdated": "Aktualisiert {time}",
       "discardTitle": "Änderungen verwerfen?",
-      "discardDescription": "Deine Änderungen an den Anweisungen sind nicht gespeichert."
+      "discardDescription": "Deine Änderungen an den Anweisungen sind nicht gespeichert.",
+      "navImessage": "iMessage",
+      "imessageSubtitle": "Schreib {name} von deinem Handy. Die Antworten kommen im selben Verlauf zurück."
     },
     "meter": {
       "title": "Gesprächsumfang",
@@ -29326,20 +29380,20 @@
       "all": "Alle",
       "featured": "Empfohlen",
       "allTemplates": "Alle Vorlagen",
-      "create": "Erstellen",
+      "create": "Vorlage verwenden",
       "createFrom": "Bot aus {name} erstellen"
     },
     "tasks": {
-      "working": "Läuft · {time}",
-      "done": "Fertig · {time}",
-      "failed": "Fehlgeschlagen · {time}",
-      "viewWork": "Arbeit ansehen",
-      "bar": "{count, plural, one {Arbeitet an # Aufgabe} other {Arbeitet an # Aufgaben}}",
-      "more": "{count, plural, one {+# weitere} other {+# weitere}}",
-      "allFiles": "{count, plural, other {Alle # Dateien zeigen}}",
-      "fewerFiles": "Weniger zeigen",
       "app": "Live-App",
-      "appPort": "Läuft auf Port {port}"
+      "appPort": "Läuft auf Port {port}",
+      "subagents": "{count, plural, one {# Subagent arbeitet} other {# Subagenten arbeiten}}",
+      "stepsLabel": "Plan, {done} von {total} Schritten erledigt",
+      "step": {
+        "done": "Erledigt",
+        "now": "Läuft",
+        "todo": "Offen",
+        "stopped": "Hier angehalten"
+      }
     }
   },
   "gitHosting": {
@@ -29382,6 +29436,99 @@
     "connectRowTitle": "Bestehendes Repository verbinden",
     "connectRowDescription": "Verknüpft diesen Workspace mit einem vorhandenen GitHub-Repository. Es braucht eine Manifestdatei im Stammverzeichnis.",
     "connectAction": "Verbinden"
+  },
+  "configExport": {
+    "title": "Git-Export",
+    "description": "Jede gespeicherte Version der Konfiguration wird zu einem Commit in diesem Repository.",
+    "statusLabel": "Status",
+    "status": {
+      "upToDate": "Aktuell",
+      "queued": "Eingeplant",
+      "paused": "Pausiert",
+      "retrying": "Neuer Versuch",
+      "failed": "Fehlgeschlagen",
+      "noRepository": "Kein Repository",
+      "noVersions": "Keine Versionen",
+      "archived": "Archiviert"
+    },
+    "detail": {
+      "upToDate": "Die neueste Version ist Commit <code>{commit}</code> auf <code>{branch}</code>.",
+      "upToDateNoCommit": "Jede gespeicherte Version ist exportiert.",
+      "pathSkipped": "Pfade, die Git nicht speichern kann, wurden ausgelassen.",
+      "queued": "Die neueste Version wird beim nächsten Lauf exportiert.",
+      "paused": "Neue Versionen werden gespeichert, aber nicht exportiert.",
+      "retryingAt": "{reason} Der nächste Versuch ist um {time}.",
+      "retrying": "{reason} Beim nächsten Lauf folgt ein neuer Versuch.",
+      "noRepository": "Verbinde ein Repository, um Versionen zu exportieren.",
+      "noVersions": "Bis die erste Änderung gespeichert ist, wird nichts exportiert.",
+      "archived": "Ein archivierter Workspace exportiert nichts."
+    },
+    "reason": {
+      "auth": "Das Repository hat die Kortix-Zugangsdaten abgelehnt.",
+      "rejected": "Das Repository hat den Commit abgelehnt.",
+      "tooLarge": "Die neueste Version ist zu groß für den Export.",
+      "other": "Der Export wurde mit einem Fehler beendet."
+    },
+    "runLabel": "Neueste Version exportieren",
+    "runDescription": "Startet den nächsten Lauf sofort.",
+    "runAction": "Jetzt exportieren",
+    "runQueued": "Export eingeplant",
+    "runNothing": "Nichts zu exportieren",
+    "runFailed": "Export konnte nicht gestartet werden",
+    "pauseLabel": "Neue Versionen exportieren",
+    "pauseDescription": "Wenn aus, werden Versionen weiter gespeichert und das Repository bleibt verbunden.",
+    "pausedToast": "Export pausiert",
+    "resumedToast": "Export fortgesetzt",
+    "pauseFailed": "Export konnte nicht pausiert werden",
+    "resumeFailed": "Export konnte nicht fortgesetzt werden"
+  },
+  "configVersions": {
+    "title": "Versionen",
+    "description": "Jede Änderung an der Konfiguration: wer sie gemacht hat, warum und welche Dateien sie geändert hat.",
+    "gitTitle": "Hier gibt es keine Versionen",
+    "gitDescription": "Dieser Workspace hält seine Konfiguration in Git. Ihr Verlauf sind die Commits des Repositorys.",
+    "errorTitle": "Versionen konnten nicht geladen werden",
+    "errorDescription": "Agents lesen weiter die aktuelle Konfiguration.",
+    "tryAgain": "Erneut versuchen",
+    "heldTitle": "Wartet auf eine Person",
+    "heldDescription": "Änderungen eines Agents, die eine Person freigeben muss.",
+    "heldReview": "Prüfen",
+    "heldAutomerge": "Der Agent darf Konfigurationsänderungen nicht selbst übernehmen.",
+    "historyTitle": "Alle Versionen",
+    "showMore": "Mehr anzeigen",
+    "current": "Aktuell",
+    "noMessage": "Keine Nachricht",
+    "loadingTitle": "Version",
+    "detailErrorTitle": "Diese Version konnte nicht geladen werden",
+    "detailErrorDescription": "Die Version selbst ist unverändert.",
+    "filesChanged": "{count, plural, one {# Datei geändert} other {# Dateien geändert}}",
+    "status": {
+      "added": "Hinzugefügt",
+      "removed": "Entfernt",
+      "changed": "Geändert"
+    },
+    "restoreFile": "Datei wiederherstellen",
+    "restoreFileNamed": "{path} wiederherstellen",
+    "noPreviewBinary": "Keine Vorschau: eine Binärdatei.",
+    "noPreviewLarge": "Keine Vorschau: die Änderung ist zu groß.",
+    "close": "Schließen",
+    "revertVersion": "Version rückgängig machen",
+    "restoreVersion": "Version wiederherstellen",
+    "revertTitle": "Diese Version rückgängig machen?",
+    "revertDescription": "Ihre Änderungen werden auf der aktuellen Konfiguration zurückgenommen, als eine neue Version. Jede Version bleibt in der Liste.",
+    "revertConfirm": "Rückgängig machen",
+    "restoreFileTitle": "Diese Datei wiederherstellen?",
+    "restoreFileDescription": "{path} kehrt zu dieser Version zurück, als eine neue Version. Jede Version bleibt in der Liste.",
+    "restoreTitle": "Diese Version wiederherstellen?",
+    "restoreDescription": "Die Konfiguration kehrt zu dieser Version zurück, als eine neue Version. Jede Version bleibt in der Liste.",
+    "restoreConfirm": "Wiederherstellen",
+    "heldToast": "Wartet auf eine Person",
+    "noopToast": "Nichts geändert",
+    "revertedToast": "Version rückgängig gemacht",
+    "fileRestoredToast": "Datei wiederhergestellt",
+    "restoredToast": "Version wiederhergestellt",
+    "revertFailed": "Version konnte nicht rückgängig gemacht werden",
+    "restoreFailed": "Version konnte nicht wiederhergestellt werden"
   },
   "connectorEvents": {
     "intro": "Die Ereignisse, die dieser Connector auslöst. Ein Trigger kann bei jedem davon einen Agenten oder eine App starten.",

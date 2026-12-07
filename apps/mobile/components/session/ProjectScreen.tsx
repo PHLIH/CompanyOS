@@ -143,6 +143,9 @@ const Pages = {
   get FilesNavPage(): typeof import('@/components/pages/FilesNavPage').FilesNavPage {
     return require('@/components/pages/FilesNavPage').FilesNavPage;
   },
+  get VersionsPage(): typeof import('@/components/pages/VersionsPage').VersionsPage {
+    return require('@/components/pages/VersionsPage').VersionsPage;
+  },
   get ReviewPage(): typeof import('@/components/pages/ReviewPage').ReviewPage {
     return require('@/components/pages/ReviewPage').ReviewPage;
   },
@@ -887,6 +890,8 @@ export function ProjectScreen() {
           return <Pages.MembersNavPage page={page} projectId={projectId} onBack={onBack} />;
         case 'page:files-nav':
           return <Pages.FilesNavPage page={page} projectId={projectId} onBack={onBack} />;
+        case 'page:versions':
+          return <Pages.VersionsPage page={page} projectId={projectId} onBack={onBack} />;
       }
     },
     [projectId, openSubPage]
