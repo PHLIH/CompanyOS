@@ -343,8 +343,10 @@ is no other door: the read-only `x-kortix-admin-bypass` header was retired on
   this sign-in (`aal2`). That covers the grant mint and revoke, every request
   that carries the grant, the `/v1/admin`, `/v1/ops` and
   `/v1/platform/github-app` routes, the maintenance write, the operator-only
-  project flags, the shared template build and the Enterprise demo switch on
-  another account. An admin at `aal1` gets 403 `admin_mfa_required`, and the
+  project flags, the shared template build, the Enterprise demo switch on
+  another account, and the sandbox-proxy override that opens a box of an
+  account the admin is not a member of (`/v1/p/…`, preview origins, WebSocket
+  tickets; `shared/preview-ownership.ts`). An admin at `aal1` gets 403 `admin_mfa_required`, and the
   web app opens its TOTP step-up (no factor yet: Settings › Security). A PAT,
   API key, service account or OAuth token carries no second factor and gets
   the same 403. Gate: `apps/api/src/middleware/require-admin.ts`. This is the
@@ -369,7 +371,7 @@ order by created_at desc;
 That query reaches 14 days back. Older events: the export,
 `GET /v1/accounts/<account_id>/audit/export?action=admin.impersonate.`.
 
-Contract: flows `IMP-1`, `IMP-2` and `ADM-27` (`pnpm test -- --id ADM-27`).
+Contract: flows `IMP-1`, `IMP-2`, `ADM-27` and `PRX-5` (`pnpm test -- --id ADM-27,PRX-5`).
 
 ## Key management
 

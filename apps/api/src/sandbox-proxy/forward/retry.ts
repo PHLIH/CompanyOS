@@ -306,6 +306,7 @@ async function forwardAttempt(
     userId,
     serviceKey,
     providerHeaders: ingress.headers,
+    adminMfaVerified: req.access.kind === 'principal' ? req.access.adminMfaVerified : undefined,
   });
 
   await placePromptWireId(req, state, previewUrl, authHeaders);

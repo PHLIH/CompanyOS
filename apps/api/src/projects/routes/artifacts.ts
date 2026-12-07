@@ -291,7 +291,7 @@ export function registerArtifactRoutes(): void {
     description:
       '`scope`: all (default), mine (you shared), shared (others shared), pinned (you pinned). Newest change first. ' +
       '`space`: only artifacts bound to that space; with `agent` (repeatable, the agents of that space) also those with no space owned by one of them. ' +
-      '`agent` alone: owned by one of them. `unbound=1`: no space and no agent (project-wide).',
+      '`agent` alone: owned by one of them. `unbound=1`: no space and no agent (project-wide). `session_id`: only what that session published.',
     ...auth,
     request: {
       params: ProjectParams,
@@ -304,6 +304,7 @@ export function registerArtifactRoutes(): void {
         space: SpaceSlug.optional(),
         agent: z.union([AgentName, z.array(AgentName).max(100)]).optional(),
         unbound: z.enum(['1', 'true']).optional(),
+        session_id: z.string().min(1).max(200).optional(),
       }),
     },
     responses: { 200: json(z.object({ artifacts: z.array(ArtifactSchema) }), 'The artifacts'), ...errors(400, 403, 404) },
@@ -316,7 +317,7 @@ export function registerArtifactRoutes(): void {
     const agents = q.agent === undefined ? [] : [q.agent].flat();
     const rows = await listArtifacts(projectId, access.viewer, {
       folder_id: q.folder_id, scope: q.scope ?? 'all', type: q.type, q: q.q, limit: q.limit ?? 100,
-      space: q.space, agents, unbound: q.unbound !== undefined,
+      space: q.space, agents, unbound: q.unbound !== undefined, session_id: q.session_id,
     });
     return c.json({ artifacts: await serialize(rows, access.viewer) }, 200);
   });

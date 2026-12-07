@@ -11,12 +11,18 @@ const OWNER_TOKEN = 'owner-jwt';
 const OWNED_SANDBOX = 'sbx-owned';
 
 const realPreviewAuth = await import('./preview-auth');
+const ownerPrincipal = (token: string | null | undefined, sandboxId: string) =>
+  token === OWNER_TOKEN && sandboxId === OWNED_SANDBOX
+    ? { userId: 'user-owner', sessionId: null, principalKind: 'user' as const, sandboxAuthored: false, adminMfaVerified: false }
+    : null;
 mock.module('./preview-auth', () => ({
   ...realPreviewAuth,
   authenticatePreviewPrincipalDetailed: async (token: string | null | undefined, sandboxId: string) =>
-    token === OWNER_TOKEN && sandboxId === OWNED_SANDBOX
-      ? { userId: 'user-owner', sessionId: null, principalKind: 'user' as const }
-      : null,
+    ownerPrincipal(token, sandboxId),
+  authenticatePreviewPrincipalResult: async (token: string | null | undefined, sandboxId: string) => {
+    const principal = ownerPrincipal(token, sandboxId);
+    return principal ? { principal } : { refusal: 'unauthorized' as const };
+  },
 }));
 
 const realForward = await import('./forward');

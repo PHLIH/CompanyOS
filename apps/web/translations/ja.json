@@ -30,6 +30,8 @@
     "verifyAgain": "GitHub を再確認",
     "verify": "GitHub へのアクセスを確認",
     "noInstallation": "このリポジトリの所有者に利用できる Kortix App のインストールがありません。GitHub でリポジトリを App のインストールに追加し、再度確認してください。",
+    "enterRepositoryUrl": "App のインストールを選ぶには、リポジトリの URL を入力してください。",
+    "installApp": "GitHub に Kortix App をインストール",
     "installation": "GitHub App のインストール",
     "selectInstallation": "インストールを選択",
     "manifestRequirement": "新しいリポジトリのデフォルトブランチには {manifest} が必要です。先に実行中のセッションを停止し、開いている変更リクエストを閉じてください。",
@@ -361,7 +363,7 @@
       "repositoryLabel": "リポジトリ",
       "loadingOptions": "リポジトリの選択肢を読み込んでいます…",
       "managedUnavailable": "このインスタンスでは Kortix 管理リポジトリを利用できません。プラットフォーム管理者が管理コンソールで設定します。",
-      "githubAfterCreate": "今後のワークスペースで自分の GitHub を使うには、このワークスペースの作成後に「ワークスペース設定 › Git」で接続してください。",
+      "githubAfterCreate": "自分の GitHub を使うには、このワークスペースの作成後に「ワークスペース設定 › Git › リポジトリを移行」を開いてください。",
       "installationUnreachable": "この GitHub 接続は使えなくなりました。リポジトリを一覧表示するには接続し直してください。",
       "reconnect": "Git 設定で接続し直す",
       "managedImportLabel": "既存の管理リポジトリをインポート",
@@ -23590,38 +23592,6 @@
       "description": "プライベートセッションから {name} のファイルを開けるようになりました。",
       "tryIt": "プライベートセッションで試す",
       "pasteHint": "{name} のパスをプライベートセッションに貼り付けると、そのまま開きます。"
-    },
-    "session": {
-      "title": "あなたのコンピューター",
-      "chipLinked": "{name} はこのセッションにリンクされています",
-      "linkedAllows": "このセッションにリンク済み。許可: {list}。",
-      "linkedNothing": "このセッションにリンク済み。現在は何も許可されていません。",
-      "paths": "<example></example> のようなパスがここでそのまま使えます。",
-      "mountFailed": "このセッションでファイルをマウントできませんでした。",
-      "idle": "パス、クリップボード、リンクなど、このセッションが必要としたときにリンクします。",
-      "linkFailed": "コンピューターをリンクできませんでした。もう一度お試しください。",
-      "allows": {
-        "files": "ファイル",
-        "filesReadOnly": "ファイル (読み取り専用)",
-        "clipboard": "クリップボード",
-        "links": "リンク",
-        "notifications": "通知"
-      },
-      "reason": {
-        "not_private": "コンピューターに届くのはプライベートセッションだけです。このセッションは共有されているか、トリガーで開始されました。",
-        "no_computer": "コンピューターを接続すると、このセッションでそのファイルを元のパスのまま開けます。",
-        "computer_offline": "コンピューターがオフラインです。スリープを解除してから、もう一度お試しください。",
-        "agent_outdated": "セッションで使うには、コンピューターの Kortix アプリを更新してください。",
-        "access_off": "コンピューターのアクセスがオフになっているか、このセッションが拒否されました。",
-        "no_file_access": "コンピューターでファイルがオフになっています。オンにすると、ここでファイルを開けます。"
-      },
-      "fix": {
-        "connect": "コンピューターを接続",
-        "files": "ファイルをオンにする",
-        "access": "アクセスを変更",
-        "retry": "再試行",
-        "linkNow": "今すぐリンク"
-      }
     }
   },
   "messageFrom": {
@@ -27310,6 +27280,16 @@
     "captchaSolved": "CAPTCHA を解決しました",
     "captchaFailed": "CAPTCHA にあなたの操作が必要です",
     "onPage": "{host} を表示中"
+  },
+  "browserLive": {
+    "title": "ライブ",
+    "artifact": "アーティファクト",
+    "port": "ポート {port}",
+    "desktop": "エージェントのデスクトップ",
+    "notRunning": "停止中",
+    "browserIdle": "エージェントがページを開くと起動します",
+    "browserStopped": "停止しました",
+    "watching": "ライブ"
   },
   "browserRequest": {
     "waiting": "あなたの番です",

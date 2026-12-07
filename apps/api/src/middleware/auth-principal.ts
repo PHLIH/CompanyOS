@@ -99,6 +99,9 @@ export async function jwtPrincipal(c: Context, userId: string, email: string, pa
   // aal2 session there (2026-10-01: chat `/bind` asked for the code again
   // after every step-up).
   if (payload?.aal) c.set('mfaAal', payload.aal);
+  // The same level on the request context, for gates that never see the Hono
+  // context (the sandbox-proxy admin override, `requestAdminMfaVerified`).
+  if (typeof payload?.aal === 'string') setContextField('authAal', payload.aal);
   if (!preview || path === 'network') {
     if (payload?.session_id) c.set('sessionId', payload.session_id);
     if (typeof payload?.iat === 'number') c.set('sessionIat', payload.iat);

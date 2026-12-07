@@ -30,6 +30,8 @@
     "verifyAgain": "Vérifier GitHub à nouveau",
     "verify": "Vérifier l’accès à GitHub",
     "noInstallation": "Aucune installation de l’application Kortix n’est disponible pour le propriétaire de ce dépôt. Ajoutez le dépôt à l’installation de l’application sur GitHub, puis vérifiez à nouveau.",
+    "enterRepositoryUrl": "Saisissez l'URL du dépôt pour choisir son installation de l'app.",
+    "installApp": "Installer l'app Kortix sur GitHub",
     "installation": "Installation de l’application GitHub",
     "selectInstallation": "Sélectionner une installation",
     "manifestRequirement": "Le nouveau dépôt doit contenir {manifest} sur sa branche par défaut. Arrêtez d’abord les sessions actives et fermez les demandes de modification ouvertes.",
@@ -361,7 +363,7 @@
       "repositoryLabel": "Dépôt",
       "loadingOptions": "Chargement des options de dépôt…",
       "managedUnavailable": "Les dépôts gérés par Kortix ne sont pas disponibles sur cette instance. Un administrateur de la plateforme les configure dans la console d'administration.",
-      "githubAfterCreate": "Pour utiliser votre propre GitHub pour vos prochains espaces de travail, connectez-le dans Paramètres de l'espace de travail › Git une fois celui-ci créé.",
+      "githubAfterCreate": "Pour utiliser votre propre GitHub, ouvrez Paramètres de l'espace de travail › Git › Migrer le dépôt une fois celui-ci créé.",
       "installationUnreachable": "Cette connexion GitHub ne fonctionne plus. Reconnectez-la pour lister les dépôts.",
       "reconnect": "Reconnecter dans les réglages Git",
       "managedImportLabel": "Importer un dépôt géré existant",
@@ -23590,38 +23592,6 @@
       "description": "Vos sessions privées peuvent maintenant ouvrir des fichiers sur {name}.",
       "tryIt": "Essayez dans une session privée",
       "pasteHint": "Collez un chemin de {name} dans une session privée. Il s’ouvre tel quel."
-    },
-    "session": {
-      "title": "Votre ordinateur",
-      "chipLinked": "{name} est lié à cette session",
-      "linkedAllows": "Lié à cette session. Il autorise {list}.",
-      "linkedNothing": "Lié à cette session. Il n’autorise rien pour le moment.",
-      "paths": "Les chemins comme <example></example> fonctionnent ici tels quels.",
-      "mountFailed": "Ses fichiers n’ont pas pu être montés dans cette session.",
-      "idle": "Le lien s’établit quand cette session en a besoin : un chemin, le presse-papiers ou un lien.",
-      "linkFailed": "Impossible de lier votre ordinateur. Réessayez.",
-      "allows": {
-        "files": "les fichiers",
-        "filesReadOnly": "les fichiers (lecture seule)",
-        "clipboard": "le presse-papiers",
-        "links": "les liens",
-        "notifications": "les notifications"
-      },
-      "reason": {
-        "not_private": "Seules vos sessions privées atteignent votre ordinateur. Cette session est partagée, ou un déclencheur l’a lancée.",
-        "no_computer": "Connectez votre ordinateur, et cette session ouvrira ses fichiers à leurs propres chemins.",
-        "computer_offline": "Votre ordinateur est hors ligne. Réveillez-le, puis réessayez.",
-        "agent_outdated": "Mettez à jour l’app Kortix sur votre ordinateur pour l’utiliser dans les sessions.",
-        "access_off": "L’accès à votre ordinateur est désactivé, ou il a refusé cette session.",
-        "no_file_access": "Fichiers est désactivé sur votre ordinateur. Activez-le pour ouvrir ses fichiers ici."
-      },
-      "fix": {
-        "connect": "Connecter votre ordinateur",
-        "files": "Activer Fichiers",
-        "access": "Modifier l’accès",
-        "retry": "Réessayer",
-        "linkNow": "Lier maintenant"
-      }
     }
   },
   "messageFrom": {
@@ -27310,6 +27280,16 @@
     "captchaSolved": "Captcha résolu",
     "captchaFailed": "Le captcha a besoin de vous",
     "onPage": "Sur {host}"
+  },
+  "browserLive": {
+    "title": "En direct",
+    "artifact": "Artefact",
+    "port": "Port {port}",
+    "desktop": "Bureau de l’agent",
+    "notRunning": "Ne tourne pas",
+    "browserIdle": "Démarre quand l’agent ouvre une page",
+    "browserStopped": "Arrêté",
+    "watching": "En direct"
   },
   "browserRequest": {
     "waiting": "À vous",

@@ -9,7 +9,8 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { makeOpenApiApp, json, auth, ErrorSchema } from '../../openapi';
 import { bearerToken } from '../../shared/bearer-token';
-import { authenticatePreviewPrincipalDetailed } from '../preview-auth';
+import { adminMfaRequiredBody } from '../../shared/admin-mfa';
+import { authenticatePreviewPrincipalResult } from '../preview-auth';
 import { mintWsTicket, WS_TICKET_TTL_SECONDS } from '../ws-ticket';
 
 export const previewWsTicket = makeOpenApiApp();
@@ -54,6 +55,7 @@ previewWsTicket.openapi(
       200: json(z.object({ ticket: z.string(), expires_in: z.number().int() }), 'WebSocket ticket'),
       400: json(ErrorSchema, 'Missing or invalid sandbox_id or port'),
       401: json(ErrorSchema, 'Unauthorized, or no access to this sandbox'),
+      403: json(ErrorSchema, 'admin_mfa_required: a platform admin reaches another account\'s sandbox only from a browser session that passed two-factor authentication'),
     },
   }),
   // Read the body by hand: a malformed body gets this route's own 400, the
@@ -63,8 +65,11 @@ previewWsTicket.openapi(
     if (!token) return c.json({ error: 'Missing Authorization header' }, 401);
     const target = parseBody(await c.req.json().catch(() => null));
     if (!target) return c.json({ error: 'sandbox_id and a port from 1 to 65535 are required' }, 400);
-    const principal = await authenticatePreviewPrincipalDetailed(token, target.sandboxId);
-    if (!principal) return c.json({ error: 'Unauthorized' }, 401);
+    const authenticated = await authenticatePreviewPrincipalResult(token, target.sandboxId);
+    // A platform admin whose session did not pass TOTP (CASA ASVS 3.3.1).
+    if ('refusal' in authenticated && authenticated.refusal === 'admin_mfa_required') return c.json(adminMfaRequiredBody(), 403);
+    if (!('principal' in authenticated)) return c.json({ error: 'Unauthorized' }, 401);
+    const { principal } = authenticated;
     c.header('Cache-Control', 'no-store');
     return c.json({ ticket: mintWsTicket(principal, target.sandboxId, target.port), expires_in: WS_TICKET_TTL_SECONDS }, 200);
   },

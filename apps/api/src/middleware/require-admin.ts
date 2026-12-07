@@ -2,17 +2,11 @@ import { Context, Next } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { getPlatformRole, isPlatformAdmin } from '../shared/platform-roles';
 import { getImpersonationContext } from '../shared/impersonation';
+import { adminMfaRequiredError } from '../shared/admin-mfa';
 
-/**
- * The code every platform-admin refusal of a session without a second factor
- * carries. The web app's step-up dialog keys on it (the SDK raises
- * `kortix:mfa-required` for it). CASA ASVS 3.3.1: administrative interfaces use
- * multi-factor authentication.
- */
-export const ADMIN_MFA_REQUIRED_CODE = 'admin_mfa_required';
-
-const ADMIN_MFA_REQUIRED_MESSAGE =
-  'Platform admin actions need two-factor authentication. Sign in in the browser and enter the code from your authenticator app. Personal access tokens, API keys, service accounts and OAuth tokens cannot carry a second factor.';
+// The code, the body and the error live in shared/admin-mfa.ts so a gate
+// outside the route layer (the sandbox proxy) answers the same 403.
+export { ADMIN_MFA_REQUIRED_CODE, adminMfaRequiredError } from '../shared/admin-mfa';
 
 /**
  * True when this request is a browser session that passed TOTP in this sign-in
@@ -22,17 +16,6 @@ const ADMIN_MFA_REQUIRED_MESSAGE =
  */
 export function adminMfaVerified(c: Context): boolean {
   return c.get('authType') === 'supabase' && c.get('mfaAal') === 'aal2';
-}
-
-/** The 403 a platform admin gets on an admin action without `aal2`. */
-export function adminMfaRequiredError(): HTTPException {
-  return new HTTPException(403, {
-    message: ADMIN_MFA_REQUIRED_MESSAGE,
-    res: new Response(JSON.stringify({ error: ADMIN_MFA_REQUIRED_MESSAGE, code: ADMIN_MFA_REQUIRED_CODE }), {
-      status: 403,
-      headers: { 'content-type': 'application/json' },
-    }),
-  });
 }
 
 /**

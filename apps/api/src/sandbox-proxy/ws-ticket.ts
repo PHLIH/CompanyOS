@@ -36,6 +36,7 @@ export function mintWsTicket(principal: PreviewPrincipal, sandboxId: string, por
       // A non-null session id means the credential is the sandbox's own token.
       callerSessionId: principal.sessionId,
       sandboxAuthored: principal.sessionId !== null,
+      ...(principal.adminMfaVerified ? { adminMfaVerified: true } : {}),
       jti: randomUUID(),
     },
     WS_TICKET_TTL_SECONDS,

@@ -30,6 +30,8 @@
     "verifyAgain": "Поново провери GitHub",
     "verify": "Провери приступ GitHub-у",
     "noInstallation": "За власника овог репозиторијума није доступна инсталација апликације Kortix. Додајте репозиторијум у инсталацију апликације на GitHub-у, па проверите поново.",
+    "enterRepositoryUrl": "Унесите URL репозиторијума да изаберете његову инсталацију апликације.",
+    "installApp": "Инсталирај Kortix апликацију на GitHub-у",
     "installation": "Инсталација GitHub апликације",
     "selectInstallation": "Изабери инсталацију",
     "manifestRequirement": "Нови репозиторијум мора да садржи {manifest} на подразумеваној грани. Прво зауставите активне сесије и затворите отворене захтеве за измену.",
@@ -361,7 +363,7 @@
       "repositoryLabel": "Repozitorijum",
       "loadingOptions": "Učitavanje opcija repozitorijuma…",
       "managedUnavailable": "Repozitorijumi kojima upravlja Kortix nisu dostupni na ovoj instanci. Administrator platforme to podešava u administratorskoj konzoli.",
-      "githubAfterCreate": "Da biste koristili svoj GitHub za sledeće radne prostore, povežite ga u Podešavanja radnog prostora › Git kada ovaj bude napravljen.",
+      "githubAfterCreate": "Да бисте користили свој GitHub, отворите Подешавања радног простора › Git › Мигрирај репозиторијум када овај радни простор буде направљен.",
       "installationUnreachable": "Ova GitHub veza više ne radi. Povežite je ponovo da biste izlistali repozitorijume.",
       "reconnect": "Ponovo poveži u Git podešavanjima",
       "managedImportLabel": "Uvezi postojeći upravljani repozitorijum",
@@ -23590,38 +23592,6 @@
       "description": "Твоје приватне сесије сада могу да отворе фајлове на {name}.",
       "tryIt": "Пробај у приватној сесији",
       "pasteHint": "Налепи путању са {name} у приватну сесију. Отвара се онаква каква је."
-    },
-    "session": {
-      "title": "Твој рачунар",
-      "chipLinked": "{name} је повезан са овом сесијом",
-      "linkedAllows": "Повезан са овом сесијом. Дозвољава: {list}.",
-      "linkedNothing": "Повезан са овом сесијом. Тренутно ништа не дозвољава.",
-      "paths": "Путање као <example></example> овде раде онакве какве су.",
-      "mountFailed": "Његови фајлови нису могли да се монтирају у овој сесији.",
-      "idle": "Повезује се кад овој сесији затреба: путања, остава или линк.",
-      "linkFailed": "Повезивање рачунара није успело. Покушај поново.",
-      "allows": {
-        "files": "фајлове",
-        "filesReadOnly": "фајлове (само читање)",
-        "clipboard": "оставу",
-        "links": "линкове",
-        "notifications": "обавештења"
-      },
-      "reason": {
-        "not_private": "Само твоје приватне сесије досежу твој рачунар. Ова сесија је дељена или ју је покренуо окидач.",
-        "no_computer": "Повежи свој рачунар и ова сесија отвара његове фајлове на њиховим путањама.",
-        "computer_offline": "Твој рачунар је ван мреже. Пробуди га, па покушај поново.",
-        "agent_outdated": "Ажурирај Kortix апликацију на рачунару да би га користио у сесијама.",
-        "access_off": "Приступ твом рачунару је искључен или је одбио ову сесију.",
-        "no_file_access": "Фајлови су искључени на твом рачунару. Укључи их да би овде отварао његове фајлове."
-      },
-      "fix": {
-        "connect": "Повежи рачунар",
-        "files": "Укључи фајлове",
-        "access": "Промени приступ",
-        "retry": "Покушај поново",
-        "linkNow": "Повежи сада"
-      }
     }
   },
   "messageFrom": {
@@ -27310,6 +27280,16 @@
     "captchaSolved": "Captcha je rešena",
     "captchaFailed": "Captcha traži tebe",
     "onPage": "Na {host}"
+  },
+  "browserLive": {
+    "title": "Uživo",
+    "artifact": "Artefakt",
+    "port": "Port {port}",
+    "desktop": "Desktop agenta",
+    "notRunning": "Nije pokrenut",
+    "browserIdle": "Pokreće se kada agent otvori stranicu",
+    "browserStopped": "Zaustavljen",
+    "watching": "Uživo"
   },
   "browserRequest": {
     "waiting": "Na tebi je red",

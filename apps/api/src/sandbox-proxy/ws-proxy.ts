@@ -235,6 +235,7 @@ export async function preparePreviewWsUpgrade(
       userId: session.userId,
       callerSessionId: session.callerSessionId,
       sandboxAuthored: session.sandboxAuthored,
+      adminMfaVerified: session.adminMfaVerified === true,
     });
   }
 
@@ -254,6 +255,7 @@ export async function preparePreviewWsUpgrade(
     userId: principal.userId,
     callerSessionId: principal.sessionId,
     sandboxAuthored: principal.sandboxAuthored,
+    adminMfaVerified: principal.adminMfaVerified,
   });
 }
 
@@ -314,6 +316,7 @@ export async function preparePreviewHostWsUpgrade(
     userId: session.userId,
     callerSessionId: session.callerSessionId,
     sandboxAuthored: session.sandboxAuthored,
+    adminMfaVerified: session.adminMfaVerified === true,
   });
 }
 
@@ -326,6 +329,8 @@ async function resolveUpgradeForPrincipal(input: {
   userId: string;
   callerSessionId: string | null;
   sandboxAuthored: boolean;
+  /** A browser session at aal2 (the ticket's or cookie's claim): the admin override. */
+  adminMfaVerified: boolean;
 }): Promise<
   | { ok: true; data: PreviewWsData }
   | { ok: false; status: number; message: string }
@@ -368,6 +373,7 @@ async function resolveUpgradeForPrincipal(input: {
       boundCredentialSessionId: callerSessionId,
       wakeRequested,
       sandboxAuthored: input.sandboxAuthored,
+      adminMfaVerified: input.adminMfaVerified,
     });
     if (!upstream.ok) {
       return { ok: false, status: upstream.status, message: upstream.message };

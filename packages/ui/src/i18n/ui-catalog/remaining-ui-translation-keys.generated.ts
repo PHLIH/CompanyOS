@@ -125,6 +125,7 @@ export const REMAINING_UI_TRANSLATION_KEYS: Readonly<Record<string, string>> = {
   'Bring your own API key or connect ChatGPT. You pay your model provider directly and keep Kortix credits for Agent Computer runtime.':
     'text72a85d21512f',
   Browser: 'textd31de1a5c5c8',
+  Preview: 'text324b134f57c7',
   'Browser tab — 32×32 PNG or ICO. Uses the icon when none is set.': 'text81b95130940b',
   'Build failed': 'text5bbaec596a83',
   'Build the Q3 board deck from our latest financials.': 'text0bdc7ec7e3e6',

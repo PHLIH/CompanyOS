@@ -9,7 +9,13 @@ import { PROJECT_ACTIONS, authorize } from '../../iam';
 import { actorForUser } from '../../iam/actor';
 import { logger } from '../../lib/logger';
 import { setContextField } from '../../lib/request-context';
-import { canAccessPreviewSandbox, canAccessSandboxSession, takeSessionAccessRefusal } from '../../shared/preview-ownership';
+import {
+  canAccessPreviewSandbox,
+  canAccessSandboxSession,
+  previewAdminMfaRequired,
+  takeSessionAccessRefusal,
+} from '../../shared/preview-ownership';
+import { adminMfaRequiredError } from '../../shared/admin-mfa';
 import type { SandboxRecord } from '../backend';
 import { DEFAULT_AGENT_SENTINEL, jsonProxyError } from '../pre-prompt-env-sync';
 import { classifyRuntimeRequest, stripInBoxProxyPrefix } from '../runtime-request';
@@ -49,6 +55,11 @@ export type PreviewProxyAccess =
        *  session token reads the workspace files and log of a session it may message.
        *  Absent = false: it only ever widens a read. */
       agentMayMessage?: boolean;
+      /** The credential is a browser session at `aal2`, the only one that may
+       *  use the platform-admin override (CASA ASVS 3.3.1): a preview cookie or
+       *  WebSocket ticket says so in its claim. Absent = read from the current
+       *  request (`requestAdminMfaVerified`), which is false for every token. */
+      adminMfaVerified?: boolean;
     }
   | { kind: 'public_share' };
 
@@ -96,21 +107,26 @@ export function bindSandboxRequestContext(
   setContextField('sandboxId', sandboxId);
 }
 
-/** Account-membership gate for a principal: throws 403 when the caller may not reach this box. */
+/**
+ * Account-membership gate for a principal: throws 403 when the caller may not
+ * reach this box, `admin_mfa_required` when only a platform admin's TOTP
+ * step-up would admit them.
+ */
 export async function assertPreviewSandboxAccess(
   access: PreviewProxyAccess,
   sandboxId: string,
   userId: string,
   record: SandboxRecord,
 ): Promise<void> {
-  if (
-    access.kind === 'principal' &&
-    !(await canAccessPreviewSandbox({
-      previewSandboxId: sandboxId,
-      userId,
-      sandbox: { sandboxId: record.sandboxId, accountId: record.accountId, projectId: record.projectId },
-    }))
-  ) {
+  if (access.kind !== 'principal') return;
+  const allowed = await canAccessPreviewSandbox({
+    previewSandboxId: sandboxId,
+    userId,
+    sandbox: { sandboxId: record.sandboxId, accountId: record.accountId, projectId: record.projectId },
+    adminMfaVerified: access.adminMfaVerified,
+  });
+  if (!allowed) {
+    if (await previewAdminMfaRequired(userId, access.adminMfaVerified)) throw adminMfaRequiredError();
     throw new HTTPException(403, {
       message: `${PREVIEW_SANDBOX_DENIED_MESSAGE}, userId: ${userId}, sandboxId: ${sandboxId}`,
     });

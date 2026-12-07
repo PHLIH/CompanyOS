@@ -20,8 +20,12 @@
  * boundaries: ANON → 401; OWNER with a bogus/unknown sandbox_id → not-found /
  * not-authorized / bad-input (permissive SET). We never fake a live sandbox.
  */
+import { mintAccountToken } from "../core/client";
 import { flow } from "../core/flow";
+import { withDb } from "../fixtures/chat";
 import { createDatabaseSession } from "../fixtures/database-project";
+import { PASSWORD } from "../fixtures/principals";
+import { passwordGrant } from "../fixtures/supabase";
 import { seedSessionTranscript } from "../fixtures/session-transcript";
 
 flow(
@@ -192,5 +196,88 @@ flow(
         (await ctx.client.as(ctx.P.ANON).get(`/v1/p/${sandboxId}/8000${path}`, { query: { token: ownerToken } })).status(401);
       }
     });
+  },
+);
+
+// PRX-5 — CASA ASVS 3.3.1: the platform-admin override on the sandbox proxy
+// (reach a box of an account you are not a member of) needs a browser session
+// at aal2, exactly like requireAdmin (ADM-27). A seeded, stopped sandbox of a
+// private session: a caller every gate admits gets the proxy's "not ready"
+// answer (503; a JSON read never wakes a box). Support reaches a customer's
+// box through act-as, which now needs aal2 at both the grant and the gate.
+// The member and non-member paths do not change.
+flow(
+  "PRX-5",
+  {
+    domain: "preview-proxy",
+    requires: ["database"],
+    routes: ["POST /v1/p/ws-ticket", "POST /v1/admin/api/impersonate", "DELETE /v1/admin/api/impersonate/:grantId"],
+  },
+  async (ctx) => {
+    const project = await ctx.fixtures.project();
+    // A project is a workspace with its own account: the box belongs to it.
+    const accountId = project.accountId ?? ctx.P.OWNER.accountId!;
+    // `platinumRegion` seeds the session's sandbox row; an external id and a
+    // stopped status make it a box the proxy loads and then refuses to dial.
+    const sandboxId = await createDatabaseSession(ctx.env, {
+      projectId: project.id,
+      accountId,
+      userId: ctx.P.OWNER.userId!,
+      platinumRegion: "eu-central-1",
+    });
+    ctx.track("session", sandboxId, { projectId: project.id });
+    await withDb(ctx, (db) =>
+      db.query(`UPDATE kortix.session_sandboxes SET external_id = $2, status = 'stopped' WHERE sandbox_id = $1::uuid`, [
+        sandboxId,
+        `ke2e-prx5-${sandboxId}`,
+      ]),
+    );
+    const admin = await ctx.fixtures.user({ label: "PRX5-ADMIN", secondFactor: true });
+    await withDb(ctx, (db) =>
+      db.query(`INSERT INTO kortix.platform_user_roles (account_id, role) VALUES ($1, 'admin')`, [admin.userId]),
+    );
+    try {
+      const aal2 = ctx.client.as(admin);
+      const aal1 = ctx.client.withBearer(await passwordGrant(ctx.env, admin.email!, PASSWORD), "PRX5-ADMIN-AAL1");
+      const pat = ctx.client.withBearer((await mintAccountToken(aal2, ctx.fixtures.name("prx5-pat"))).secret_key, "PRX5-ADMIN-PAT");
+      // An app port, read as JSON: the access gate runs, then the forwarder.
+      const appPort = `/v1/p/${sandboxId}/3000/`;
+      const json = { headers: { accept: "application/json" } };
+
+      const admitted = (r: Awaited<ReturnType<typeof aal2.get>>) => r.status(503);
+      await ctx.step("the owning member passes the gate (503, box stopped); a non-member → 403 without the MFA code", async () => {
+        admitted(await ctx.client.as(ctx.P.OWNER).get(appPort, json));
+        const r = await ctx.client.as(ctx.P.NONMEMBER).get(appPort, json);
+        r.status(403);
+        if (r.json<{ code?: string }>()?.code === "admin_mfa_required") throw new Error(`a non-admin got the admin code: ${r.text()}`);
+      });
+
+      await ctx.step("the platform admin at aal1 and the admin's PAT → 403 admin_mfa_required, never the box", async () => {
+        (await aal1.get(appPort, json)).status(403).body().has("$.code", "admin_mfa_required");
+        (await pat.get(appPort, json)).status(403).body().has("$.code", "admin_mfa_required");
+      });
+
+      await ctx.step("act-as: the grant at aal2 reaches the box (503); the same grant from an aal1 session → 403 admin_mfa_required", async () => {
+        const grant = await aal2.post("/v1/admin/api/impersonate", { account_id: accountId, reason: "ke2e PRX-5" });
+        grant.status(200);
+        const grantId = grant.json<{ grant_id: string }>().grant_id;
+        const acting = { headers: { ...json.headers, "x-kortix-impersonate": grantId } };
+        try {
+          admitted(await aal2.get(appPort, acting));
+          (await aal1.get(appPort, acting)).status(403).body().has("$.code", "admin_mfa_required");
+        } finally {
+          (await aal2.del("/v1/admin/api/impersonate/:grantId", { params: { grantId } })).status(200);
+        }
+      });
+
+      await ctx.step("a WebSocket ticket: aal1 and the PAT → 403 admin_mfa_required, aal2 → 200", async () => {
+        const body = { sandbox_id: sandboxId, port: 8000 };
+        (await aal1.post("/v1/p/ws-ticket", body)).status(403).body().has("$.code", "admin_mfa_required");
+        (await pat.post("/v1/p/ws-ticket", body)).status(403).body().has("$.code", "admin_mfa_required");
+        (await aal2.post("/v1/p/ws-ticket", body)).status(200).body().exists("$.ticket");
+      });
+    } finally {
+      await withDb(ctx, (db) => db.query(`DELETE FROM kortix.platform_user_roles WHERE account_id = $1`, [admin.userId]));
+    }
   },
 );

@@ -30,6 +30,8 @@
     "verifyAgain": "Verifica di nuovo GitHub",
     "verify": "Verifica accesso a GitHub",
     "noInstallation": "Nessuna installazione dell’app Kortix è disponibile per il proprietario di questo repository. Aggiungi il repository all’installazione dell’app su GitHub, poi verifica di nuovo.",
+    "enterRepositoryUrl": "Inserisci l'URL del repository per scegliere la sua installazione dell'app.",
+    "installApp": "Installa l'app Kortix su GitHub",
     "installation": "Installazione dell’app GitHub",
     "selectInstallation": "Seleziona installazione",
     "manifestRequirement": "Il nuovo repository deve contenere {manifest} nel branch predefinito. Prima interrompi le sessioni attive e chiudi le richieste di modifica aperte.",
@@ -361,7 +363,7 @@
       "repositoryLabel": "Repository",
       "loadingOptions": "Caricamento delle opzioni del repository…",
       "managedUnavailable": "I repository gestiti da Kortix non sono disponibili in questa istanza. Un amministratore della piattaforma lo configura nella console di amministrazione.",
-      "githubAfterCreate": "Per usare il tuo GitHub nei prossimi workspace, collegalo in Impostazioni workspace › Git quando questo esiste.",
+      "githubAfterCreate": "Per usare il tuo GitHub, apri Impostazioni workspace › Git › Migra repository quando questo esiste.",
       "installationUnreachable": "Questa connessione GitHub non funziona più. Ricollegala per elencare i repository.",
       "reconnect": "Ricollega nelle impostazioni Git",
       "managedImportLabel": "Importa un repository gestito esistente",
@@ -23590,38 +23592,6 @@
       "description": "Le tue sessioni private ora possono aprire i file su {name}.",
       "tryIt": "Provalo in una sessione privata",
       "pasteHint": "Incolla un percorso di {name} in una sessione privata. Si apre così com’è."
-    },
-    "session": {
-      "title": "Il tuo computer",
-      "chipLinked": "{name} è collegato a questa sessione",
-      "linkedAllows": "Collegato a questa sessione. Consente {list}.",
-      "linkedNothing": "Collegato a questa sessione. Al momento non consente nulla.",
-      "paths": "I percorsi come <example></example> funzionano qui così come sono.",
-      "mountFailed": "Non è stato possibile montare i suoi file in questa sessione.",
-      "idle": "Si collega quando questa sessione ne ha bisogno: un percorso, gli appunti o un link.",
-      "linkFailed": "Impossibile collegare il tuo computer. Riprova.",
-      "allows": {
-        "files": "i file",
-        "filesReadOnly": "i file (sola lettura)",
-        "clipboard": "gli appunti",
-        "links": "i link",
-        "notifications": "le notifiche"
-      },
-      "reason": {
-        "not_private": "Solo le tue sessioni private raggiungono il tuo computer. Questa sessione è condivisa, o l’ha avviata un trigger.",
-        "no_computer": "Connetti il tuo computer e questa sessione aprirà i suoi file nei loro percorsi.",
-        "computer_offline": "Il tuo computer è offline. Riattivalo, poi riprova.",
-        "agent_outdated": "Aggiorna l’app Kortix sul tuo computer per usarlo nelle sessioni.",
-        "access_off": "L’accesso al tuo computer è disattivato, oppure ha rifiutato questa sessione.",
-        "no_file_access": "File è disattivato sul tuo computer. Attivalo per aprire qui i suoi file."
-      },
-      "fix": {
-        "connect": "Connetti il tuo computer",
-        "files": "Attiva File",
-        "access": "Cambia accesso",
-        "retry": "Riprova",
-        "linkNow": "Collega ora"
-      }
     }
   },
   "messageFrom": {
@@ -27310,6 +27280,16 @@
     "captchaSolved": "Captcha risolto",
     "captchaFailed": "Il captcha ha bisogno di te",
     "onPage": "Su {host}"
+  },
+  "browserLive": {
+    "title": "Live",
+    "artifact": "Artefatto",
+    "port": "Porta {port}",
+    "desktop": "Desktop dell’agente",
+    "notRunning": "Non in esecuzione",
+    "browserIdle": "Si avvia quando l’agente apre una pagina",
+    "browserStopped": "Arrestato",
+    "watching": "Live"
   },
   "browserRequest": {
     "waiting": "Tocca a te",

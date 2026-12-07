@@ -35,6 +35,10 @@ mock.module('./preview-auth', () => ({
     principalCalls.push(token);
     return token === 'good' ? { userId: 'user-1', sessionId: null } : null;
   },
+  authenticatePreviewPrincipalResult: async (token: string | null) => {
+    principalCalls.push(token);
+    return token === 'good' ? { principal: { userId: 'user-1', sessionId: null } } : { refusal: 'unauthorized' };
+  },
 }));
 // The path-form upgrade's computer credential (ws-proxy-computer-link.test.ts
 // proves it); a preview origin never takes it, and no case here reaches it.

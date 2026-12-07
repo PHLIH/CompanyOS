@@ -74,6 +74,12 @@ export type PreviewSession =
       principalKind?: PreviewPrincipalKind;
       callerSessionId: string | null;
       sandboxAuthored: boolean;
+      /**
+       * Minted for a browser session at `aal2`: the only credential that may
+       * use the platform-admin override (CASA ASVS 3.3.1). Absent on cookies
+       * minted before it existed: they get no override.
+       */
+      adminMfaVerified?: boolean;
     })
   | (PreviewSessionBase & {
       kind: 'public_share';

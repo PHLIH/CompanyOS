@@ -30,6 +30,8 @@
     "verifyAgain": "Verificar GitHub de nuevo",
     "verify": "Verificar acceso a GitHub",
     "noInstallation": "No hay una instalación de la aplicación Kortix disponible para el propietario de este repositorio. Añade el repositorio a la instalación de la aplicación en GitHub y vuelve a verificar.",
+    "enterRepositoryUrl": "Introduce la URL del repositorio para elegir su instalación de la app.",
+    "installApp": "Instalar la app de Kortix en GitHub",
     "installation": "Instalación de la aplicación de GitHub",
     "selectInstallation": "Seleccionar instalación",
     "manifestRequirement": "El repositorio nuevo necesita {manifest} en su rama predeterminada. Primero detén las sesiones activas y cierra las solicitudes de cambio abiertas.",
@@ -361,7 +363,7 @@
       "repositoryLabel": "Repositorio",
       "loadingOptions": "Cargando opciones de repositorio…",
       "managedUnavailable": "Los repositorios gestionados por Kortix no están disponibles en esta instancia. Un administrador de la plataforma lo configura en la consola de administración.",
-      "githubAfterCreate": "Para usar tu propio GitHub en próximos espacios de trabajo, conéctalo en Ajustes del espacio de trabajo › Git cuando este exista.",
+      "githubAfterCreate": "Para usar tu propio GitHub, abre Ajustes del espacio de trabajo › Git › Migrar repositorio cuando este exista.",
       "installationUnreachable": "Esta conexión de GitHub ya no funciona. Vuelve a conectarla para ver los repositorios.",
       "reconnect": "Volver a conectar en los ajustes de Git",
       "managedImportLabel": "Importar un repositorio gestionado existente",
@@ -23590,38 +23592,6 @@
       "description": "Tus sesiones privadas ya pueden abrir archivos de {name}.",
       "tryIt": "Pruébalo en una sesión privada",
       "pasteHint": "Pega una ruta de {name} en una sesión privada. Se abre tal cual."
-    },
-    "session": {
-      "title": "Tu ordenador",
-      "chipLinked": "{name} está vinculado a esta sesión",
-      "linkedAllows": "Vinculado a esta sesión. Permite {list}.",
-      "linkedNothing": "Vinculado a esta sesión. Ahora no permite nada.",
-      "paths": "Las rutas como <example></example> funcionan aquí tal cual.",
-      "mountFailed": "Sus archivos no se pudieron montar en esta sesión.",
-      "idle": "Se vincula cuando esta sesión lo necesita: una ruta, el portapapeles o un enlace.",
-      "linkFailed": "No se pudo vincular tu ordenador. Inténtalo de nuevo.",
-      "allows": {
-        "files": "archivos",
-        "filesReadOnly": "archivos (solo lectura)",
-        "clipboard": "el portapapeles",
-        "links": "enlaces",
-        "notifications": "notificaciones"
-      },
-      "reason": {
-        "not_private": "Solo tus sesiones privadas llegan a tu ordenador. Esta sesión está compartida o la inició un disparador.",
-        "no_computer": "Conecta tu ordenador y esta sesión abrirá sus archivos en sus propias rutas.",
-        "computer_offline": "Tu ordenador está desconectado. Actívalo e inténtalo de nuevo.",
-        "agent_outdated": "Actualiza la app de Kortix en tu ordenador para usarlo en sesiones.",
-        "access_off": "El acceso de tu ordenador está desactivado, o denegó esta sesión.",
-        "no_file_access": "Archivos está desactivado en tu ordenador. Actívalo para abrir sus archivos aquí."
-      },
-      "fix": {
-        "connect": "Conectar tu ordenador",
-        "files": "Activar Archivos",
-        "access": "Cambiar acceso",
-        "retry": "Reintentar",
-        "linkNow": "Vincular ahora"
-      }
     }
   },
   "messageFrom": {
@@ -27310,6 +27280,16 @@
     "captchaSolved": "Captcha resuelto",
     "captchaFailed": "El captcha te necesita",
     "onPage": "En {host}"
+  },
+  "browserLive": {
+    "title": "En vivo",
+    "artifact": "Artefacto",
+    "port": "Puerto {port}",
+    "desktop": "Escritorio del agente",
+    "notRunning": "No está en marcha",
+    "browserIdle": "Se inicia cuando el agente abre una página",
+    "browserStopped": "Detenido",
+    "watching": "En vivo"
   },
   "browserRequest": {
     "waiting": "Tu turno",

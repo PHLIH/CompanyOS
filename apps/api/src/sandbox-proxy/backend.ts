@@ -367,13 +367,17 @@ export async function buildSandboxUpstreamHeaders(opts: {
   userId: string;
   serviceKey: string | null;
   providerHeaders?: Record<string, string>;
+  /** The caller is a browser session at `aal2` (a preview cookie's or ticket's
+   *  claim): only then may the signed context name a `platform_admin`. Absent =
+   *  read from the current request (`requestAdminMfaVerified`). */
+  adminMfaVerified?: boolean;
 }): Promise<Record<string, string>> {
   const { sandboxId, userId, serviceKey, providerHeaders } = opts;
   const headers: Record<string, string> = { ...providerHeaders };
   if (serviceKey) headers['Authorization'] = `Bearer ${serviceKey}`;
 
   if (userId && serviceKey) {
-    const payload = await resolvePreviewUserContext(sandboxId, userId);
+    const payload = await resolvePreviewUserContext(sandboxId, userId, opts.adminMfaVerified);
     if (payload) {
       headers[KORTIX_USER_CONTEXT_HEADER] = encodeKortixUserContext(payload, serviceKey);
     }
