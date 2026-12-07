@@ -6277,6 +6277,18 @@
   },
   {
     "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/review-policy",
+    "typed": true,
+    "operation_id": "review.policy.get",
+    "action": "project.gitops.read",
+    "exposure": "agent",
+    "summary": "Read the review policy",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
     "path": "/v1/workspaces/:workspaceId/review/items",
     "typed": true,
     "operation_id": "review.items.list",
@@ -7520,7 +7532,19 @@
     "operation_id": "change_requests.update",
     "action": "project.gitops.push",
     "exposure": "agent",
-    "summary": "Edit a change request title or description",
+    "summary": "Edit a change request title, description or outcome",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/workspaces/:workspaceId/change-requests/:crId/risk",
+    "typed": true,
+    "operation_id": "change_requests.risk.set",
+    "action": "project.gitops.merge",
+    "exposure": "human",
+    "summary": "Set the risk level of a change request",
     "tags": [
       "workspaces"
     ]
@@ -7797,6 +7821,18 @@
     "action": "project.settings.write",
     "exposure": "agent",
     "summary": "Set the workspace region",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/workspaces/:workspaceId/review-policy",
+    "typed": true,
+    "operation_id": "review.policy.update",
+    "action": "project.gitops.merge",
+    "exposure": "human",
+    "summary": "Change the review policy",
     "tags": [
       "workspaces"
     ]
@@ -10037,18 +10073,6 @@
   },
   {
     "method": "POST",
-    "path": "/v1/webhooks/sandbox/daytona",
-    "typed": true,
-    "operation_id": "webhooks.sandbox.daytona.receive",
-    "action": "none",
-    "exposure": "internal",
-    "summary": "Daytona sandbox lifecycle webhook (Svix-signed, public)",
-    "tags": [
-      "webhooks"
-    ]
-  },
-  {
-    "method": "POST",
     "path": "/v1/webhooks/slack",
     "typed": true,
     "operation_id": "webhooks.slack.events.receive",
@@ -10915,6 +10939,18 @@
     "action": "project.gitops.push",
     "exposure": "agent",
     "summary": "Reopen a change request",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/change-requests/:crId/reply",
+    "typed": true,
+    "operation_id": "change_requests.reply",
+    "action": "project.gitops.read",
+    "exposure": "human",
+    "summary": "Reply to the agent of a change request",
     "tags": [
       "workspaces"
     ]
