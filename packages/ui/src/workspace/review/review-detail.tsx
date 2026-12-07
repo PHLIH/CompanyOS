@@ -21,7 +21,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '../.
 import { Kbd } from '../../primitives/kbd';
 import Loading from '../../primitives/loading';
 import { DiffStat } from '../../primitives/status';
-import { infoToast, successToast } from '../../primitives/toast';
+import { errorToast, infoToast, successToast } from '../../primitives/toast';
 import { useProjectContext } from '../../files/project/context';
 import { getFileIcon } from '../../files/project/components/file-icon';
 import {
@@ -37,7 +37,13 @@ import {
 import { useFilePreviewStore } from '../../internal/stores/file-preview-store';
 import { cn } from '../../internal/lib/utils';
 import { splitPath } from '../../changes';
-import type { ReviewVerdict } from '@kortix/sdk';
+import type {
+  ChangeRequestDismissInput,
+  ChangeRequestReplyAnchor,
+  ChangeRequestReplyInput,
+  ChangeRequestReplyMode,
+  ReviewVerdict,
+} from '@kortix/sdk';
 import {
   ArrowLeftIcon as ArrowLeft,
   ArrowUpRightIcon as ArrowUpRight,
@@ -53,16 +59,23 @@ import {
   XCircleIcon as XCircle,
   XIcon as X,
 } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ChangeFiles, type ChangeFileFocus } from './change-files';
 import { ChangeOutputPreview } from './change-output-preview';
 import { OutputTiles, isPreviewableOutput, isPreviewedType, type OutputTileFile } from './change-output-tiles';
 import { FileTypeIcon, fileTypeKind } from '../../icons/file-type-icon';
 import { Hint } from '../../primitives/hint';
 import { formatItemAgeLong } from './review-actions';
-import { PROPERTY, RiskBadge, RiskPendingBadge, RiskSummary } from './risk-badge';
+import { PROPERTY, RiskSummary } from './risk-badge';
 import { riskBlockerLine, riskReasonLines } from './risk-copy';
 import { canUndoMerge, mergeNote } from './undo-copy';
+import { readMergeError } from './merge-failure';
+import { DismissReasonPopover } from './dismiss-reason-popover';
+import { useOutputComments } from './output-comments';
+import { ReviewChoices } from './review-choices';
+import { ReviewComposer } from './review-composer';
+import { RiskMenu, type SettableRisk } from './risk-menu';
+import { canReplyOn, changeChoices, isMergeChoice, riskRefusalKey } from './review-v2';
 import {
   APPROVAL_ACTION_ICON,
   ROW_STATUS_GLYPH,
@@ -103,6 +116,22 @@ export interface ReviewActions {
   undoPendingCrId?: string | null;
   /** The number of a loaded change by its `cr_id`: names the change that carried a merge. */
   changeNumber?: (crId: string) => number | undefined;
+  /**
+   * Send one reply to a change's origin session (`replyToChangeRequest`).
+   * Rejects with the API error; the pane names it. Absent: no composer.
+   */
+  reply?: (item: Extract<ReviewItem, { kind: 'change' }>, input: ChangeRequestReplyInput) => Promise<unknown>;
+  /** Set a change's risk level (`setChangeRequestRisk`). Rejects with the API error. Absent: no risk menu. */
+  setRisk?: (item: Extract<ReviewItem, { kind: 'change' }>, level: SettableRisk) => Promise<unknown>;
+  /** Dismiss a change with an optional reason and note. Absent: Dismiss asks no question. */
+  dismissChange?: (item: Extract<ReviewItem, { kind: 'change' }>, input: ChangeRequestDismissInput) => void;
+}
+
+/** What the inbox's keys do in the open pane: a composer mode, Dismiss, a choice. */
+export interface PaneHandle {
+  compose: (mode: ChangeRequestReplyMode) => void;
+  dismiss: () => void;
+  choose: (index: number) => void;
 }
 
 /** A muted bordered panel — the friendly content surface. */
@@ -442,17 +471,51 @@ function LazyChangeFiles({
  * what it made, what the agent checked, then Changes, the diff list. The
  * title, refs, counts and properties sit above it in `ReviewDetail`.
  */
+/** What the pane adds to a change in Review v2: the agent's choices and comments on outputs. */
+interface ChangeTalk {
+  choices: { label: string; recommended: boolean }[];
+  onChoose: (index: number) => void;
+  busyChoice: number | null;
+  /** Comments on outputs can be sent: the change has a session to reply to. */
+  canComment: boolean;
+  sendComments: (anchors: ChangeRequestReplyAnchor[]) => Promise<unknown>;
+}
+
 function ChangeBody({
   item,
   actions,
   onClose,
   conflicts,
+  talk,
 }: {
   item: Extract<ReviewItem, { kind: 'change' }>;
   actions: ReviewActions;
   onClose: () => void;
   conflicts: string[];
+  talk?: ChangeTalk;
 }) {
+  const tComments = useTranslations('hardcodedUi.reviewV2.comments');
+  const comments = useOutputComments();
+  const [sendingComments, setSendingComments] = useState(false);
+  const sendComments = () => {
+    if (!talk) return;
+    const anchors = comments.comments
+      .filter((c) => c.note.trim())
+      .slice(0, 20)
+      .map((c) => ({ path: c.path, ...c.anchor, note: c.note.trim().slice(0, 500) }));
+    if (anchors.length === 0) return;
+    setSendingComments(true);
+    talk
+      .sendComments(anchors)
+      .then(
+        () => {
+          comments.clear();
+          successToast(tComments('sent', { count: anchors.length }));
+        },
+        () => undefined,
+      )
+      .finally(() => setSendingComments(false));
+  };
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tRisk = useTranslations('hardcodedUi.reviewRisk');
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
@@ -492,6 +555,9 @@ function ChangeBody({
         index={preview?.index ?? null}
         onIndexChange={(index) => setPreview((prev) => (prev ? { ...prev, index } : prev))}
         onClose={() => setPreview(null)}
+        comments={
+          talk?.canComment ? { state: comments, onSend: sendComments, sending: sendingComments } : undefined
+        }
       />
       {rated || blocker ? (
         <div data-pane-part="risk">
@@ -502,6 +568,10 @@ function ChangeBody({
             pending={waiting}
           />
         </div>
+      ) : null}
+
+      {talk && talk.choices.length > 0 ? (
+        <ReviewChoices choices={talk.choices} onChoose={talk.onChoose} busyIndex={talk.busyChoice} />
       ) : null}
 
       {requested.length > 0 && (
@@ -1103,6 +1173,8 @@ function ActionBar({
   nothingToMerge,
   composing,
   setComposing,
+  replyAvailable = false,
+  dismiss,
 }: {
   item: ReviewItem;
   actions: ReviewActions;
@@ -1113,6 +1185,10 @@ function ActionBar({
   nothingToMerge: boolean;
   composing: boolean;
   setComposing: (v: boolean) => void;
+  /** The docked composer asks for changes: no separate button for it. */
+  replyAvailable?: boolean;
+  /** The Dismiss question's open state, shared with the `d` key. */
+  dismiss?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   // Decisions and native approvals decide inside their body, with their own session link.
@@ -1136,7 +1212,9 @@ function ActionBar({
       </Button>
     ) : null;
   const overflow =
-    item.kind === 'change' ? <ChangeOverflowMenu item={item} actions={actions} onBack={onBack} /> : null;
+    item.kind === 'change' ? (
+      <ChangeOverflowMenu item={item} actions={actions} onBack={onBack} dismiss={dismiss} />
+    ) : null;
   if (item.status !== 'needs_you') {
     // A change names its state in the body's property row.
     return (
@@ -1167,7 +1245,7 @@ function ActionBar({
     <div className="flex flex-wrap items-center justify-end gap-2">
       {openSession}
       {overflow}
-      {secondaryLabel && !composing && actions.allows(item, 'changes') && (
+      {secondaryLabel && !composing && !replyAvailable && actions.allows(item, 'changes') && (
         <Button variant="secondary" size="sm" onClick={() => setComposing(true)}>
           {secondaryLabel}
         </Button>
@@ -1220,17 +1298,20 @@ function ChangeOverflowMenu({
   item,
   actions,
   onBack,
+  dismiss,
 }: {
   item: Extract<ReviewItem, { kind: 'change' }>;
   actions: ReviewActions;
   onBack: () => void;
+  dismiss?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
   const sessionId = item.sessionId;
   const canOpen = Boolean(sessionId && actions.openSession);
   const canDismiss = item.status === 'needs_you' && actions.allows(item, 'dismiss');
   if (!canOpen && !canDismiss) return null;
-  return (
+  const asks = Boolean(canDismiss && actions.dismissChange && dismiss);
+  const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
@@ -1258,6 +1339,11 @@ function ChangeOverflowMenu({
             data-testid="change-dismiss"
             className="items-start gap-2.5 py-1.5"
             onSelect={() => {
+              if (asks && dismiss) {
+                // After the menu has closed and handed focus back.
+                requestAnimationFrame(() => dismiss.setOpen(true));
+                return;
+              }
               actions.resolve(item.id, 'dismissed');
               onBack();
             }}
@@ -1273,6 +1359,20 @@ function ChangeOverflowMenu({
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+  if (!asks || !dismiss) return menu;
+  return (
+    <DismissReasonPopover
+      open={dismiss.open}
+      onOpenChange={dismiss.setOpen}
+      onDismiss={(input) => {
+        dismiss.setOpen(false);
+        actions.dismissChange?.(item, input);
+        onBack();
+      }}
+    >
+      <span className="inline-flex">{menu}</span>
+    </DismissReasonPopover>
   );
 }
 
@@ -1440,9 +1540,13 @@ function StatusGlyph({ status }: { status: ChangeStatusGlyph }) {
 function ChangeProperties({
   item,
   mergeLine,
+  onSetRisk,
+  riskBusy = false,
 }: {
   item: Extract<ReviewItem, { kind: 'change' }>;
   mergeLine: string | null;
+  onSetRisk?: (level: SettableRisk) => void;
+  riskBusy?: boolean;
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
@@ -1483,11 +1587,7 @@ function ChangeProperties({
         )}
         {label}
       </span>
-      {item.detail.riskReasons !== undefined ? (
-        <RiskBadge risk={item.risk} pending={waiting} />
-      ) : (
-        <RiskPendingBadge pending={waiting} />
-      )}
+      <RiskMenu item={item} onSetRisk={onSetRisk} busy={riskBusy} />
       {fullTime ? (
         <Hint label={fullTime} side="bottom" align="start" sideOffset={6} alignOffset={0}>
           <time
@@ -1522,15 +1622,17 @@ function KindBody({
   actions,
   onClose,
   conflicts,
+  talk,
 }: {
   item: ReviewItem;
   actions: ReviewActions;
   onClose: () => void;
   conflicts: string[];
+  talk?: ChangeTalk;
 }) {
   switch (item.kind) {
     case 'change':
-      return <ChangeBody item={item} actions={actions} onClose={onClose} conflicts={conflicts} />;
+      return <ChangeBody item={item} actions={actions} onClose={onClose} conflicts={conflicts} talk={talk} />;
     case 'approval':
       return <ApprovalBody item={item} actions={actions} onResolved={onClose} />;
     case 'output':
@@ -1626,14 +1728,18 @@ export function ReviewDetail({
   actions,
   onBack,
   onResolved,
+  paneRef,
 }: {
   item: ReviewItem;
   actions: ReviewActions;
   onBack: () => void;
   onResolved: () => void;
+  /** The inbox's keys (`a`, `e`, `d`, `1`–`3`) act on the open pane through this. */
+  paneRef?: React.Ref<PaneHandle>;
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tUndo = useTranslations('hardcodedUi.reviewUndo');
+  const tV2 = useTranslations('hardcodedUi.reviewV2');
   const crId = item.kind === 'change' ? (item.detail.crId ?? null) : null;
   // A settled change has nothing left to preview: its merge state is final.
   const mergePreview = useChangeRequestMergePreview(crId, Boolean(crId) && item.status === 'needs_you');
@@ -1659,6 +1765,115 @@ export function ReviewDetail({
       : null;
 
   const change = item.kind === 'change' ? item : null;
+
+  // ── Review v2: reply, choices, risk, Dismiss with a reason ──
+  // The server answered 409 CR_NO_SESSION: the change has no session to reply to.
+  const [noSession, setNoSession] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [composerRequest, setComposerRequest] = useState<{ mode: ChangeRequestReplyMode; seq: number } | null>(null);
+  const [busyChoice, setBusyChoice] = useState<number | null>(null);
+  const [riskBusy, setRiskBusy] = useState(false);
+  const [dismissOpen, setDismissOpen] = useState(false);
+  const replyAvailable = Boolean(change && actions.reply && canReplyOn(item) && !noSession);
+  const canAskChanges = Boolean(change && actions.allows(item, 'changes'));
+  const choices = changeChoices(item);
+  const checkingConflicts = Boolean(crId) && mergePreview.isLoading;
+  const nothingToMerge = Boolean(crId) && mergePreview.data?.is_up_to_date === true;
+
+  const sendReply = useCallback(
+    async (mode: ChangeRequestReplyMode, text: string, anchors?: ChangeRequestReplyAnchor[]) => {
+      if (!change || !actions.reply) throw new Error('No reply path');
+      try {
+        await actions.reply(change, {
+          mode,
+          text,
+          ...(anchors && anchors.length > 0 ? { anchors } : {}),
+          client_message_id: `review-${globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)}`,
+        });
+        setSent(true);
+      } catch (error) {
+        const { code } = readMergeError(error);
+        if (code === 'CR_NO_SESSION') {
+          setNoSession(true);
+          infoToast(tV2('composer.noSession'));
+        } else if (code === 'CR_NOT_OPEN') {
+          infoToast(tV2('composer.notOpen'));
+        } else {
+          errorToast(tV2('composer.failed'));
+        }
+        throw error;
+      }
+    },
+    [change, actions, tV2],
+  );
+
+  const merge = () => {
+    if (!actions.allows(item, 'approve') || checkingConflicts || nothingToMerge || conflicts.length > 0) return false;
+    actions.resolve(item.id, 'approved', `${item.primaryAction} · done`);
+    onResolved();
+    return true;
+  };
+
+  const choose = (index: number) => {
+    const choice = choices[index];
+    if (!choice || busyChoice !== null) return;
+    if (isMergeChoice(choice.label)) {
+      if (!merge()) infoToast(tV2('choices.cannotMerge'));
+      return;
+    }
+    if (replyAvailable && canAskChanges) {
+      setBusyChoice(index);
+      void sendReply('changes', choice.label)
+        .catch(() => undefined)
+        .finally(() => setBusyChoice(null));
+      return;
+    }
+    if (!canAskChanges) return;
+    // No session to reply to: the old Ask for changes carries the choice.
+    actions.resolve(item.id, 'changes_requested', tV2('choices.sentFallback'), choice.label);
+    onResolved();
+  };
+
+  const setRisk =
+    change && actions.setRisk && change.status === 'needs_you' && actions.allows(change, 'approve')
+      ? (level: SettableRisk) => {
+          setRiskBusy(true);
+          void Promise.resolve(actions.setRisk?.(change, level))
+            .then(
+              () => successToast(tV2('risk.set', { level: tV2(`risk.level.${level}`) })),
+              (error: unknown) => {
+                const { code, data } = readMergeError(error);
+                if (code === 'CR_RISK_OVERRIDE_REFUSED') infoToast(tV2(riskRefusalKey(data.reason)));
+                else if (code === 'CR_HEAD_MOVED') infoToast(tV2('riskRefused.headMoved'));
+                else errorToast(tV2('riskRefused.generic'));
+              },
+            )
+            .finally(() => setRiskBusy(false));
+        }
+      : undefined;
+
+  // The inbox's keys, called from its keydown handler.
+  const requestSeq = useRef(0);
+  useImperativeHandle(paneRef, () => ({
+    compose: (mode) => {
+      if (!replyAvailable) return;
+      requestSeq.current += 1;
+      setComposerRequest({ mode, seq: requestSeq.current });
+    },
+    dismiss: () => setDismissOpen(true),
+    choose,
+  }));
+
+  const talk: ChangeTalk | undefined = change
+    ? {
+        choices,
+        onChoose: choose,
+        busyChoice,
+        canComment: replyAvailable && canAskChanges,
+        sendComments: (anchors) =>
+          sendReply('changes', tV2('comments.requestText', { count: anchors.length }), anchors),
+      }
+    : undefined;
 
   return (
     <article className="flex min-h-full w-full flex-col">
@@ -1701,10 +1916,12 @@ export function ReviewDetail({
             actions={actions}
             onBack={onResolved}
             conflicts={conflicts}
-            checkingConflicts={Boolean(crId) && mergePreview.isLoading}
-            nothingToMerge={Boolean(crId) && mergePreview.data?.is_up_to_date === true}
+            checkingConflicts={checkingConflicts}
+            nothingToMerge={nothingToMerge}
             composing={composing}
             setComposing={setComposing}
+            replyAvailable={replyAvailable && canAskChanges}
+            dismiss={{ open: dismissOpen, setOpen: setDismissOpen }}
           />
           {/* Close is not an action: a rule sets it apart from the group. */}
           <span aria-hidden className="bg-border hidden h-4 w-px @3xl/inbox:block" />
@@ -1724,7 +1941,7 @@ export function ReviewDetail({
               {change.detail.outcomeSummary && change.detail.outcomeSummary !== change.title ? (
                 <p className="text-muted-foreground text-sm text-pretty">{change.title}</p>
               ) : null}
-              <ChangeProperties item={change} mergeLine={merged} />
+              <ChangeProperties item={change} mergeLine={merged} onSetRisk={setRisk} riskBusy={riskBusy} />
             </>
           ) : (
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
@@ -1746,7 +1963,7 @@ export function ReviewDetail({
 
           {item.kind === 'change' ? (
             <div className="space-y-6">
-              <KindBody item={item} actions={actions} onClose={onResolved} conflicts={conflicts} />
+              <KindBody item={item} actions={actions} onClose={onResolved} conflicts={conflicts} talk={talk} />
             </div>
           ) : (
             <section className="space-y-3">
@@ -1760,6 +1977,26 @@ export function ReviewDetail({
           )}
         </div>
       </div>
+
+      {replyAvailable && change ? (
+        // Docked: it stays at the bottom of the pane while the change scrolls under it.
+        <div className="bg-background sticky bottom-0 z-10 mt-auto">
+          <div className="mx-auto w-full max-w-4xl px-6 pt-2 pb-4">
+            <ReviewComposer
+              canAskChanges={canAskChanges}
+              onSend={(mode, text) => sendReply(mode, text)}
+              onOpenSession={
+                change.sessionId && actions.openSession
+                  ? () => actions.openSession?.(change.sessionId as string)
+                  : undefined
+              }
+              request={composerRequest}
+              sent={sent}
+              onTyping={() => setSent(false)}
+            />
+          </div>
+        </div>
+      ) : null}
     </article>
   );
 }

@@ -18,7 +18,7 @@ import { errorToast, infoToast, successToast, undoToast } from '../../../primiti
 import { useProjectContext } from '../../../files/project/context';
 import { useChangeRequestRecovery } from '../../../files/project/hooks/use-change-request-recovery';
 import {
-  useCloseChangeRequest,
+  invalidateAfterChangeRequestWrite,
   useMergeChangeRequest,
   useReopenChangeRequest,
   useRequestChangesOnChangeRequest,
@@ -27,12 +27,19 @@ import { fetchChangeRequest, performMerge } from '../../../files/project/api/cha
 import { useProjectCans } from '../../../internal/lib/use-project-can';
 import { useSettingsPanelStore } from '../../../internal/stores/settings-panel-store';
 import {
+  type ChangeRequestDismissInput,
   type ReviewSegment,
   type ReviewVerdict,
+  closeChangeRequest,
   listProjectSessions,
+  listReviewItems,
   PROJECT_SESSION_NAME_LOOKUP_LIMIT,
+  putMyReviewRule,
   REVIEW_CONTROL_ACTIONS,
+  replyToChangeRequest,
   reviewVerdictAllowed,
+  setChangeRequestRisk,
+  updateReviewPolicy,
 } from '@kortix/sdk';
 import { clearStartStash, contract, qk, reviewItemsOf, useFeatureFlag, useSessionAsks } from '@kortix/sdk/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -63,6 +70,12 @@ import {
   waitForChangeRequest,
 } from '../../../workspace/review/merge-feedback';
 import { REVIEW_VERDICT_ANNOUNCED } from '../../../workspace/review/review-reducer';
+import { isEasyApply } from '../../../workspace/review/risk-copy';
+import { countAutoMergedSince, ruleIdFor } from '../../../workspace/review/review-v2';
+
+/** Pages Merge all reads at most (200 items each): a bound on a runaway walk. */
+const MERGE_ALL_MAX_PAGES = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * How many session deep links the inbox warms up front. A page holds up to 50
@@ -116,6 +129,23 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
     isFetchNextPageError,
   } = useReviewItems(segment);
   const rows = useMemo(() => reviewItemsOf(data), [data]);
+  // Every page's low-risk total, from the first page's answer (Needs you only).
+  const lowRiskReadyTotal = segment === 'needs_you' ? data?.pages[0]?.low_risk_ready_total : undefined;
+  // The receipt: what auto-merge merged in the last 24 hours. Done is sorted
+  // by decision time, newest first, so its first page holds them.
+  const automation = useFeatureFlag(projectId, 'review_automation').enabled;
+  const doneRecent = useQuery({
+    queryKey: [...qk.project.reviewItemsScope(projectId), 'auto-merged-recent'],
+    queryFn: () => listReviewItems(projectId, { segment: 'done', limit: 100 }),
+    enabled: Boolean(projectId) && automation,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  const autoMergedToday = useMemo(
+    // The read's own time, not the render's: the count is stable between reads.
+    () => countAutoMergedSince(doneRecent.data?.review_items ?? [], doneRecent.dataUpdatedAt - DAY_MS),
+    [doneRecent.data, doneRecent.dataUpdatedAt],
+  );
   // A link names one item (`?id=cr:…` from a session's change list). It may be
   // in another segment or past the loaded pages: read it by id.
   const idParam = useUiSearchParams()?.get('id') ?? null;
@@ -132,7 +162,6 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
   const bulk = useBulkActReviewItems();
   const resolve = useResolveReviewApproval();
   const merge = useMergeChangeRequest();
-  const close = useCloseChangeRequest();
   const reopen = useReopenChangeRequest();
   const requestChanges = useRequestChangesOnChangeRequest();
   const { startRecovery, startingCrId } = useChangeRequestRecovery();
@@ -226,6 +255,57 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
     });
   }
 
+  /**
+   * Dismiss closes the change request, with the reason when the person gave
+   * one. The work is kept, so Undo reopens it. Resolves with the server's
+   * answer (a rule suggestion may ride on it).
+   */
+  async function closeWithUndo(crId: string, entity: { label: string } | undefined, input?: ChangeRequestDismissInput) {
+    try {
+      const result = await closeChangeRequest(projectId, crId, input);
+      invalidateAfterChangeRequestWrite(qc, projectId);
+      undoToast(tI18nComplete.raw('text5280b011dd29'), {
+        undoLabel: tI18nComplete.raw('texta8283ade3185'),
+        onUndo: () => {
+          reopen.mutateAsync(crId).then(
+            () => {
+              infoToast(tI18nComplete.raw('text5d561a1e3f17'));
+              refreshInbox();
+            },
+            () => errorToast(tChange('reopenFailed'), { entity }),
+          );
+        },
+      });
+      refreshInbox();
+      return result;
+    } catch (e) {
+      errorToast(tChange('closeFailed'), { entity });
+      throw e;
+    }
+  }
+
+  function entityOf(id: string) {
+    const item = items.find((candidate) => candidate.id === id);
+    const number = item?.kind === 'change' ? item.detail.number : undefined;
+    return item ? { label: number != null ? `#${number} ${item.title}` : item.title } : undefined;
+  }
+
+  /** Every open change Merge all may merge, read through every page (the list holds only the loaded ones). */
+  async function listLowRiskReady(): Promise<string[]> {
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MERGE_ALL_MAX_PAGES; page += 1) {
+      const res = await listReviewItems(projectId, { segment: 'needs_you', limit: 200, cursor });
+      for (const row of res.review_items) {
+        const item = mapApiReviewItem(row, projectName, sessionLabels);
+        if (isEasyApply(item) && reviewVerdictAllowed(item, 'approve', cans)) ids.push(item.id);
+      }
+      if (!res.next_cursor) break;
+      cursor = res.next_cursor;
+    }
+    return ids;
+  }
+
   function actOnItem(
     id: string,
     verdict: ReviewVerdict,
@@ -306,28 +386,7 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
         );
       } else if (verdict === 'reject' || verdict === 'dismiss') {
         // Dismiss closes the change request. The work is kept, so Undo reopens it.
-        close.mutateAsync(crId).then(
-          () => {
-            undoToast(tI18nComplete.raw('text5280b011dd29'), {
-              undoLabel: tI18nComplete.raw('texta8283ade3185'),
-              onUndo: () => {
-                reopen.mutateAsync(crId).then(
-                  () => {
-                    infoToast(tI18nComplete.raw('text5d561a1e3f17'));
-                    refreshInbox();
-                  },
-                  () => errorToast(tChange('reopenFailed'), { entity }),
-                );
-              },
-            });
-            refreshInbox();
-            announced();
-          },
-          (e: Error) => {
-            refused(e);
-            errorToast(tChange('closeFailed'), { entity });
-          },
-        );
+        closeWithUndo(crId, entity).then(announced, refused);
       } else {
         // "Request changes" → persist the note on the change AND deliver it to the
         // agent that opened it (backend boots the sandbox + sends the prompt). No
@@ -471,6 +530,42 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
       }
       undoPendingCrId={undo.pending?.crId ?? null}
       onOpenSession={openSession}
+      lowRiskReadyTotal={lowRiskReadyTotal}
+      listLowRiskReady={listLowRiskReady}
+      autoMergedToday={autoMergedToday}
+      onStopAutoMerge={async () => {
+        const policy = await updateReviewPolicy(projectId, { auto_merge: 'off' });
+        qc.setQueryData(qk.project.reviewPolicy(projectId), policy);
+        refreshInbox();
+      }}
+      onReply={async (id, input) => {
+        const crId = crChangeRequestId(id);
+        if (!crId) throw new Error('Not a change request');
+        const result = await replyToChangeRequest(projectId, crId, input);
+        refreshInbox();
+        return result;
+      }}
+      onSetRisk={async (id, level) => {
+        const crId = crChangeRequestId(id);
+        if (!crId) throw new Error('Not a change request');
+        await setChangeRequestRisk(projectId, crId, { level });
+        invalidateAfterChangeRequestWrite(qc, projectId);
+        refreshInbox();
+      }}
+      onDismissChange={async (id, input) => {
+        const crId = crChangeRequestId(id);
+        if (!crId) throw new Error('Not a change request');
+        const result = await closeWithUndo(crId, entityOf(id), input);
+        return { suggestion: result.suggestion };
+      }}
+      onAcceptSuggestion={async (suggestion) => {
+        await putMyReviewRule(projectId, ruleIdFor(suggestion), {
+          path_prefix: suggestion.path_prefix,
+          file_kinds: suggestion.file_kinds,
+          source: 'suggested',
+        });
+        void qc.invalidateQueries({ queryKey: [...qk.project.reviewPolicy(projectId), 'me'] });
+      }}
     />
     </>
   );

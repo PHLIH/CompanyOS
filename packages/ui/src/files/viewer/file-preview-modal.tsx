@@ -97,6 +97,17 @@ export interface FilePreviewModalProps extends FilePreviewState {
    * by the session side panel so files open in the panel, not over the page.
    */
   embedded?: boolean;
+  /**
+   * A column at the right of the file, beside the content (Review's comment
+   * rail). Absent: the file takes the full width.
+   */
+  rail?: ReactNode;
+  /** Drawn over the content, inside its frame (`absolute inset-0`), e.g. comment pins. */
+  contentOverlay?: ReactNode;
+  /** The content frame's element, for a host that listens to clicks on the file. */
+  onContentElement?: (el: HTMLDivElement | null) => void;
+  /** Extra classes on the content frame (a crosshair cursor while commenting). */
+  contentClassName?: string;
 }
 
 /** A fixed source (a git ref) has nothing to re-read. */
@@ -145,6 +156,10 @@ export function FilePreviewModal({
   positionLabel,
   embedded = false,
   targetLine = null,
+  rail,
+  contentOverlay,
+  onContentElement,
+  contentClassName,
 }: FilePreviewModalProps) {
   const tI18nHardcoded = useTranslations("hardcodedUi");
   const isOpen = panelMode === "viewer" && !!selectedFilePath;
@@ -313,6 +328,15 @@ export function FilePreviewModal({
   // preventDefault it. Native listener (not React onWheel) so it fires during
   // real DOM bubbling, ahead of any document-level listener.
   const contentRef = useRef<HTMLDivElement | null>(null);
+  // Stable, so the host hears about the element once per mount, not per render.
+  const onContentElementRef = useRef(onContentElement);
+  useLayoutEffect(() => {
+    onContentElementRef.current = onContentElement;
+  });
+  const setContentEl = useCallback((el: HTMLDivElement | null) => {
+    contentRef.current = el;
+    onContentElementRef.current?.(el);
+  }, []);
   // A host theme with larger controls, or a narrow panel: the toolbar drops the
   // Download label, the previous/next pair (the arrow keys still step), the
   // git status chip (the Changes tab carries it), Save as PDF and Copy link
@@ -601,8 +625,16 @@ export function FilePreviewModal({
       >
         {toolbar}
       </div>
-      <div ref={contentRef} className="relative min-h-0 flex-1 overflow-hidden">
-        {body}
+      <div className="flex min-h-0 flex-1">
+        <div
+          ref={setContentEl}
+          data-file-preview-content=""
+          className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", contentClassName)}
+        >
+          {body}
+          {contentOverlay}
+        </div>
+        {rail}
       </div>
     </>
   );

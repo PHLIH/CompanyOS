@@ -25,6 +25,7 @@ import { SettingsRow, SettingsRowGroup } from '../../../primitives/settings-row'
 import { SettingsSubsectionHeader } from '../../../primitives/settings-subsection-header';
 import { Switch } from '../../../primitives/switch';
 import { errorToast } from '../../../primitives/toast';
+import { ReviewRulesSettings } from './review-rules-settings';
 
 export interface ReviewAutomationCopy {
   title: string;
@@ -120,19 +121,23 @@ function ReviewAutomationSettingsLoaded({ projectId }: { projectId: string }) {
     : policy;
 
   return (
-    <ReviewAutomationSettingsView
-      policy={shown}
-      canManage={can.allowed === true}
-      pending={mutation.isPending}
-      onToggle={(on) => mutation.mutate(on)}
-      copy={{
-        title: t('title'),
-        label: t('autoMerge'),
-        grace: (minutes) => t('grace', { minutes }),
-        ruleSetBy: (name) => t('ruleSetBy', { name }),
-        stopped: t('stopped'),
-        noPermission: t('noPermission'),
-      }}
-    />
+    <div className="space-y-5">
+      <ReviewAutomationSettingsView
+        policy={shown}
+        canManage={can.allowed === true}
+        pending={mutation.isPending}
+        onToggle={(on) => mutation.mutate(on)}
+        copy={{
+          title: t('title'),
+          label: t('autoMerge'),
+          grace: (minutes) => t('grace', { minutes }),
+          ruleSetBy: (name) => t('ruleSetBy', { name }),
+          stopped: t('stopped'),
+          noPermission: t('noPermission'),
+        }}
+      />
+      {/* The viewer's own rules, under the workspace's switch. */}
+      <ReviewRulesSettings projectId={projectId} />
+    </div>
   );
 }

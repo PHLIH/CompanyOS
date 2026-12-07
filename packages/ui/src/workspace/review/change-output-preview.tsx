@@ -11,13 +11,27 @@
  * XLSX and CSV sheets, Markdown, images, HTML in an opaque-origin frame).
  */
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslations } from '../../i18n';
 import { ProjectFilesProvider } from '../../files/project/context';
 import { useProjectFileSource } from '../../files/project/file-source';
 import { getFileIcon } from '../../files/project/components/file-icon';
 import { FilePreviewModal } from '../../files/viewer/file-preview-modal';
 import type { FileSource } from '../../files/viewer/file-source';
+import {
+  CommentModeButton,
+  CommentPins,
+  CommentRail,
+  useCommentClicks,
+  type OutputCommentsState,
+} from './output-comments';
+
+/** Comments on the outputs: the drafts, and how to send them. Absent: no Comment mode. */
+export interface ChangeOutputComments {
+  state: OutputCommentsState;
+  onSend: () => void;
+  sending: boolean;
+}
 
 export interface ChangeOutputPreviewProps {
   projectId: string;
@@ -29,6 +43,7 @@ export interface ChangeOutputPreviewProps {
   index: number | null;
   onIndexChange: (index: number) => void;
   onClose: () => void;
+  comments?: ChangeOutputComments;
 }
 
 /** The type a reviewer reads in the bar: the extension, upper case. */
@@ -45,13 +60,20 @@ export function ChangeOutputPreview({
   index,
   onIndexChange,
   onClose,
+  comments,
 }: ChangeOutputPreviewProps) {
   if (index === null || !paths[index] || !headRef) return null;
   return (
     // A provider of its own: the page's provider reads the default branch, the
     // preview reads the change's head.
     <ProjectFilesProvider value={{ projectId, ref: headRef }}>
-      <OutputPreviewModal paths={paths} index={index} onIndexChange={onIndexChange} onClose={onClose} />
+      <OutputPreviewModal
+        paths={paths}
+        index={index}
+        onIndexChange={onIndexChange}
+        onClose={onClose}
+        comments={comments}
+      />
     </ProjectFilesProvider>
   );
 }
@@ -61,11 +83,13 @@ function OutputPreviewModal({
   index,
   onIndexChange,
   onClose,
+  comments,
 }: {
   paths: string[];
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
+  comments?: ChangeOutputComments;
 }) {
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
   const projectSource = useProjectFileSource();
@@ -76,6 +100,10 @@ function OutputPreviewModal({
   );
   const path = paths[index];
   const type = outputTypeLabel(path);
+  const [commenting, setCommenting] = useState(false);
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
+  useCommentClicks(content, Boolean(comments) && commenting, path, (comment) => comments?.state.add(comment));
+  const showRail = Boolean(comments) && (commenting || (comments?.state.comments.length ?? 0) > 0);
   return (
     <FilePreviewModal
       key={source.id}
@@ -97,6 +125,34 @@ function OutputPreviewModal({
       }
       renderFileIcon={(name) =>
         getFileIcon(name, { className: 'h-4 w-4 shrink-0 text-muted-foreground', variant: 'monochrome' })
+      }
+      extraActions={
+        comments ? <CommentModeButton active={commenting} onToggle={() => setCommenting((on) => !on)} /> : undefined
+      }
+      onContentElement={setContent}
+      contentClassName={commenting ? 'cursor-crosshair [&_*]:cursor-crosshair' : undefined}
+      contentOverlay={
+        comments ? (
+          <CommentPins
+            content={content}
+            comments={comments.state.comments}
+            path={path}
+            onFocus={comments.state.setFocusId}
+          />
+        ) : undefined
+      }
+      rail={
+        comments && showRail ? (
+          <CommentRail
+            state={comments.state}
+            onSend={comments.onSend}
+            sending={comments.sending}
+            onShowFile={(next) => {
+              const at = paths.indexOf(next);
+              if (at >= 0) onIndexChange(at);
+            }}
+          />
+        ) : undefined
       }
     />
   );
