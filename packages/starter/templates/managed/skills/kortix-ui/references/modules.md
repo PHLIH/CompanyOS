@@ -209,7 +209,7 @@ const artifact = parseArtifactUrl(url);
 <a href={url}>{artifact ? `Artifact ${artifact.artifactId}` : url}</a>
 ```
 
-Names: `ARTIFACT_FRAME_ALLOW`, `ARTIFACT_FRAME_PREFIX`, `ARTIFACT_IFRAME_SANDBOX`, `artifactFrameKey`, `parseArtifactUrl`, `printArtifact` (a doc's print view in a hidden frame: Export as PDF), `ArtifactFrame`, `ensureArtifactFrame`, `ArtifactPanelPreview`, `ShowArtifactCard`
+Names: `ARTIFACT_FRAME_ALLOW`, `ARTIFACT_FRAME_PREFIX`, `ARTIFACT_IFRAME_SANDBOX`, `artifactFrameKey`, `parseArtifactUrl`, `printArtifact` (a doc's print view in a hidden frame: Export as PDF), `ArtifactFrame`, `ensureArtifactFrame`, `ArtifactPanelPreview`, `ShowArtifactCard`, `SLIDE_STAGE` (a deck page's canvas, 1920 × 1080), `ArtifactFileView` (a file artifact's entry file, read-only, in the Files viewers), `ArtifactFileThumbnail` (the same renderer zoomed out for a Library card, read when near the viewport), `downloadArtifactFile` (one file, saved through `?download=1`), `artifactDownloads` (the formats offered for an artifact: the original, a PDF copy), `ArtifactDownload`, `ArtifactDownloadFormat`, `offersZip` (more than one file, within what a tab holds), `downloadArtifactZip` (every file in one zip, built in the browser from the signed URL)
 
 ## `@kortix/ui/composer`
 

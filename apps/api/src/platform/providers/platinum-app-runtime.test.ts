@@ -46,7 +46,10 @@ const platinumJson = async (path: string, init: RequestInit = {}) => {
   return {};
 };
 
+// Spread the real module: a hand-listed stub loses every export added later.
+const realPlatinum = await import("../../shared/platinum");
 mock.module("../../shared/platinum", () => ({
+  ...realPlatinum,
   isPlatinumConfigured: () => true,
   // The file reads of the App diagnosis (`platinum.ts`): never reached here.
   platinumFetch: async () => {
