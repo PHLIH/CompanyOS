@@ -65,14 +65,14 @@ const OPTIONS = [
   { label: 'Merge it', recommended: true },
   { label: 'Add a Gantt sheet', recommended: false },
 ];
-const change = (): Change =>
+const change = (over: Partial<Pick<Change, 'risk'>> & { riskReasons?: Change['detail']['riskReasons'] } = {}): Change =>
   ({
     ...base,
     id: 'cr:cr-1',
     status: 'needs_you',
-    risk: 'medium',
+    risk: over.risk ?? 'medium',
     sessionId: 's-1',
-    detail: { ...base.detail, crId: 'cr-1', number: 7, options: OPTIONS, riskReasons: [] },
+    detail: { ...base.detail, crId: 'cr-1', number: 7, options: OPTIONS, riskReasons: over.riskReasons ?? [] },
   }) as Change;
 
 /** A promise the test settles by hand, so it can look between the click and the answer. */
@@ -92,7 +92,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 const calls: { reply: unknown[]; resolve: unknown[]; risk: unknown[] } = { reply: [], resolve: [], risk: [] };
 
-function mount(overrides: Partial<ReviewActions> = {}) {
+function mount(overrides: Partial<ReviewActions> = {}, item: Change = change()) {
   const pane = createRef<PaneHandle>();
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -117,7 +117,7 @@ function mount(overrides: Partial<ReviewActions> = {}) {
     root!.render(
       <QueryClientProvider client={new QueryClient()}>
         <ProjectFilesProvider value={{ projectId: 'p1', ref: '', defaultBranch: 'main' }}>
-          <ReviewDetail item={change()} actions={actions} onBack={() => {}} onResolved={() => {}} paneRef={pane} />
+          <ReviewDetail item={item} actions={actions} onBack={() => {}} onResolved={() => {}} paneRef={pane} />
         </ProjectFilesProvider>
       </QueryClientProvider>,
     );
@@ -218,8 +218,8 @@ describe('choices and keys', () => {
     expect(keys).toEqual(['1', '2']);
   });
 
-  test('key 2 sends its label as Ask for changes; key 1 ("Merge it") merges', async () => {
-    const pane = mount();
+  test('key 2 sends its label as Ask for changes; key 1 ("Merge it") merges a low-risk change', async () => {
+    const pane = mount({}, change({ risk: 'low' }));
     act(() => pane.current!.choose(1));
     await flush();
     expect(calls.reply).toHaveLength(1);
@@ -229,8 +229,8 @@ describe('choices and keys', () => {
     expect((calls.resolve[0] as unknown[]).slice(0, 2)).toEqual(['cr:cr-1', 'approved']);
   });
 
-  test('M merges through the same path as the button', () => {
-    const pane = mount();
+  test('M merges a low-risk change at once, through the same path as the button', () => {
+    const pane = mount({}, change({ risk: 'low' }));
     let merged = false;
     act(() => {
       merged = pane.current!.merge();
@@ -244,6 +244,58 @@ describe('choices and keys', () => {
     act(() => pane.current!.compose('changes'));
     expect(document.activeElement).toBe(box());
     expect(document.querySelector('[data-testid="composer-changes"]')!.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('Merge on medium or high risk asks first', () => {
+  const dialog = () => document.querySelector('[role="alertdialog"]') as HTMLElement | null;
+  const dialogButton = (label: string) =>
+    [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label) as HTMLButtonElement;
+  const runsCode = [{ code: 'runs_code', count: 1, paths: ['scripts/build.ts'] }];
+
+  test('M on medium risk opens the confirm with the first reason; Merge then merges', async () => {
+    const pane = mount({}, change({ risk: 'medium', riskReasons: runsCode }));
+    let handled = false;
+    act(() => {
+      handled = pane.current!.merge();
+    });
+    await flush();
+    expect(handled).toBe(true);
+    expect(calls.resolve).toHaveLength(0);
+    expect(dialog()?.textContent).toContain('Merge #7?');
+    expect(dialog()?.textContent).toContain('It is rated medium risk: Changes code that runs.');
+    act(() => dialogButton('Merge').click());
+    await flush();
+    expect(calls.resolve).toHaveLength(1);
+    expect((calls.resolve[0] as unknown[]).slice(0, 2)).toEqual(['cr:cr-1', 'approved']);
+  });
+
+  test('Cancel merges nothing', async () => {
+    const pane = mount({}, change({ risk: 'high' }));
+    act(() => void pane.current!.merge());
+    await flush();
+    expect(dialog()?.textContent).toContain('It is rated high risk.');
+    act(() => dialogButton('Cancel').click());
+    await flush();
+    expect(calls.resolve).toHaveLength(0);
+    expect(dialog()).toBeNull();
+  });
+
+  test('the "Merge it" choice and the header Merge ask first too', async () => {
+    const pane = mount({}, change({ risk: 'high', riskReasons: runsCode }));
+    act(() => pane.current!.choose(0));
+    await flush();
+    expect(calls.resolve).toHaveLength(0);
+    expect(dialog()?.textContent).toContain('It is rated high risk: Changes code that runs.');
+    act(() => dialogButton('Cancel').click());
+    await flush();
+    const header = [...document.querySelectorAll('header button')].find(
+      (b) => b.getAttribute('aria-keyshortcuts') === 'M',
+    ) as HTMLButtonElement;
+    act(() => header.click());
+    await flush();
+    expect(calls.resolve).toHaveLength(0);
+    expect(dialog()?.textContent).toContain('Merge #7?');
   });
 });
 

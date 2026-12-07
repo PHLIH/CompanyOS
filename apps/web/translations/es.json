@@ -22234,6 +22234,16 @@
         "dismiss": "Descartar",
         "choose": "Elegir una opción",
         "close": "Cerrar"
+      },
+      "mergeConfirm": {
+        "title": "¿Fusionar #{number}?",
+        "titleNoNumber": "¿Fusionar este cambio?",
+        "medium": "Tiene riesgo medio: {reason}.",
+        "mediumNoReason": "Tiene riesgo medio.",
+        "high": "Tiene riesgo alto: {reason}.",
+        "highNoReason": "Tiene riesgo alto.",
+        "merge": "Fusionar",
+        "cancel": "Cancelar"
       }
     },
     "reviewOutcome": {

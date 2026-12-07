@@ -18762,7 +18762,7 @@
       "texte630a4b77462": "Pausar gatilho",
       "texte640da5d14fd": "Não definido — cada ferramenta segue o padrão do runtime.",
       "texte647ccbd2777": "Ele chega onde você já está",
-      "texte648ea58ae80": "Enviado ao agente — ele revisará e atualizará esta alteração.",
+      "texte648ea58ae80": "Enviado ao agente. Ele revisará e atualizará esta alteração.",
       "texte64e02c862bd": "Médio · 500",
       "texte64eb6b9ded3": "Atribua usuários e grupos",
       "texte654b63c8098": "Criar caixa de entrada de e-mail gerenciada",
@@ -22234,6 +22234,16 @@
         "dismiss": "Descartar",
         "choose": "Escolher uma opção",
         "close": "Fechar"
+      },
+      "mergeConfirm": {
+        "title": "Mesclar #{number}?",
+        "titleNoNumber": "Mesclar esta alteração?",
+        "medium": "Ela tem risco médio: {reason}.",
+        "mediumNoReason": "Ela tem risco médio.",
+        "high": "Ela tem risco alto: {reason}.",
+        "highNoReason": "Ela tem risco alto.",
+        "merge": "Mesclar",
+        "cancel": "Cancelar"
       }
     },
     "reviewOutcome": {

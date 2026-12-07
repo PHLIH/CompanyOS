@@ -5905,7 +5905,7 @@ const catalog = {
       "texte62f2148a64d": "Triggers",
       "texte630a4b77462": "Pause Trigger",
       "texte640da5d14fd": "Unset — each tool follows the runtime default.",
-      "texte648ea58ae80": "Sent to the agent — it'll revise and update this change.",
+      "texte648ea58ae80": "Sent to the agent. It will revise and update this change.",
       "texte654b63c8098": "Create managed Email inbox",
       "texte65afdeb4024": "Couldn't reach the preview server. The sandbox may still be starting up.",
       "texte65f8a02d565": "Could not load the changes",
@@ -7066,6 +7066,16 @@ const catalog = {
         "dismiss": "Dismiss",
         "choose": "Pick a choice",
         "close": "Close"
+      },
+      "mergeConfirm": {
+        "title": "Merge #{number}?",
+        "titleNoNumber": "Merge this change?",
+        "medium": "It is rated medium risk: {reason}.",
+        "mediumNoReason": "It is rated medium risk.",
+        "high": "It is rated high risk: {reason}.",
+        "highNoReason": "It is rated high risk.",
+        "merge": "Merge",
+        "cancel": "Cancel"
       }
     },
     "reviewOutcome": {

@@ -14,6 +14,7 @@ import {
   countAutoMergedSince,
   isAutoMerged,
   isMergeChoice,
+  mergeNeedsConfirm,
   riskRefusalKey,
 } from './review-v2';
 import type { ReviewItem } from './types';
@@ -34,6 +35,13 @@ describe('choices', () => {
     expect(changeChoices(change({}, { options }))).toHaveLength(3);
     expect(changeChoices(change({ status: 'approved' }, { options }))).toEqual([]);
   });
+});
+
+test('only a medium or high risk change asks before it merges', () => {
+  expect(mergeNeedsConfirm(change({ risk: 'medium' }))).toBe(true);
+  expect(mergeNeedsConfirm(change({ risk: 'high' }))).toBe(true);
+  expect(mergeNeedsConfirm(change({ risk: 'low' }))).toBe(false);
+  expect(mergeNeedsConfirm(change({ risk: 'none' }))).toBe(false);
 });
 
 test('a reply needs an origin session and a change that is still in review', () => {

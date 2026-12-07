@@ -18762,7 +18762,7 @@
       "texte630a4b77462": "暂停触发器",
       "texte640da5d14fd": "未设置 — 每个工具遵循运行时默认设置。",
       "texte647ccbd2777": "内容会送到你现有的工作位置",
-      "texte648ea58ae80": "已发送给代理 — 它将修订并更新此变更。",
+      "texte648ea58ae80": "已发送给代理。它将修订并更新此变更。",
       "texte64e02c862bd": "中等 · 500",
       "texte64eb6b9ded3": "分配用户和组",
       "texte654b63c8098": "创建托管 Email 收件箱",
@@ -22234,6 +22234,16 @@
         "dismiss": "忽略",
         "choose": "选择一个选项",
         "close": "关闭"
+      },
+      "mergeConfirm": {
+        "title": "合并 #{number}？",
+        "titleNoNumber": "合并此更改？",
+        "medium": "它被评为中风险：{reason}。",
+        "mediumNoReason": "它被评为中风险。",
+        "high": "它被评为高风险：{reason}。",
+        "highNoReason": "它被评为高风险。",
+        "merge": "合并",
+        "cancel": "取消"
       }
     },
     "reviewOutcome": {

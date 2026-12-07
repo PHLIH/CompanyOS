@@ -18807,7 +18807,7 @@
       "texte630a4b77462": "Pause Trigger",
       "texte640da5d14fd": "Unset — each tool follows the runtime default.",
       "texte647ccbd2777": "It arrives where you already are",
-      "texte648ea58ae80": "Sent to the agent — it'll revise and update this change.",
+      "texte648ea58ae80": "Sent to the agent. It will revise and update this change.",
       "texte64e02c862bd": "Medium · 500",
       "texte64eb6b9ded3": "Assign users and groups",
       "texte654b63c8098": "Create managed Email inbox",
@@ -22279,6 +22279,16 @@
         "dismiss": "Dismiss",
         "choose": "Pick a choice",
         "close": "Close"
+      },
+      "mergeConfirm": {
+        "title": "Merge #{number}?",
+        "titleNoNumber": "Merge this change?",
+        "medium": "It is rated medium risk: {reason}.",
+        "mediumNoReason": "It is rated medium risk.",
+        "high": "It is rated high risk: {reason}.",
+        "highNoReason": "It is rated high risk.",
+        "merge": "Merge",
+        "cancel": "Cancel"
       }
     },
     "reviewOutcome": {

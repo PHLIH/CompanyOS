@@ -18762,7 +18762,7 @@
       "texte630a4b77462": "Trigger pausieren",
       "texte640da5d14fd": "Nicht festgelegt — jedes Tool folgt dem Laufzeitstandard.",
       "texte647ccbd2777": "Es kommt dort an, wo du bereits bist",
-      "texte648ea58ae80": "An den Agenten gesendet — er überarbeitet und aktualisiert diese Änderung.",
+      "texte648ea58ae80": "An den Agenten gesendet. Er überarbeitet und aktualisiert diese Änderung.",
       "texte64e02c862bd": "Mittel · 500",
       "texte64eb6b9ded3": "Benutzer und Gruppen zuweisen",
       "texte654b63c8098": "Verwalteten E-Mail-Posteingang erstellen",
@@ -22234,6 +22234,16 @@
         "dismiss": "Verwerfen",
         "choose": "Option wählen",
         "close": "Schließen"
+      },
+      "mergeConfirm": {
+        "title": "#{number} zusammenführen?",
+        "titleNoNumber": "Diese Änderung zusammenführen?",
+        "medium": "Sie ist als mittleres Risiko eingestuft: {reason}.",
+        "mediumNoReason": "Sie ist als mittleres Risiko eingestuft.",
+        "high": "Sie ist als hohes Risiko eingestuft: {reason}.",
+        "highNoReason": "Sie ist als hohes Risiko eingestuft.",
+        "merge": "Zusammenführen",
+        "cancel": "Abbrechen"
       }
     },
     "reviewOutcome": {

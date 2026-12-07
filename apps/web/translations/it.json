@@ -18762,7 +18762,7 @@
       "texte630a4b77462": "Metti in pausa il trigger",
       "texte640da5d14fd": "Non impostato — ogni strumento segue il valore predefinito del runtime.",
       "texte647ccbd2777": "Arriva dove ti trovi già",
-      "texte648ea58ae80": "Inviato all’agente — rivedrà e aggiornerà questa modifica.",
+      "texte648ea58ae80": "Inviato all’agente. Rivedrà e aggiornerà questa modifica.",
       "texte64e02c862bd": "Medio · 500",
       "texte64eb6b9ded3": "Assegna utenti e gruppi",
       "texte654b63c8098": "Crea una posta in arrivo Email gestita",
@@ -22234,6 +22234,16 @@
         "dismiss": "Scarta",
         "choose": "Scegli un'opzione",
         "close": "Chiudi"
+      },
+      "mergeConfirm": {
+        "title": "Unire #{number}?",
+        "titleNoNumber": "Unire questa modifica?",
+        "medium": "È classificata a rischio medio: {reason}.",
+        "mediumNoReason": "È classificata a rischio medio.",
+        "high": "È classificata a rischio alto: {reason}.",
+        "highNoReason": "È classificata a rischio alto.",
+        "merge": "Unisci",
+        "cancel": "Annulla"
       }
     },
     "reviewOutcome": {

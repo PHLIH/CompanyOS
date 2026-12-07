@@ -79,7 +79,8 @@ import { commentAnchors, useOutputComments } from './output-comments';
 import { ReviewChoices } from './review-choices';
 import { KeyCap, ReviewComposer } from './review-composer';
 import { RiskMenu, type SettableRisk } from './risk-menu';
-import { canReplyOn, changeChoices, isMergeChoice, riskRefusalKey } from './review-v2';
+import { canReplyOn, changeChoices, isMergeChoice, mergeNeedsConfirm, riskRefusalKey } from './review-v2';
+import { ConfirmDialog } from '../../primitives/confirm-dialog';
 import {
   APPROVAL_ACTION_ICON,
   ROW_STATUS_GLYPH,
@@ -1169,11 +1170,14 @@ function ActionBar({
   replyAvailable = false,
   dismiss,
   revert,
+  onMerge,
 }: {
   item: ReviewItem;
   actions: ReviewActions;
   onBack: () => void;
   conflicts: string[];
+  /** A change's Merge: the pane's own path, which asks first on medium or high risk. */
+  onMerge?: () => void;
   /** The change is already in its base: a merge would be refused. */
   nothingToMerge: boolean;
   composing: boolean;
@@ -1273,6 +1277,10 @@ function ActionBar({
           disabled={nothingToMerge}
           aria-keyshortcuts={item.kind === 'change' ? 'M' : undefined}
           onClick={() => {
+            if (onMerge) {
+              onMerge();
+              return;
+            }
             actions.resolve(item.id, 'approved', `${item.primaryAction} · done`);
             onBack();
           }}
@@ -1784,10 +1792,20 @@ export function ReviewDetail({
     [change, actions, tV2],
   );
 
-  const merge = () => {
-    if (!actions.allows(item, 'approve') || nothingToMerge || conflicts.length > 0) return false;
+  const tRisk = useTranslations('hardcodedUi.reviewRisk');
+  // Medium or high risk asks first; low risk merges at once and keeps Undo.
+  const [confirmMerge, setConfirmMerge] = useState(false);
+  const runMerge = () => {
     actions.resolve(item.id, 'approved', `${item.primaryAction} · done`);
     onResolved();
+  };
+  const merge = () => {
+    if (!actions.allows(item, 'approve') || nothingToMerge || conflicts.length > 0) return false;
+    if (mergeNeedsConfirm(shownChange ?? item)) {
+      setConfirmMerge(true);
+      return true;
+    }
+    runMerge();
     return true;
   };
 
@@ -1834,6 +1852,12 @@ export function ReviewDetail({
           detail: { ...change.detail, riskOverride: { ...change.detail.riskOverride, level: pendingRisk } },
         }
       : change;
+
+  const confirmChange = shownChange ?? change;
+  const confirmReason = confirmChange
+    ? riskReasonLines(confirmChange.detail, (key, values) => tRisk(key as never, values as never))[0]
+    : undefined;
+  const confirmLevel = confirmChange?.risk === 'high' ? 'high' : 'medium';
 
   // The inbox's keys, called from its keydown handler.
   const requestSeq = useRef(0);
@@ -1905,6 +1929,7 @@ export function ReviewDetail({
             replyAvailable={replyAvailable && canAskChanges}
             dismiss={{ open: dismissOpen, setOpen: setDismissOpen }}
             revert={revert}
+            onMerge={change ? () => void merge() : undefined}
           />
           {/* Close is not an action: a rule sets it apart from the group. */}
           <span aria-hidden className="bg-border hidden h-4 w-px @3xl/inbox:block" />
@@ -1980,6 +2005,29 @@ export function ReviewDetail({
             />
           </div>
         </div>
+      ) : null}
+
+      {confirmChange ? (
+        <ConfirmDialog
+          open={confirmMerge}
+          onOpenChange={setConfirmMerge}
+          title={
+            confirmChange.detail.number != null
+              ? tV2('mergeConfirm.title', { number: confirmChange.detail.number })
+              : tV2('mergeConfirm.titleNoNumber')
+          }
+          description={
+            confirmReason
+              ? tV2(`mergeConfirm.${confirmLevel}`, { reason: confirmReason })
+              : tV2(`mergeConfirm.${confirmLevel}NoReason`)
+          }
+          confirmLabel={tV2('mergeConfirm.merge')}
+          cancelLabel={tV2('mergeConfirm.cancel')}
+          onConfirm={() => {
+            setConfirmMerge(false);
+            runMerge();
+          }}
+        />
       ) : null}
     </article>
   );

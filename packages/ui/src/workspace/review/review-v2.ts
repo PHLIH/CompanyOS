@@ -13,6 +13,15 @@ export function isMergeChoice(label: string): boolean {
   return /^\s*merge(\s+(it|this|now|this change))?\s*[.!]?\s*$/i.test(label);
 }
 
+/**
+ * A change rated medium or high asks before it merges: M, a "Merge it"
+ * choice and the header's Merge open one confirm. Low risk (and an item that
+ * is not a change) merges at once and keeps Undo in its toast.
+ */
+export function mergeNeedsConfirm(item: ReviewItem): item is Change {
+  return item.kind === 'change' && (item.risk === 'medium' || item.risk === 'high');
+}
+
 /** The choices a person may pick now: an open change the agent offered them on. */
 export function changeChoices(item: ReviewItem): { label: string; recommended: boolean }[] {
   if (item.kind !== 'change' || item.status !== 'needs_you') return [];

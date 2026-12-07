@@ -18762,7 +18762,7 @@
       "texte630a4b77462": "Mettre le déclencheur en pause",
       "texte640da5d14fd": "Non défini — chaque outil suit la valeur par défaut du runtime.",
       "texte647ccbd2777": "Il arrive là où vous êtes déjà",
-      "texte648ea58ae80": "Envoyées à l’agent — il va réviser et mettre à jour cette modification.",
+      "texte648ea58ae80": "Envoyées à l’agent. Il va réviser et mettre à jour cette modification.",
       "texte64e02c862bd": "Moyen · 500",
       "texte64eb6b9ded3": "Affectez des utilisateurs et des groupes",
       "texte654b63c8098": "Créer une boîte de réception Email gérée",
@@ -22234,6 +22234,16 @@
         "dismiss": "Rejeter",
         "choose": "Choisir une option",
         "close": "Fermer"
+      },
+      "mergeConfirm": {
+        "title": "Fusionner #{number} ?",
+        "titleNoNumber": "Fusionner ce changement ?",
+        "medium": "Il est classé en risque moyen : {reason}.",
+        "mediumNoReason": "Il est classé en risque moyen.",
+        "high": "Il est classé en risque élevé : {reason}.",
+        "highNoReason": "Il est classé en risque élevé.",
+        "merge": "Fusionner",
+        "cancel": "Annuler"
       }
     },
     "reviewOutcome": {
