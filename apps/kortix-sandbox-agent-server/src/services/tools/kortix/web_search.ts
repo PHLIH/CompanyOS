@@ -4,7 +4,7 @@
  * agent can call it. `kortix tools eject web_search` copies it to `tools/web_search.ts` for the
  * project to own and change; the copy runs unchanged on every harness.
  *
- * A call is Kortix Toolbox's `search` through the connector gateway, with the
+ * A call is Kortix Toolbox's `web_search` through the connector gateway, with the
  * session token (`KORTIX_API_URL`, `KORTIX_TOKEN`): the workspace's rules,
  * approvals, call log and credits apply. A box with no Kortix API calls
  * Tavily itself with `TAVILY_API_KEY`.

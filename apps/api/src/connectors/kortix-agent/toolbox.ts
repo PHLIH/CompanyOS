@@ -2,7 +2,7 @@
  * `kortix_toolbox`: Kortix Toolbox, the first Kortix-managed connector. Paid
  * tools with no sign-in, billed to the workspace's credits:
  *
- * - web_search (Tavily), scrape and map (Firecrawl), image_search (Serper), on
+ * - web_search (Tavily), scrape_webpage and map_website (Firecrawl), image_search (Serper), on
  *   Kortix's own keys, on the same billed path as the router proxy the
  *   built-in tools use (`router/services/billed-proxy.ts`);
  * - find_tools, describe_tool and call_tool: the long tail, thousands of data
@@ -105,7 +105,7 @@ const NATIVE_TOOLS: readonly AgentTool[] = [
     },
   },
   {
-    name: 'scrape',
+    name: 'scrape_webpage',
     title: 'Read web pages',
     description: `Read up to ${URL_LIST_MAX} pages as clean markdown (Firecrawl), with title and metadata. A page that fails is reported in its own entry; the others still return.`,
     inputSchema: schema({
@@ -147,9 +147,9 @@ const NATIVE_TOOLS: readonly AgentTool[] = [
     },
   },
   {
-    name: 'map',
+    name: 'map_website',
     title: 'List a site\'s pages',
-    description: 'The URLs of a site (Firecrawl map), optionally only those matching search, e.g. "pricing". Then scrape the ones you need.',
+    description: 'The URLs of a site (Firecrawl map), optionally only those matching search, e.g. "pricing". Then read the ones you need with scrape_webpage.',
     inputSchema: schema({ url: s('The site, e.g. https://docs.example.com.'), search: s('Only URLs about this.'), limit: i('At most this many, 1 to 500. Default 100.') }, ['url']),
     annotations: READ,
     async run(args, ctx) {
@@ -419,3 +419,14 @@ export function setToolboxSleepForTests(fn: ((ms: number) => Promise<void>) | nu
 }
 
 export const TOOLBOX_TOOLS: readonly AgentTool[] = [...NATIVE_TOOLS, ...CATALOG_TOOLS, ...TASK_TOOLS];
+
+/**
+ * Tool names before 2026-12-07, by their current name. A box built before the
+ * rename, and a project's ejected copy of a Kortix tool, still call the old
+ * name: it runs the renamed tool, and a rule written for it applies.
+ */
+export const TOOLBOX_RENAMED_TOOLS: Readonly<Record<string, string>> = {
+  search: 'web_search',
+  scrape: 'scrape_webpage',
+  map: 'map_website',
+};

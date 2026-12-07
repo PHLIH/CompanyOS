@@ -22,6 +22,7 @@ import { bearerToken } from '../../shared/bearer-token';
 import { logger } from '../../lib/logger';
 import { markTiming } from '../../lib/server-timing';
 import { kortixAgentTools, toolListing } from './catalog';
+import { TOOLBOX_RENAMED_TOOLS } from './toolbox';
 import { KORTIX_CALLER_HEADER, verifyCaller } from '../../shared/in-process-caller';
 import { KORTIX_CALLER_SESSION_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
 import { readBrowserCallToken } from './browser/call-token';
@@ -94,7 +95,9 @@ type Caller = { sessionId: string | null; userId: string | null; actingAs?: bool
 async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, caller: Caller | null, request: Request): Promise<Answer> {
   const name = rpc.params.name;
   if (typeof name !== 'string') return rpcError(rpc.id, -32602, 'Invalid params: name must be a tool name');
-  const tool = kortixAgentTools(service).find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
+  // A renamed Toolbox tool answers to its old name too.
+  const toolName = service === 'toolbox' ? (TOOLBOX_RENAMED_TOOLS[name] ?? name) : name;
+  const tool = kortixAgentTools(service).find((t) => t.name === toolName) as AgentTool<Record<string, unknown>> | undefined;
   if (!tool) return rpcError(rpc.id, -32602, `Unknown tool: ${name}. tools/list names the ${SERVICE_TITLES[service]} tools.`);
   markTiming('mcp');
   const flag = SERVICE_FLAGS[service];

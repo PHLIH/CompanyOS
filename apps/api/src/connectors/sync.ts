@@ -5,6 +5,7 @@ import { hasPhoneNumbers } from '../channels/phone/numbers';
 import { createHash } from 'node:crypto';
 import { kortixAgentTools, toolListing } from './kortix-agent/catalog';
 import { kortixAgentMcpUrl, kortixAgentServiceForUrl, TOOLBOX_CONNECTOR_SLUG } from './kortix-agent/host';
+import { TOOLBOX_RENAMED_TOOLS } from './kortix-agent/toolbox';
 import { kortixToolsReady } from './kortix-agent/kortix';
 import { invalidateRequestMemo } from '../lib/request-context';
 import { projectPoliciesMemoKey } from './project-policies';
@@ -1260,8 +1261,8 @@ export const PLATFORM_CONNECTORS = [
  * A platform tool renamed: a rule that names the old name applies to the new
  * one, so a person's Block or Ask on it survives the rename.
  */
-const PLATFORM_TOOL_RENAMES: Record<string, Record<string, string>> = {
-  [TOOLBOX_CONNECTOR_SLUG]: { search: 'web_search' },
+const PLATFORM_TOOL_RENAMES: Record<string, Readonly<Record<string, string>>> = {
+  [TOOLBOX_CONNECTOR_SLUG]: TOOLBOX_RENAMED_TOOLS,
 };
 
 function renamedRules<T extends { match: string }>(slug: string, rules: readonly T[]): T[] {

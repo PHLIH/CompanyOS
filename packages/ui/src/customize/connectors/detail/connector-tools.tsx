@@ -822,7 +822,7 @@ function sortedByRiskThenTitle(actions: ConnectorAction[], summaries: ReadonlyMa
 }
 
 /** Kortix Toolbox's tools as one flow; a tool not listed here goes last. */
-const TOOLBOX_ORDER = ['web_search', 'scrape', 'map', 'image_search', 'find_tools', 'describe_tool', 'call_tool', 'check_task'];
+const TOOLBOX_ORDER = ['web_search', 'scrape_webpage', 'map_website', 'image_search', 'find_tools', 'describe_tool', 'call_tool', 'check_task'];
 
 function sortedByToolboxFlow(actions: ConnectorAction[]): ConnectorAction[] {
   const rank = (action: ConnectorAction) => {

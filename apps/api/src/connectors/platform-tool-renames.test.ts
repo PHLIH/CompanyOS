@@ -16,3 +16,10 @@ test('a Kortix Toolbox rule on `search` applies to `web_search`, in its rules an
   expect(toolbox.policies.map((rule) => rule.match)).toEqual(['web_search', 'call_tool']);
   expect(toolbox.policySets?.[0]?.policies.map((rule) => rule.match)).toEqual(['web_search']);
 });
+
+test('`scrape` and `map` became `scrape_webpage` and `map_website`: their rules follow', () => {
+  const declared = withPlatformConnectors([]).find((spec) => spec.slug === 'kortix_toolbox')!;
+  const own = { ...declared, policies: [{ match: 'scrape', action: 'block' as const }, { match: 'map', action: 'require_approval' as const }] };
+  const toolbox = withPlatformConnectors([own]).find((spec) => spec.slug === 'kortix_toolbox')!;
+  expect(toolbox.policies.map((rule) => [rule.match, rule.action])).toEqual([['scrape_webpage', 'block'], ['map_website', 'require_approval']]);
+});

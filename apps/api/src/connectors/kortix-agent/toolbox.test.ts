@@ -53,7 +53,7 @@ test('scrape reads several pages; one failure does not sink the others', async (
     if (body.url === 'https://example.test/bad') throw new ToolInputError('firecrawl answered 403: blocked');
     return { success: true, data: { markdown: '# Hi', metadata: { title: 'Hi' } } };
   };
-  const r = await call('scrape', { urls: ['https://example.test/ok', 'https://example.test/bad'] });
+  const r = await call('scrape_webpage', { urls: ['https://example.test/ok', 'https://example.test/bad'] });
   expect(sent.map((s) => [s.service, s.path, s.body.url])).toEqual([
     ['firecrawl', '/v2/scrape', 'https://example.test/ok'],
     ['firecrawl', '/v2/scrape', 'https://example.test/bad'],
@@ -62,8 +62,8 @@ test('scrape reads several pages; one failure does not sink the others', async (
     { url: 'https://example.test/ok', success: true, title: 'Hi', content: '# Hi', content_length: 4, metadata: { title: 'Hi' } },
     { url: 'https://example.test/bad', success: false, error: 'firecrawl answered 403: blocked' },
   ]);
-  expect((await call('scrape', { url: 'ftp://example.test' })).isError).toBe(true);
-  expect((await call('scrape', { urls: Array.from({ length: 11 }, (_, n) => `https://example.test/${n}`) })).isError).toBe(true);
+  expect((await call('scrape_webpage', { url: 'ftp://example.test' })).isError).toBe(true);
+  expect((await call('scrape_webpage', { urls: Array.from({ length: 11 }, (_, n) => `https://example.test/${n}`) })).isError).toBe(true);
 });
 
 test('map and image_search', async () => {
@@ -86,4 +86,12 @@ test('a refused call (no credits) is a tool error the agent reads', async () => 
   const r = await call('web_search', { query: 'x' });
   expect(r.isError).toBe(true);
   expect(r.content[0]!.text).toContain('not enough credits');
+});
+
+test('a tool keeps answering to its name before the rename: a box built before it calls `search`, `scrape` and `map`', async () => {
+  answer = (input) => (input.service === 'tavily' ? { answer: '', results: [] } : input.path === '/v2/map' ? { links: ['https://example.test/a'] } : { data: { markdown: '# A', metadata: { title: 'A' } } });
+  expect((await call('search', { query: 'x' })).isError).toBeFalsy();
+  expect((await call('map', { url: 'https://example.test' })).structuredContent).toMatchObject({ total: 1 });
+  expect((await call('scrape', { url: 'https://example.test/a' })).isError).toBeFalsy();
+  expect(sent.map((s) => s.service)).toEqual(['tavily', 'firecrawl', 'firecrawl']);
 });

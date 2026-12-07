@@ -46,7 +46,8 @@ import type { SlackBlock } from '../channels/slack/answer-blocks';
 import { isSlackBlockRejection } from '../channels/slack/agent-blocks';
 import { configuredTimeoutMs, withTimeout } from '../shared/with-timeout';
 import { invalidArgsReason, undeclaredArgReason } from './args-validate';
-import { mayRunAccountless, runsAccountless, kortixAgentServiceForUrl } from './kortix-agent/host';
+import { mayRunAccountless, runsAccountless, kortixAgentServiceForUrl, TOOLBOX_CONNECTOR_SLUG } from './kortix-agent/host';
+import { TOOLBOX_RENAMED_TOOLS } from './kortix-agent/toolbox';
 import { markTiming } from '../lib/server-timing';
 /**
  * Connector gateway — the chokepoint every tool call goes through. Resolves the
@@ -1043,11 +1044,16 @@ async function accountlessTarget(deps: GatewayDeps, input: CallInput): Promise<{
   return connector && runsAccountless(connector.baseUrl, input.actionPath, !!deps.requestedAccount) ? { slug: input.connectorSlug, connector } : null;
 }
 
+/** The other spelling of a renamed Toolbox tool: its new name for an old one, its old name for a new one. */
+function toolboxOtherName(name: string): string | null {
+  return TOOLBOX_RENAMED_TOOLS[name] ?? Object.keys(TOOLBOX_RENAMED_TOOLS).find((old) => TOOLBOX_RENAMED_TOOLS[old] === name) ?? null;
+}
+
 export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<CallResult> {
   markTiming('gw');
   const accountless = await accountlessTarget(deps, input);
   const resolved = accountless ?? (await resolveConnectorForCall(deps, input));
-  const fullPath = `${resolved.slug}.${input.actionPath}`;
+  let fullPath = `${resolved.slug}.${input.actionPath}`;
 
   const selection = await selectComputerAccountForCall(deps, input, resolved.slug, resolved.connector);
   if ('status' in selection) return selection;
@@ -1069,7 +1075,18 @@ export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<C
     input = { ...input, policySet: deps.policySetForAccount(resolved.slug, connector.connectionId ?? null) };
   }
 
-  const loadedAction = await deps.loadAction(connector.connectorId, input.actionPath, connector.provider);
+  let loadedAction = await deps.loadAction(connector.connectorId, input.actionPath, connector.provider);
+  // A renamed Kortix Toolbox tool runs under the name the workspace's catalog
+  // holds: a box built before the rename calls the old name, a catalog synced
+  // before it holds the old name (its rules are renamed in the same sync).
+  const otherName = !loadedAction && resolved.slug === TOOLBOX_CONNECTOR_SLUG ? toolboxOtherName(input.actionPath) : null;
+  if (otherName) {
+    loadedAction = await deps.loadAction(connector.connectorId, otherName, connector.provider);
+    if (loadedAction) {
+      input = { ...input, actionPath: otherName };
+      fullPath = `${resolved.slug}.${otherName}`;
+    }
+  }
   // A call that runs as no account reaches no person's identity: a read, so a workspace that asks before writes does not ask.
   const action = loadedAction && accountless ? { ...loadedAction, risk: 'read' as const } : loadedAction;
   if (!action) {

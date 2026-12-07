@@ -238,7 +238,7 @@ test('Kortix Toolbox follows the boundary too: search on Staan, pages read by Ko
   expect(hosts()).toEqual(['staan.test']);
 
   sent = [];
-  const scrape = await toolbox(eu, 'scrape', { url: PAGE });
+  const scrape = await toolbox(eu, 'scrape_webpage', { url: PAGE });
   expect(scrape.structuredContent.pages[0]).toMatchObject({ url: PAGE, success: true, title: 'An EU page' });
   expect(scrape.structuredContent.pages[0].content).toContain('Read from Frankfurt.');
   expect(hosts()).toEqual(['1.1.1.1']);
@@ -247,7 +247,7 @@ test('Kortix Toolbox follows the boundary too: search on Staan, pages read by Ko
   const images = await toolbox(eu, 'image_search', { query: 'eu map' });
   expect(images.isError).toBe(true);
   expect(images.content[0]!.text).toContain('Image search is off in this workspace');
-  const map = await toolbox(eu, 'map', { url: PAGE });
+  const map = await toolbox(eu, 'map_website', { url: PAGE });
   expect(map.isError).toBe(true);
   expect(map.content[0]!.text).toContain('Mapping a website is off in this workspace');
   expect(sent).toEqual([]);

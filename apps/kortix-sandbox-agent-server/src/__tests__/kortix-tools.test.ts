@@ -632,7 +632,7 @@ describe('scrape_webpage', () => {
     const result = JSON.parse(out(await scrapeWebpage.execute({ urls: 'https://a.test' }, ctx())))
     expect(calls[0]!.path).toBe('/v1/connectors/call')
     expect(calls[0]!.headers.authorization).toBe('Bearer kortix_sb_test')
-    expect(calls[0]!.body).toEqual({ connector: 'kortix_toolbox', action: 'scrape', args: { urls: ['https://a.test'], include_html: false } })
+    expect(calls[0]!.body).toEqual({ connector: 'kortix_toolbox', action: 'scrape_webpage', args: { urls: ['https://a.test'], include_html: false } })
     expect(result).toEqual({ url: 'https://a.test', success: true, title: 'T', content: '# https://a.test', content_length: 16, metadata: { title: 'T' } })
   })
 
