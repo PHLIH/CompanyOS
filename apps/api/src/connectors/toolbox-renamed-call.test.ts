@@ -48,10 +48,10 @@ function toolbox(catalog: string[], policies: { match: string; action: 'always_r
 }
 
 test('an old name runs the renamed tool', async () => {
-  const t = toolbox(['web_search', 'scrape_webpage', 'map_website']);
+  const t = toolbox(['web_search', 'scrape_webpage']);
   expect(await t.call('search')).toMatchObject({ status: 'ok' });
-  expect(await t.call('map')).toMatchObject({ status: 'ok' });
-  expect(t.looked).toEqual(['search', 'web_search', 'map', 'map_website']);
+  expect(await t.call('scrape')).toMatchObject({ status: 'ok' });
+  expect(t.looked).toEqual(['search', 'web_search', 'scrape', 'scrape_webpage']);
   expect(t.upstreamCalls()).toBe(2);
 });
 

@@ -247,9 +247,6 @@ test('Kortix Toolbox follows the boundary too: search on Staan, pages read by Ko
   const images = await toolbox(eu, 'image_search', { query: 'eu map' });
   expect(images.isError).toBe(true);
   expect(images.content[0]!.text).toContain('Image search is off in this workspace');
-  const map = await toolbox(eu, 'map_website', { url: PAGE });
-  expect(map.isError).toBe(true);
-  expect(map.content[0]!.text).toContain('Mapping a website is off in this workspace');
   expect(sent).toEqual([]);
 
   const plainSearch = await toolbox(plain, 'search', { query: 'eu cloud regions' });

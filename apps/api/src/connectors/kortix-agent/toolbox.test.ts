@@ -66,17 +66,21 @@ test('scrape reads several pages; one failure does not sink the others', async (
   expect((await call('scrape_webpage', { urls: Array.from({ length: 11 }, (_, n) => `https://example.test/${n}`) })).isError).toBe(true);
 });
 
-test('map and image_search', async () => {
-  answer = ({ service }) =>
-    service === 'firecrawl'
-      ? { links: ['https://docs.example.test/a', { url: 'https://docs.example.test/b', title: 'B' }] }
-      : { images: [{ imageUrl: 'https://example.test/i.jpg', title: 'I', link: 'https://example.test', imageWidth: 10, imageHeight: 20 }] };
-  const map = await call('map', { url: 'https://docs.example.test', search: 'pricing' });
-  expect(sent[0]).toMatchObject({ service: 'firecrawl', path: '/v2/map', body: { url: 'https://docs.example.test', limit: 100, search: 'pricing' } });
-  expect(map.structuredContent).toEqual({ site: 'https://docs.example.test', total: 2, links: [{ url: 'https://docs.example.test/a', title: '' }, { url: 'https://docs.example.test/b', title: 'B' }] });
+test('image_search', async () => {
+  answer = () => ({ images: [{ imageUrl: 'https://example.test/i.jpg', title: 'I', link: 'https://example.test', imageWidth: 10, imageHeight: 20 }] });
   const images = await call('image_search', { query: 'desk' });
-  expect(sent[1]).toMatchObject({ service: 'serper', path: '/images', body: { q: 'desk', num: 12 } });
+  expect(sent[0]).toMatchObject({ service: 'serper', path: '/images', body: { q: 'desk', num: 12 } });
   expect(images.structuredContent).toEqual({ query: 'desk', total: 1, images: [{ url: 'https://example.test/i.jpg', title: 'I', source: 'https://example.test', width: 10, height: 20 }] });
+});
+
+test('the Toolbox has no map tool: no built-in tool called it', async () => {
+  const res = await dispatchKortixAgentMcp(new Request(kortixAgentMcpUrl('toolbox'), {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TOKEN}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'map', arguments: { url: 'https://docs.example.test' } } }),
+  }));
+  expect(((await res.json()) as { error?: { message: string } }).error?.message).toContain('Unknown tool: map');
+  expect(sent).toEqual([]);
 });
 
 test('a refused call (no credits) is a tool error the agent reads', async () => {
@@ -88,10 +92,9 @@ test('a refused call (no credits) is a tool error the agent reads', async () => 
   expect(r.content[0]!.text).toContain('not enough credits');
 });
 
-test('a tool keeps answering to its name before the rename: a box built before it calls `search`, `scrape` and `map`', async () => {
-  answer = (input) => (input.service === 'tavily' ? { answer: '', results: [] } : input.path === '/v2/map' ? { links: ['https://example.test/a'] } : { data: { markdown: '# A', metadata: { title: 'A' } } });
+test('a tool keeps answering to its name before the rename: a box built before it calls `search` and `scrape`', async () => {
+  answer = (input) => (input.service === 'tavily' ? { answer: '', results: [] } : { data: { markdown: '# A', metadata: { title: 'A' } } });
   expect((await call('search', { query: 'x' })).isError).toBeFalsy();
-  expect((await call('map', { url: 'https://example.test' })).structuredContent).toMatchObject({ total: 1 });
   expect((await call('scrape', { url: 'https://example.test/a' })).isError).toBeFalsy();
-  expect(sent.map((s) => s.service)).toEqual(['tavily', 'firecrawl', 'firecrawl']);
+  expect(sent.map((s) => s.service)).toEqual(['tavily', 'firecrawl']);
 });
