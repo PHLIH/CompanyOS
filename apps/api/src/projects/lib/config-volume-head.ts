@@ -80,6 +80,17 @@ export async function volumeServedWriteRule(
   branch: string,
 ): Promise<VolumeServedWriteRule | null> {
   if (branch !== project.defaultBranch) return null;
+  return servedConfigWriteRule(project);
+}
+
+/**
+ * The rule for a config change on ANY branch, or null when git serves the
+ * workspace (flag `config_volume` off, or no volume head). The git proxy
+ * refuses a push that changes a config path on any ref of a served workspace:
+ * config changes go to the volume (`kortix config push`). The cost is the one
+ * of `volumeServedWriteRule`.
+ */
+export async function servedConfigWriteRule(project: ConfigStoreProject): Promise<VolumeServedWriteRule | null> {
   if (!(await servedConfigVolumeHead(project))) return null;
   const source = configSourceFor(project);
   const manifest = await source.readManifest({ rethrowReadErrors: true }).then(

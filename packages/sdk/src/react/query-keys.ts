@@ -343,6 +343,15 @@ export const qk = {
      * `['project-config', id]` key.
      */
     config: (id: string) => [...qk.project.scope(id), 'config'] as const,
+    /** Every config version read (`/config/versions*`): the paged list and each version. A sibling of `config`, never under it. */
+    configVersions: (id: string) => [...qk.project.scope(id), 'config-versions'] as const,
+    /** `listConfigVersions` pages (`useConfigVersions`): one slot per page size. */
+    configVersionPages: (id: string, limit: number | undefined) =>
+      [...qk.project.configVersions(id), 'pages', limit ?? null] as const,
+    /** `getConfigVersion` — one version with its files and diff. */
+    configVersion: (id: string, versionId: string) => [...qk.project.configVersions(id), 'version', versionId] as const,
+    /** The git export of the config (`/config/export`), a sibling of `configVersions`. */
+    configExport: (id: string) => [...qk.project.scope(id), 'config-export'] as const,
     /**
      * `getProjectModelPicker`, `GET /projects/:id/model-picker` — the compact,
      * connection-aware model catalog. LIVE: `useProjectModels` (`use-project-
@@ -506,6 +515,9 @@ export const qk = {
     /** `listSessionPrompts` — the session's server-side prompt inbox. */
     sessionPrompts: (id: string, sessionId: string) =>
       [...qk.project.session(id, sessionId), 'prompts'] as const,
+    /** `session(pid, sid).computerStatus()` — whether the session has the person's own computer. */
+    sessionComputer: (id: string, sessionId: string) =>
+      [...qk.project.session(id, sessionId), 'computer'] as const,
     /** `getSessionTurn` — server truth about the turns running right now. */
     sessionTurn: (id: string, sessionId: string) =>
       [...qk.project.session(id, sessionId), 'turn'] as const,
@@ -757,6 +769,8 @@ export const qk = {
     botChannels: (id: string, botId: string) => [...qk.project.bots(id), 'channels', botId] as const,
     /** `listBotMembers` — the people and groups one Bot is shared with. */
     botMembers: (id: string, botId: string) => [...qk.project.bots(id), 'members', botId] as const,
+    /** `listBotImessageHandles` — the caller's phone numbers and emails paired with one Bot and whether iMessage is available. */
+    botImessageHandles: (id: string, botId: string) => [...qk.project.bots(id), 'imessage-handles', botId] as const,
     /** `listWorkspaceEvalSuites` — the `evals:` suites of kortix.yaml. Every eval key starts with it. */
     evals: (id: string) => [...qk.project.scope(id), 'evals'] as const,
     /** `listWorkspaceEvalJobs`, filtered by suite (`''`: every suite). */

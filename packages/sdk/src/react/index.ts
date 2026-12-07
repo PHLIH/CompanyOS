@@ -29,6 +29,8 @@ export { resetIdentityState } from './reset-identity-state';
 export * from './runtime-hooks';
 export { useRuntimeSupports } from './use-runtime-supports';
 export { useHasSessionDesktop } from './use-has-session-desktop';
+// Whether the session has the person's own computer (`GET /kortix/computer`).
+export { useSessionComputer } from './use-session-computer';
 // The session's one live connection (R5.3). `useSession` mounts it; a host that
 // runs its own copy of a poll (self-heal, sync) gates it on this.
 export { useSessionStreamConnected, useSessionStreamEnded } from './use-session-stream';
@@ -212,12 +214,16 @@ export {
   useBot,
   useBotChannels,
   useBotChat,
+  useBotImessageHandles,
   useBotInbox,
   useBotMembers,
   useBotRuns,
   useBots,
   useCreateBot,
+  useCreateBotImessagePairing,
+  usePrefetchBot,
   useRemoveBotChannel,
+  useRemoveBotImessageHandle,
   useRemoveBotMember,
   useResolveBotInboxItem,
   useUnarchiveBot,
@@ -262,6 +268,8 @@ export { useSessionModelUsage } from './use-session-model-usage';
 export { useSessionUsage } from './use-session-usage';
 export { RUNNING_SESSIONS_LIMIT, useRunningSessions } from './use-running-sessions';
 export { useChangeRequests, changeRequestsKey } from './use-change-requests';
+export { useConfigVersion, useConfigVersions } from './use-config-versions';
+export { useConfigExport } from './use-config-export';
 export { useGatewayRoutingPolicy, gatewayRoutingPolicyKey } from './use-gateway-routing-policy';
 export {
   useWorkspaceApps, useProjectApps,

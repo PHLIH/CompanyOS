@@ -459,7 +459,8 @@ async function postOpen(client: ApiClient, path: string, body: Record<string, un
   }
 }
 
-async function crOpen(argv: string[], opts: CtxOpts, json = false): Promise<number> {
+/** `kortix cr open`. `kortix config push` in a git workspace opens its change request with it. */
+export async function crOpen(argv: string[], opts: CtxOpts, json = false): Promise<number> {
   let headRef: string | undefined;
   let baseRef: string | undefined;
   let title: string | undefined;

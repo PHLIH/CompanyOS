@@ -23,6 +23,11 @@
  *   version; the writer's own row wins over a fill that ran first.
  * - `kortix.yaml` and its imports take only the section actions.
  * - A `head_moved` with `merge_pending` waits for the head, at most 5 s.
+ * - The guard (a restore's scope): after `head_moved`, a guarded file the
+ *   diff between `base` and the new head names answers 409; under "every
+ *   config path", workspace content and a path `except` names do not count.
+ * - The request's signal: once it aborted, no save is sent; a read of the
+ *   checks in flight stops at once, and so does the guard's diff.
  *
  * - A change that removes the agents map, a path with a control character,
  *   a change over the import bounds, a file that leaves the import set, a
@@ -37,6 +42,10 @@
  *   turns it on answers 403 `agent_grant_escalation`, also when it holds
  *   `project.config.automerge`; a person whose role lacks that action turns
  *   it on.
+ * - A file named as a config folder (`agents`, `skills`) takes that folder's
+ *   right. A file where the version holds a folder (with files, or empty), or
+ *   where the change also writes a file under it: 400 `config_path_invalid`,
+ *   read from the one stat per changed path.
  *
  * The git store (flag off) is covered by
  * integration-config-change-apply-git.test.ts. No real sleep: the clock of
@@ -50,7 +59,7 @@ const { configCompiled, configVersionPaths, projects } = await import('@kortix/d
 const { db } = await import('../shared/db');
 const pathIndex = await import('../projects/config-volume/paths');
 const { fakePlatinum, workspaceWithVolume } = await import('./helpers/fake-config-volume');
-const { seedConfigWriters } = await import('./helpers/config-change-writers');
+const { seedConfigWriters, seedMemberWithout } = await import('./helpers/config-change-writers');
 const { applyConfigChange } = await import('../projects/config-source/apply-change');
 const { resetConfigSourceWarnings } = await import('../projects/config-source');
 const { ConfigBaseUnsupportedError, ConfigRemovesUnsupportedError, findConfigVolume, readConfigFile, reconcileConfigHead } = await import('../projects/config-volume');
@@ -59,6 +68,7 @@ const { readCompiledConfig, resetCompiledMemo } = await import('../projects/conf
 const triggers = await import('../projects/lib/config-convergence-triggers');
 const { loadProjectRow } = await import('../projects/lib/project-access');
 const { authorize } = await import('../iam/authorize');
+const { CONFIG_CHANGE_MAX_PATHS } = await import('@kortix/api-contract');
 type Actor = import('../iam/actor').Actor;
 
 const fake = fakePlatinum();
@@ -112,16 +122,16 @@ const FAKE_GITHUB_TOKEN = ['ghp', Array.from({ length: 36 }, (_, i) => 'aB3dE5gH
 let labels = 0;
 
 /**
- * A workspace served from its config volume (V1: the manifest, two agent
+ * A workspace served from its config volume (V1: `files`, or the manifest, two agent
  * prompts, an import file, a skill with a 0o755 script), with an owner, an
  * editor without `project.connector.write` and `project.config.automerge`, a
  * filer who also lacks `project.agent.write`, an agent writer who lacks
  * `project.file.write` instead, and a governed agent session.
  */
-async function workspace() {
+async function workspace(files?: Record<string, string>) {
   const label = `cvap-${++labels}`;
   const { projectId, cv } = await workspaceWithVolume(fake, label, {
-    [V1]: { 'kortix.yaml': MANIFEST, 'agents/a.md': 'Agent A.\n', 'agents/b.md': 'Agent B.\n', 'team/helper.yaml': HELPER, 'skills/tool/SKILL.md': 'Tool.\n', 'skills/tool/run.sh': RUN_SH },
+    [V1]: files ?? { 'kortix.yaml': MANIFEST, 'agents/a.md': 'Agent A.\n', 'agents/b.md': 'Agent B.\n', 'team/helper.yaml': HELPER, 'skills/tool/SKILL.md': 'Tool.\n', 'skills/tool/run.sh': RUN_SH },
   });
   fake.modesAt.set(V1, new Map([['skills/tool/run.sh', 0o755]]));
   await db.update(projects).set({ metadata: { experimental: { config_volume: true } } }).where(eq(projects.projectId, projectId));
@@ -163,6 +173,18 @@ function savedNothing(mark: number) {
   const since = writesSince(mark);
   expect(since.filter((x) => x.op === 'commit')).toEqual([]);
   for (const plan of since.filter((x) => x.op === 'plan')) expect(since.some((x) => x.op === 'cancel' && x.upload === plan.upload)).toBe(true);
+}
+
+/** Yields an immediate at a time (no clock) until a gate holds a Platinum call (`pending()`); throws when the write path settled first. */
+async function untilHeld(pending: () => number, settled: Promise<string>): Promise<void> {
+  let outcome: string | null = null;
+  void settled.then((how) => {
+    outcome = how;
+  });
+  while (pending() === 0) {
+    if (outcome) throw new Error(`the write path ${outcome} before a Platinum call was held`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 describe('two writers', () => {
@@ -424,6 +446,122 @@ describe('write rights per path', () => {
   });
 });
 
+describe('a config folder name, and a file over a folder', () => {
+  /** A version with root files named as two config folders, and no such folders. */
+  const FOLDER_NAMES = { 'kortix.yaml': MANIFEST, agents: 'A root file named agents.\n', skills: 'A root file named skills.\n' };
+  /** The stats of the change since `mark`, by path: one per changed path, never a listing of one. */
+  const statsSince = (mark: number) => fake.reads.slice(mark).filter((r) => r.route === 'stat').map((r) => `${r.path.replace(/^\//, '')}@${r.at}`);
+  const listedSince = (mark: number, path: string) => fake.reads.slice(mark).filter((r) => r.route === 'list' && r.path.replace(/^\//, '') === path);
+
+  test('the file `agents` takes project.agent.write and `skills` project.skill.write: a member with project.file.write only answers 403 naming each, nothing saved; the owner saves both', async () => {
+    const w = await workspace(FOLDER_NAMES);
+    const filesOnly = await seedMemberWithout(w.projectId, w.project.accountId, 'cvap', ['project.agent.write', 'project.skill.write']);
+    expect((await authorize(filesOnly, 'project.file.write', { type: 'project', id: w.projectId })).allowed).toBe(true);
+    const mark = fake.writes.length;
+    expect(await apply(w, filesOnly, change({ agents: 'Edited.\n' }))).toMatchObject({ status: 'refused', http_status: 403, action: 'project.agent.write' });
+    expect(await apply(w, filesOnly, change({ skills: 'Edited.\n' }))).toMatchObject({ status: 'refused', http_status: 403, action: 'project.skill.write' });
+    expect(writesSince(mark)).toEqual([]);
+    expect(headOf(w)).toBe(V1);
+    expect((await apply(w, w.owner, change({ agents: 'Edited.\n', skills: 'Edited.\n' }))).status).toBe('applied');
+    expect(new TextDecoder().decode(fileAtHead(w, 'agents') as Uint8Array)).toBe('Edited.\n');
+    expect(new TextDecoder().decode(fileAtHead(w, 'skills') as Uint8Array)).toBe('Edited.\n');
+  });
+
+  test('a remove of the file `skills` also takes project.agent.write: a member with project.skill.write but not project.agent.write answers 403 naming it, nothing saved', async () => {
+    const w = await workspace(FOLDER_NAMES);
+    expect((await authorize(w.filer, 'project.skill.write', { type: 'project', id: w.projectId })).allowed).toBe(true);
+    const mark = fake.writes.length;
+    expect(await apply(w, w.filer, change({}, { removes: ['skills'] }))).toMatchObject({ status: 'refused', http_status: 403, action: 'project.agent.write' });
+    expect(writesSince(mark)).toEqual([]);
+    expect(fileAtHead(w, 'skills')).toBe('A root file named skills.\n');
+  });
+
+  test('a file where the base holds a folder with files: 400 config_path_invalid naming it, nothing saved; the check reads the one stat per changed path, no listing', async () => {
+    const w = await workspace();
+    const mark = fake.writes.length;
+    const reads = fake.reads.length;
+    expect(await apply(w, w.owner, change({ agents: 'A file over the agents folder.\n' }))).toMatchObject({ status: 'refused', http_status: 400, code: 'config_path_invalid', paths: ['agents'] });
+    expect(statsSince(reads)).toEqual([`agents@${V1}`]);
+    expect(listedSince(reads, 'agents')).toEqual([]);
+    expect(await apply(w, w.owner, change({ 'skills/tool': 'A file over a skill folder.\n', 'agents/a.md': 'Edited.\n' }))).toMatchObject({
+      http_status: 400,
+      code: 'config_path_invalid',
+      paths: ['skills/tool'],
+    });
+    expect(writesSince(mark)).toEqual([]);
+    expect(fileAtHead(w, 'agents/a.md')).toBe('Agent A.\n');
+  });
+
+  test('a file under a path the version holds as a file: 400 config_path_invalid naming it, nothing saved; the same change that removes that file saves', async () => {
+    const w = await workspace(FOLDER_NAMES);
+    const mark = fake.writes.length;
+    expect(await apply(w, w.owner, change({ 'agents/x.md': 'Under the file agents.\n' }))).toMatchObject({
+      status: 'refused',
+      http_status: 400,
+      code: 'config_path_invalid',
+      paths: ['agents/x.md'],
+    });
+    expect(writesSince(mark)).toEqual([]);
+    expect(headOf(w)).toBe(V1);
+    // The file goes and the folder takes its name in one change.
+    const r = await apply(w, w.owner, change({ 'agents/x.md': 'Under the folder agents.\n' }, { removes: ['agents'] }));
+    expect(r.status).toBe('applied');
+    expect(fileAtHead(w, 'agents')).toBeNull();
+    expect(new TextDecoder().decode(fileAtHead(w, 'agents/x.md') as Uint8Array)).toBe('Under the folder agents.\n');
+  });
+
+  test('a file under more folders than one check may stat (500): 400 config_change_too_large before any of them is stat\'ed, nothing saved', async () => {
+    const w = await workspace();
+    // A file under 501 folders that V1 does not hold (`prompts` and 500 below it), so no compile listed or read
+    // them; 1,012 bytes, under the 1,024-byte path bound.
+    const deep = `prompts/${'d/'.repeat(CONFIG_CHANGE_MAX_PATHS)}x.md`;
+    const mark = fake.writes.length;
+    const reads = fake.reads.length;
+    expect(await apply(w, w.owner, change({ [deep]: 'Deep.\n' }))).toMatchObject({ status: 'refused', http_status: 400, code: 'config_change_too_large' });
+    expect(statsSince(reads).filter((s) => s !== `${deep}@${V1}`)).toEqual([]);
+    expect(writesSince(mark)).toEqual([]);
+  });
+
+  test('a file under exactly 500 folders the compile never read: each folder is stat\'ed once, and the change saves', async () => {
+    const w = await workspace();
+    // `prompts` and 499 folders below it: 500 folders V1 does not hold.
+    const deep = `prompts/${'e/'.repeat(CONFIG_CHANGE_MAX_PATHS - 1)}x.md`;
+    const reads = fake.reads.length;
+    expect((await apply(w, w.owner, change({ [deep]: 'At the bound.\n' }))).status).toBe('applied');
+    // The checks read version V1; a read after the save is at the new version.
+    const folderStats = statsSince(reads).filter((s) => s.endsWith(`@${V1}`) && s !== `${deep}@${V1}`);
+    expect(folderStats.length).toBe(CONFIG_CHANGE_MAX_PATHS);
+    expect(new Set(folderStats).size).toBe(CONFIG_CHANGE_MAX_PATHS);
+  });
+
+  test('a change that writes a file and a file under it: 400 config_path_invalid naming the outer one, nothing saved', async () => {
+    const w = await workspace();
+    const mark = fake.writes.length;
+    expect(await apply(w, w.owner, change({ 'prompts/guide': 'One.\n', 'prompts/guide/more.md': 'Two.\n' }))).toMatchObject({
+      http_status: 400,
+      code: 'config_path_invalid',
+      paths: ['prompts/guide'],
+    });
+    expect(writesSince(mark)).toEqual([]);
+  });
+
+  test('a file over an empty folder (a sandbox mkdir leaves one): 400 config_path_invalid too, nothing saved', async () => {
+    const w = await workspace();
+    fake.emptyFolders.push('agents/drafts');
+    try {
+      const mark = fake.writes.length;
+      expect(await apply(w, w.owner, change({ 'agents/drafts': 'A file over an empty folder.\n' }))).toMatchObject({
+        http_status: 400,
+        code: 'config_path_invalid',
+        paths: ['agents/drafts'],
+      });
+      expect(writesSince(mark)).toEqual([]);
+    } finally {
+      fake.emptyFolders.length = 0;
+    }
+  });
+});
+
 describe('file mode', () => {
   test('a 0o755 skill script rewritten stays 0o755; a new file is 0o644', async () => {
     const w = await workspace();
@@ -561,6 +699,136 @@ describe('a merge pending on the volume', () => {
     expect(sleeps).toEqual([250, 500, 1000, 2000, 1250]);
     expect(writesSince(mark).filter((x) => x.op === 'plan').length).toBe(2);
     expect(versionIds(w)).toEqual([V1]);
+  });
+});
+
+describe('the guard (a restore\'s scope)', () => {
+  test('another write moves a guarded path between plan and commit: 409 config_conflict naming it, nothing saved', async () => {
+    const w = await workspace();
+    let other: string | null = null;
+    fake.beforeCommit = (volumeId) => {
+      if (other) return;
+      other = fake.land(volumeId, { 'agents/b.md': 'Agent B, moved by another write.\n' });
+    };
+    const mark = fake.writes.length;
+    const r = await applyConfigChange(w.owner, w.project, change({ 'agents/a.md': 'Agent A, restored.\n' }), { now: NOW, guard: { paths: ['agents/b.md'] } });
+    expect(r).toMatchObject({ status: 'refused', http_status: 409, code: 'config_conflict', files: ['agents/b.md'] });
+    // The one commit Platinum refused with head_moved; no retry was sent.
+    expect(commitOutcomes(mark)).toEqual(['head_moved']);
+    expect(headOf(w)).toBe(other!);
+    expect(fileAtHead(w, 'agents/a.md')).toBe('Agent A.\n');
+  });
+
+  test('another write moves a path the guard does not list: the retry saves on the new head', async () => {
+    const w = await workspace();
+    let other: string | null = null;
+    fake.beforeCommit = (volumeId) => {
+      if (other) return;
+      other = fake.land(volumeId, { 'team/helper.yaml': HELPER.replace('helper', 'helper2') });
+    };
+    const r = await applyConfigChange(w.owner, w.project, change({ 'agents/a.md': 'Agent A, restored.\n' }), { now: NOW, guard: { paths: ['agents/b.md'] } });
+    expect(r).toMatchObject({ status: 'applied', noop: false });
+    expect(new TextDecoder().decode(fileAtHead(w, 'agents/a.md') as Uint8Array)).toBe('Agent A, restored.\n');
+  });
+
+  test('every config path: another write adds one: 409 config_conflict naming it; workspace content and a path `except` names do not count', async () => {
+    const w = await workspace();
+    let other: string | null = null;
+    fake.beforeCommit = (volumeId) => {
+      if (other) return;
+      other = fake.land(volumeId, { 'prompts/added.md': 'Added.\n', 'memory/note.md': 'A note.\n', 'agents/b.md': 'Agent B, moved by another write.\n' });
+    };
+    const except = (path: string) => path === 'agents/b.md';
+    const r = await applyConfigChange(w.owner, w.project, change({ 'agents/a.md': 'Agent A, restored.\n' }), { now: NOW, guard: { all: true, except } });
+    expect(r).toMatchObject({ status: 'refused', http_status: 409, code: 'config_conflict', files: ['prompts/added.md'] });
+    expect(headOf(w)).toBe(other!);
+  });
+
+  test('every config path: another write moves only workspace content and a path `except` names: the retry saves on the new head', async () => {
+    const w = await workspace();
+    let other: string | null = null;
+    fake.beforeCommit = (volumeId) => {
+      if (other) return;
+      other = fake.land(volumeId, { 'memory/note.md': 'A note.\n', 'agents/b.md': 'Agent B, moved by another write.\n' });
+    };
+    const except = (path: string) => path === 'agents/b.md';
+    const r = await applyConfigChange(w.owner, w.project, change({ 'agents/a.md': 'Agent A, restored.\n' }), { now: NOW, guard: { all: true, except } });
+    expect(r).toMatchObject({ status: 'applied', noop: false });
+    expect(new TextDecoder().decode(fileAtHead(w, 'agents/a.md') as Uint8Array)).toBe('Agent A, restored.\n');
+  });
+
+  test("the request's signal aborts while the guard's diff is in flight: the diff stops at once, the write path throws, no second save is sent", async () => {
+    const w = await workspace();
+    const stop = new AbortController();
+    const hold: { gate: ReturnType<typeof fake.gate> | null } = { gate: null };
+    fake.beforeCommit = (volumeId) => {
+      if (hold.gate) return;
+      fake.land(volumeId, { 'team/helper.yaml': HELPER.replace('helper', 'helper2') });
+      // The commit answers head_moved; the gate holds the guard's diff between the base and the new head.
+      hold.gate = fake.gate(/^diff /, { volume: w.volumeId });
+    };
+    const mark = fake.writes.length;
+    const r = applyConfigChange(w.owner, w.project, change({ 'agents/a.md': 'Agent A, restored.\n' }), { now: NOW, guard: { paths: ['agents/b.md'] }, signal: stop.signal });
+    const settled = r.then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    try {
+      await untilHeld(() => hold.gate?.pending() ?? 0, settled);
+      stop.abort(new Error('synthetic: the request answered at its deadline'));
+      // The held diff stopped with the signal: none is left in flight.
+      expect(hold.gate!.pending()).toBe(0);
+      await expect(r).rejects.toMatchObject({ code: 'drive_storage_unavailable' });
+      expect(commitOutcomes(mark)).toEqual(['head_moved']);
+      expect(fileAtHead(w, 'agents/a.md')).toBe('Agent A.\n');
+    } finally {
+      hold.gate?.release();
+    }
+  });
+});
+
+describe("the request's signal", () => {
+  test('it aborts while the checks read: the held read stops at once, the write path throws, no plan is sent', async () => {
+    const w = await workspace();
+    const stop = new AbortController();
+    // The gate holds the checks' first listing at the base (the compile's); every read before the save takes the signal.
+    const gate = fake.gate(/^list /, { volume: w.volumeId });
+    const mark = fake.writes.length;
+    try {
+      const r = applyConfigChange(w.owner, w.project, change({ 'agents/a.md': 'Agent A, edited.\n' }), { now: NOW, signal: stop.signal });
+      const settled = r.then(
+        () => 'resolved',
+        () => 'rejected',
+      );
+      await untilHeld(() => gate.pending(), settled);
+      stop.abort(new Error('synthetic: the request answered at its deadline'));
+      // The held listing stopped with the signal, not with a release: none is left in flight.
+      expect(gate.pending()).toBe(0);
+      await expect(r).rejects.toMatchObject({ code: 'drive_storage_unavailable' });
+      expect(writesSince(mark)).toEqual([]);
+      expect(headOf(w)).toBe(V1);
+    } finally {
+      gate.release();
+    }
+  });
+
+  test('a signal that never aborts changes nothing: the change saves', async () => {
+    const w = await workspace();
+    const r = await applyConfigChange(w.owner, w.project, change({ 'agents/a.md': 'Agent A, edited.\n' }), { now: NOW, signal: new AbortController().signal });
+    expect(r).toMatchObject({ status: 'applied', noop: false });
+    expect(new TextDecoder().decode(fileAtHead(w, 'agents/a.md') as Uint8Array)).toBe('Agent A, edited.\n');
+  });
+});
+
+describe('noop in the outcome', () => {
+  test('a change that saves a version: noop false; the same change again, which Platinum answers noop: noop true with the head', async () => {
+    const w = await workspace();
+    fake.noopWhenUnchanged = true;
+    const first = await apply(w, w.owner, change({ 'agents/a.md': 'Agent A, twice.\n' }));
+    if (first.status !== 'applied') throw new Error(JSON.stringify(first));
+    expect(first.noop).toBe(false);
+    const again = await apply(w, w.owner, change({ 'agents/a.md': 'Agent A, twice.\n' }, { base: first.version.id }));
+    expect(again).toMatchObject({ status: 'applied', noop: true, version: { id: first.version.id } });
   });
 });
 

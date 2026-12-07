@@ -30,6 +30,7 @@ import type {
   BotInboxItem,
   BotMember,
   BotRun,
+  BotRunStep,
   BotStatus,
   BotUpdateInput,
 } from '@kortix/api-contract';
@@ -83,7 +84,7 @@ export interface BotActor {
   sessionBound?: boolean;
 }
 
-export type BotErrorCode = 'bot_not_found' | 'bot_forbidden' | 'bot_invalid';
+export type BotErrorCode = 'bot_not_found' | 'bot_forbidden' | 'bot_invalid' | 'imessage_unavailable';
 
 export class BotError extends Error {
   constructor(
@@ -131,8 +132,8 @@ async function withMembers(row: BotRow): Promise<MemberedBot> {
   return { ...row, members: await loadBotMembers(row.botId) };
 }
 
-/** The Bot, visible to the caller, or `404`. */
-async function visibleBot(projectId: string, botId: string, actor: BotActor): Promise<MemberedBot> {
+/** The Bot, visible to the caller, or `404`. Also read by imessage.ts. */
+export async function visibleBot(projectId: string, botId: string, actor: BotActor): Promise<MemberedBot> {
   const found = await loadBot(projectId, botId);
   const row = found ? await withMembers(found) : null;
   if (!row || !botVisible(row, actor, row.members)) throw notFound();
@@ -145,7 +146,8 @@ async function configurableBot(projectId: string, botId: string, actor: BotActor
   return row;
 }
 
-async function usableBot(projectId: string, botId: string, actor: BotActor): Promise<MemberedBot> {
+/** The Bot the caller may use, or `404`/`403`. Also read by imessage.ts. */
+export async function usableBot(projectId: string, botId: string, actor: BotActor): Promise<MemberedBot> {
   const row = await visibleBot(projectId, botId, actor);
   if (!botAccess(row, actor, row.members).use) {
     throw forbidden(row.archivedAt ? 'This Bot is archived.' : 'Only the owner and the members of this private Bot can use it.');
@@ -243,6 +245,7 @@ function serializeRun(row: typeof botRuns.$inferSelect): BotRun {
     status: row.status as BotRun['status'],
     created_at: row.createdAt.toISOString(),
     finished_at: row.finishedAt?.toISOString() ?? null,
+    steps: row.steps ?? [],
   };
 }
 
@@ -702,6 +705,30 @@ export async function listBotRuns(project: ProjectRow, actor: BotActor, botId: s
   return rows
     .filter((row) => row.requestedByUserId === actor.userId || row.trigger === 'chat' || (row.spaceId !== null && seen.has(row.spaceId)))
     .map(serializeRun);
+}
+
+/**
+ * A Bot task's session writes its plan (`PUT …/sessions/:id/plan`): the whole
+ * list, replacing the last one, so the Bot's chat and task bar show each step
+ * and its state. Only the task's own session writes it, with its own token;
+ * the Bot chat run has no plan. 403 `bot_forbidden` for any other caller,
+ * 404 `bot_not_found` when the session is no task of a Bot in this project.
+ */
+export async function setBotRunPlan(project: ProjectRow, actor: BotActor, sessionId: string, steps: BotRunStep[]): Promise<BotRun> {
+  if (actor.sessionId !== sessionId) throw forbidden("Only the task's own session writes its plan.");
+  const [row] = await db
+    .update(botRuns)
+    .set({ steps: steps.map((step) => ({ title: step.title, status: step.status })) })
+    .where(
+      and(
+        eq(botRuns.sessionId, sessionId),
+        ne(botRuns.trigger, 'chat'),
+        inArray(botRuns.botId, db.select({ botId: bots.botId }).from(bots).where(eq(bots.projectId, project.projectId))),
+      ),
+    )
+    .returning();
+  if (!row) throw new BotError(404, 'bot_not_found', 'This session is not a task of a Bot.');
+  return serializeRun(row);
 }
 
 async function visibleSpaceIds(projectId: string, actor: BotActor, spaceIds: string[]): Promise<Set<string>> {

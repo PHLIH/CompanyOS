@@ -29,7 +29,7 @@
  * throw into a caller.
  */
 
-import { requiresTls } from '@kortix/db';
+import { requiresTls, supabaseTls } from '@kortix/db';
 import postgres from 'postgres';
 import { config } from '../config';
 import { PG_BROADCAST_POOL_MAX } from './database-capacity';
@@ -425,13 +425,17 @@ export async function startConfigBaseMoveBroadcast(): Promise<boolean> {
   const previous = hot.__kortixPgBroadcastStop;
   hot.__kortixPgBroadcastStop = stopConfigBaseMoveBroadcast;
   if (previous && previous !== stopConfigBaseMoveBroadcast) await previous();
+  let sql: ReturnType<typeof postgres> | null = null;
   try {
-    const sql = postgres(config.DATABASE_URL, {
-      ...(requiresTls(config.DATABASE_URL) ? { ssl: 'require' as const } : {}),
+    sql = postgres(config.DATABASE_URL, {
+      ...(requiresTls(config.DATABASE_URL) ? { ssl: supabaseTls() } : {}),
       max: PG_BROADCAST_POOL_MAX,
-      // A subscription connection runs no statements of its own, so the
-      // request pool's statement timeout would only be a way to lose it.
-      idle_timeout: 0,
+      // This pool only sends NOTIFY; postgres.js holds the LISTEN on its own
+      // connection, which never idles out whatever this says. 0 kept the
+      // NOTIFY connection open for the life of the task, one connection per
+      // task the capacity budget does not count. It now closes after 30 s idle,
+      // as the request pool's do, and reopens on the next NOTIFY.
+      idle_timeout: 30,
       connect_timeout: 10,
       prepare: false,
       onnotice: () => {},
@@ -456,6 +460,14 @@ export async function startConfigBaseMoveBroadcast(): Promise<boolean> {
     );
     return true;
   } catch (error) {
+    // End the client that failed. postgres.js keeps a LISTEN client that has
+    // registered a channel reconnecting on its own after its first connect
+    // failed (about 130 attempts a second against a pooler that refused it),
+    // and it keeps the first connection it gets, forever: `idle_timeout` 0.
+    // Abandoned, one such client per retry below took every slot a session
+    // pooler freed. Dev, 2026-12-07: two API tasks held all 50 slots of the
+    // dev database pooler until they were stopped.
+    await sql?.end({ timeout: 0 }).catch(() => {});
     // A transaction pooler multiplexes connections and cannot hold a LISTEN.
     // Say so once; the TTL is the backstop.
     console.warn(

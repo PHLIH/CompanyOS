@@ -192,7 +192,6 @@
     "./internal/lib/use-permission",
     "./internal/lib/use-project-can",
     "./internal/lib/utils/clipboard",
-    "./internal/lib/utils/download",
     "./internal/lib/utils/file-utils",
     "./internal/lib/utils/focus-without-scroll",
     "./internal/lib/utils/sandbox-proxy",

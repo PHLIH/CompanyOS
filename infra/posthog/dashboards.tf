@@ -30,6 +30,17 @@ locals {
   # screen_ready measured from the browser's navigation start (a full page load).
   screen_load = [{ key = "navigation", value = ["load"], operator = "exact", type = "event" }]
   tags        = ["kortix", "terraform"]
+  # A scroll story page, /stories/<slug>, with or without a locale prefix. Not the /stories index.
+  story_page = [{ key = "$pathname", value = "^/([a-z]{2}/)?stories/[a-z0-9-]+/?$", operator = "regex", type = "event" }]
+  # A button on a story or on the index: source story-<slug>-bar|end or stories-bar.
+  story_button = [{ key = "source", value = "^stor(y|ies)-", operator = "regex", type = "event" }]
+  story_progress = { for p in [25, 50, 75, 100] : p => {
+    kind        = "EventsNode"
+    event       = "story_progress"
+    name        = "story_progress"
+    custom_name = p == 100 ? "Last frame (100%)" : "${p}%"
+    properties  = [{ key = "percent", value = [tostring(p)], operator = "exact", type = "event" }]
+  } }
 
   dashboards = {
     activation = {
@@ -1410,6 +1421,205 @@ locals {
                 { kind = "EventsNode", event = "user_signed_up", name = "user_signed_up" },
               ]
               funnelsFilter = { funnelVizType = "steps", funnelWindowInterval = 7, funnelWindowIntervalUnit = "day" }
+            }
+          }
+        },
+      ]
+    }
+
+    stories = {
+      name        = "Kortix · Stories"
+      description = "The scroll stories at /stories/<slug>: who comes, how far they scroll, and what they press."
+      intro       = "## Stories\nThe scroll stories (`/stories/<slug>`), one ad landing page each. `story_progress` marks 25, 50 and 75 percent of the way to the last frame, and 100 when the last frame with both buttons shows. Buttons carry `source` = `story-<slug>-bar` (top bar) or `story-<slug>-end` (last frame). Start for free is `cta_signup_clicked`, Book a call is `demo_opened`, then `demo_requested` and `demo_booked`. Production only; the web reports on kortix.com."
+      insights = [
+        {
+          key         = "at_a_glance"
+          name        = "Stories at a glance (30 days)"
+          description = "Per story: unique visitors, how many reached half and the last frame, and how many pressed each button, requested a demo and booked a call."
+          query = {
+            kind = "DataTableNode"
+            source = {
+              kind    = "HogQLQuery"
+              filters = { filterTestAccounts = true, dateRange = local.last_30d }
+              query   = <<-SQL
+                SELECT
+                  extract(properties.$pathname, '/stories/([a-z0-9-]+)') AS story,
+                  uniqIf(person_id, event = '$pageview') AS visitors,
+                  uniqIf(person_id, event = 'story_progress' AND toString(properties.percent) = '50') AS reached_half,
+                  uniqIf(person_id, event = 'story_progress' AND toString(properties.percent) = '100') AS reached_end,
+                  round(100 * reached_end / nullIf(visitors, 0), 1) AS end_pct,
+                  uniqIf(person_id, event = 'cta_signup_clicked') AS start_clicks,
+                  uniqIf(person_id, event = 'demo_opened') AS call_clicks,
+                  uniqIf(person_id, event = 'demo_requested') AS demo_requests,
+                  uniqIf(person_id, event = 'demo_booked') AS calls_booked
+                FROM events
+                WHERE {filters}
+                  AND event IN ('$pageview', 'story_progress', 'cta_signup_clicked', 'demo_opened', 'demo_requested', 'demo_booked')
+                  AND match(properties.$pathname, '^/([a-z]{2}/)?stories/[a-z0-9-]+/?$')
+                GROUP BY story
+                ORDER BY visitors DESC
+              SQL
+            }
+          }
+        },
+        {
+          key         = "visitors"
+          name        = "Story visitors per day"
+          description = "Unique visitors per day on each story page."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series             = [{ kind = "EventsNode", event = "$pageview", name = "$pageview", math = "dau", properties = local.story_page }]
+              breakdownFilter    = { breakdown = "$pathname", breakdown_type = "event" }
+            }
+          }
+        },
+        {
+          key         = "depth"
+          name        = "How far people scroll, per story"
+          description = "Story page → 25% → 50% → 75% → last frame, within one hour, split by story."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "FunnelsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series = concat(
+                [{ kind = "EventsNode", event = "$pageview", name = "$pageview", custom_name = "Story page", properties = local.story_page }],
+                [for p in [25, 50, 75, 100] : local.story_progress[p]],
+              )
+              breakdownFilter = { breakdown = "$pathname", breakdown_type = "event" }
+              funnelsFilter   = { funnelVizType = "steps", funnelWindowInterval = 1, funnelWindowIntervalUnit = "hour" }
+            }
+          }
+        },
+        {
+          key         = "depth_device"
+          name        = "How far people scroll, phone vs desktop"
+          description = "The same funnel, split by device type: a story that loses phones and keeps desktops needs a phone fix."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "FunnelsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series = concat(
+                [{ kind = "EventsNode", event = "$pageview", name = "$pageview", custom_name = "Story page", properties = local.story_page }],
+                [for p in [25, 50, 75, 100] : local.story_progress[p]],
+              )
+              breakdownFilter = { breakdown = "$device_type", breakdown_type = "event" }
+              funnelsFilter   = { funnelVizType = "steps", funnelWindowInterval = 1, funnelWindowIntervalUnit = "hour" }
+            }
+          }
+        },
+        {
+          key         = "buttons"
+          name        = "Button presses by story and spot"
+          description = "Start for free (cta_signup_clicked) and Book a call (demo_opened) per button, last 30 days. -bar is the top bar, -end the last frame."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series = [
+                { kind = "EventsNode", event = "cta_signup_clicked", name = "cta_signup_clicked", math = "total", custom_name = "Start for free", properties = local.story_button },
+                { kind = "EventsNode", event = "demo_opened", name = "demo_opened", math = "total", custom_name = "Book a call", properties = local.story_button },
+              ]
+              breakdownFilter = { breakdown = "source", breakdown_type = "event" }
+              trendsFilter    = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "demo_funnel"
+          name        = "Book a call: opened → requested → booked"
+          description = "From a story button: the demo form opened, the form was stored, a call was booked in the calendar. Within one day, split by button."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "FunnelsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_90d
+              series = [
+                { kind = "EventsNode", event = "demo_opened", name = "demo_opened", properties = local.story_button },
+                { kind = "EventsNode", event = "demo_requested", name = "demo_requested", properties = local.story_button },
+                { kind = "EventsNode", event = "demo_booked", name = "demo_booked", properties = local.story_button },
+              ]
+              breakdownFilter = { breakdown = "source", breakdown_type = "event" }
+              funnelsFilter   = { funnelVizType = "steps", funnelWindowInterval = 1, funnelWindowIntervalUnit = "day" }
+            }
+          }
+        },
+        {
+          key         = "signup_funnel"
+          name        = "Story visitor → signup (7-day window)"
+          description = "Visitors of a story who created an account within 7 days, split by the story they saw. A sign-up through Google before the visitor accepted cookies can lose the link to the visit."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "FunnelsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series = [
+                { kind = "EventsNode", event = "$pageview", name = "$pageview", custom_name = "Story page", properties = local.story_page },
+                { kind = "EventsNode", event = "user_signed_up", name = "user_signed_up" },
+              ]
+              breakdownFilter = { breakdown = "$pathname", breakdown_type = "event" }
+              funnelsFilter   = { funnelVizType = "steps", funnelWindowInterval = 7, funnelWindowIntervalUnit = "day" }
+            }
+          }
+        },
+        {
+          key         = "first_touch_signups"
+          name        = "Signups whose first page was a story"
+          description = "user_signed_up per week, split by the person's first page ($initial_pathname), for people who landed on a story."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_90d
+              interval           = "week"
+              series             = [{ kind = "EventsNode", event = "user_signed_up", name = "user_signed_up", math = "total" }]
+              properties         = [{ key = "$initial_pathname", value = "^/([a-z]{2}/)?stories", operator = "regex", type = "person" }]
+              breakdownFilter    = { breakdown = "$initial_pathname", breakdown_type = "person" }
+            }
+          }
+        },
+        {
+          key         = "utm_source"
+          name        = "Story visitors by UTM source"
+          description = "Unique story visitors in the last 30 days, split by utm_source (the ad platform or channel)."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series             = [{ kind = "EventsNode", event = "$pageview", name = "$pageview", math = "dau", properties = local.story_page }]
+              breakdownFilter    = { breakdown = "utm_source", breakdown_type = "event" }
+              trendsFilter       = { display = "ActionsBarValue" }
+            }
+          }
+        },
+        {
+          key         = "utm_campaign"
+          name        = "Story visitors by UTM campaign"
+          description = "Unique story visitors in the last 30 days, split by utm_campaign (one per ad campaign)."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              series             = [{ kind = "EventsNode", event = "$pageview", name = "$pageview", math = "dau", properties = local.story_page }]
+              breakdownFilter    = { breakdown = "utm_campaign", breakdown_type = "event" }
+              trendsFilter       = { display = "ActionsBarValue" }
             }
           }
         },

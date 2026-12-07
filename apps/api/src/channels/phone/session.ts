@@ -109,6 +109,8 @@ export async function handlePhoneEvent(event: IntegrationEvent, run: { finalAtte
         createClaim: `phone:threadcreate:${data.number}:${data.from}`,
       },
       followUp: phoneEnvelope(data),
+      // A text or call comes from outside the workspace: the session reads it as untrusted.
+      senderTrust: 'untrusted',
       files: mediaFiles(data),
       plan: () => planPhoneSession(projectId, account!, data),
     },

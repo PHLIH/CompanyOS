@@ -40,6 +40,8 @@ export interface PlatinumBrowser {
   id: string;
   status: string;
   created_at?: string;
+  /** From the create to the browser's hand-out (its ready mark); null until then. */
+  started_in_ms?: number | null;
   /** The browser's sandbox: the id Platinum's billing events name. */
   sandbox_id?: string | null;
   cdp_url?: string;
@@ -124,6 +126,15 @@ export function replicating(error: unknown): error is BrowserPlatformError {
   return error.details.state === 'replicating' || (error.details.state === undefined && /being copied/.test(error.message));
 }
 
+/**
+ * Platinum asks for a retry: a create refused while its browser image is set up after a release
+ * (`503 browser_template_unavailable`, "try again in a minute"), or another 503 that names when to
+ * retry. Nothing was made; the same create succeeds later.
+ */
+export function retryLater(error: unknown): error is BrowserPlatformError {
+  return error instanceof BrowserPlatformError && error.status === 503 && (error.code === 'browser_template_unavailable' || error.details.retryAfterS !== undefined);
+}
+
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 /** Statuses of a browser that still exists and may run again. */
@@ -144,25 +155,105 @@ export function setPlatinumBrowsersFetchForTests(fn: Fetch | null): void {
   fakeTransport = fn !== null;
 }
 
+// ── a browser's own region ───────────────────────────────────────────────────
+//
+// PLATINUM_API_URL is Platinum's global API. It forwards a call about a browser in another region to
+// that region's control plane: one more hop (from us-east, about 0.2 to 0.7 s a call). A browser's
+// calls (`/v1/browsers/<id>...`: its CDP URL, status, captcha, handoff, live link, files, delete) go
+// to `https://<region>.<global host>` instead, the same key, once an answer named its region and that
+// region has an API host of its own (REGIONAL_API_REGIONS); the global API serves the others. Creates
+// stay on the global API: one call per browser, and a create retried elsewhere could make two.
+
+/** The region of each browser an answer named, newest last. */
+// replica-local: a replica that has not seen a browser's answer sends its calls to the global API,
+// which forwards them: the same result, one hop slower.
+const browserRegions = new Map<string, string>();
+const BROWSER_REGIONS_MAX = 10_000;
+/** A region whose host did not answer: its browsers use the global API until then. */
+// replica-local: each replica finds an unreachable regional API on its own first call and falls back.
+const regionDownUntil = new Map<string, number>();
+const REGION_DOWN_MS = 10 * 60_000;
+const REGION_LABEL = /^[a-z]{2,10}(?:-[a-z0-9]{1,20}){1,3}$/;
+/**
+ * The regions that have an API host of their own, `https://<region>.<global host>`. The global API
+ * serves every other region itself (eu-west has no host of its own), so a browser there stays on it.
+ */
+const REGIONAL_API_REGIONS: ReadonlySet<string> = new Set(['us-east']);
+
+function rememberRegion(id: unknown, region: unknown): void {
+  if (typeof id !== 'string' || !id.startsWith('brw_') || typeof region !== 'string' || !REGION_LABEL.test(region)) return;
+  browserRegions.delete(id);
+  browserRegions.set(id, region);
+  if (browserRegions.size > BROWSER_REGIONS_MAX) browserRegions.delete(browserRegions.keys().next().value!);
+}
+
+/** A browser answer, or a list of them: remember each one's region. */
+function rememberRegions(parsed: unknown): void {
+  if (!parsed || typeof parsed !== 'object') return;
+  const record = parsed as { id?: unknown; region?: unknown; rows?: unknown };
+  rememberRegion(record.id, record.region);
+  if (Array.isArray(record.rows)) for (const row of record.rows) if (row && typeof row === 'object') rememberRegion((row as { id?: unknown }).id, (row as { region?: unknown }).region);
+}
+
+/** The regional API for a browser's calls, or null for the global one. */
+function regionalBase(global: string, path: string): { base: string; region: string; browserId: string } | null {
+  const browserId = /^\/v1\/browsers\/(brw_[A-Za-z0-9]+)/.exec(path)?.[1];
+  const region = browserId ? browserRegions.get(browserId) : undefined;
+  if (!browserId || !region || !REGIONAL_API_REGIONS.has(region) || (regionDownUntil.get(region) ?? 0) > Date.now()) return null;
+  const url = new URL(global);
+  if (url.hostname.startsWith(`${region}.`)) return null;
+  return { base: `${url.protocol}//${region}.${url.host}${url.pathname.replace(/\/+$/, '')}`, region, browserId };
+}
+
+/** Tests start with no region remembered. */
+export function resetBrowserRegionsForTests(): void {
+  browserRegions.clear();
+  regionDownUntil.clear();
+}
+
 async function call<T>(
   method: string,
   path: string,
   body?: unknown,
-  opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[] } = {},
+  opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[]; raw?: Uint8Array<ArrayBuffer>; bytes?: boolean } = {},
 ): Promise<{ status: number; body: T }> {
-  const base = (config.PLATINUM_API_URL || '').replace(/\/+$/, '');
+  const global = (config.PLATINUM_API_URL || '').replace(/\/+$/, '');
   const key = config.PLATINUM_API_KEY || '';
-  if (!base || !key) throw new BrowserPlatformError('Platinum is not configured', 503, 'browsers_not_configured');
+  if (!global || !key) throw new BrowserPlatformError('Platinum is not configured', 503, 'browsers_not_configured');
   await awaitPlatinumWriteSlot(method);
+  const regional = method === 'POST' && path === '/v1/browsers' ? null : regionalBase(global, path);
+  if (regional) {
+    try {
+      return await send<T>(regional.base, method, path, body, key, opts);
+    } catch (error) {
+      // Not reached at all (DNS, connect): the call never ran there, so the global API takes it.
+      if (error instanceof BrowserPlatformError && error.code === 'platinum_unreachable') regionDownUntil.set(regional.region, Date.now() + REGION_DOWN_MS);
+      // Not there: the region was wrong or the browser moved; the global API finds it.
+      else if (error instanceof BrowserPlatformError && error.status === 404) browserRegions.delete(regional.browserId);
+      else throw error;
+    }
+  }
+  return send<T>(global, method, path, body, key, opts);
+}
+
+async function send<T>(
+  base: string,
+  method: string,
+  path: string,
+  body: unknown,
+  key: string,
+  opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[]; raw?: Uint8Array<ArrayBuffer>; bytes?: boolean },
+): Promise<{ status: number; body: T }> {
   const headers: Record<string, string> = { Authorization: `Bearer ${key}`, 'User-Agent': 'kortix-api/browser-connector' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.raw) headers['Content-Type'] = 'application/octet-stream';
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
   let res: Response;
   try {
     res = await fetchImpl(`${base}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: opts.raw ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
   } catch (error) {
@@ -173,6 +264,7 @@ async function call<T>(
       timedOut ? 'platinum_timeout' : 'platinum_unreachable',
     );
   }
+  if (opts.bytes && res.ok) return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) as T };
   const text = await res.text();
   let parsed: unknown = null;
   try {
@@ -190,6 +282,7 @@ async function call<T>(
       ...(retryAfterS !== undefined ? { retryAfterS } : {}),
     });
   }
+  rememberRegions(parsed);
   return { status: res.status, body: parsed as T };
 }
 
@@ -243,17 +336,21 @@ export async function createBrowser(input: CreateBrowserInput): Promise<Platinum
   };
   // Optional create fields a Platinum may refuse: `captcha` (not granted to the org, no solver set up,
   // or older than the field) and `mode: "auto"` (not granted, or older). The create is retried without
-  // the refused field and the refusal is remembered, so later creates do not ask first. A refusal comes
-  // before Platinum makes anything, so the same Idempotency-Key is free for the retry.
+  // the refused field. A refusal Platinum repeats is remembered for a while, so later creates do not ask
+  // first; an answer that shows the field granted forgets it. A refusal comes before Platinum makes
+  // anything, so the same Idempotency-Key is free for the retry.
   let fields = input.fields;
   for (const field of OPTIONAL_FIELDS) if (field.asked(fields) && field.refusedUntil > Date.now()) fields = field.strip(fields);
   for (;;) {
     try {
-      return await post(fields);
+      const browser = await post(fields);
+      for (const field of OPTIONAL_FIELDS) if (field.granted?.(browser)) field.refusedUntil = 0;
+      return browser;
     } catch (error) {
       const field = OPTIONAL_FIELDS.find((f) => f.asked(fields) && f.refused(error));
       if (!field) throw error;
-      field.refusedUntil = Date.now() + REFUSAL_MEMO_MS;
+      const memoMs = field.memoMs(error);
+      if (memoMs > 0) field.refusedUntil = Date.now() + memoMs;
       fields = field.strip(fields);
     }
   }
@@ -266,11 +363,12 @@ export async function createBrowser(input: CreateBrowserInput): Promise<Platinum
  */
 export function captchaRefused(error: unknown): boolean {
   if (!(error instanceof BrowserPlatformError)) return false;
-  return (
-    (error.status === 403 && error.code === 'captcha_solving_not_enabled') ||
-    (error.status === 503 && error.code === 'captcha_solving_unavailable') ||
-    (error.status === 400 && /unrecognized key[^"]*"captcha"/i.test(error.message))
-  );
+  return captchaNotGranted(error) || (error.status === 503 && error.code === 'captcha_solving_unavailable');
+}
+
+/** The captcha refusals Platinum repeats until an operator changes something: not granted, or an older Platinum. */
+function captchaNotGranted(error: BrowserPlatformError): boolean {
+  return (error.status === 403 && error.code === 'captcha_solving_not_enabled') || (error.status === 400 && /unrecognized key[^"]*"captcha"/i.test(error.message));
 }
 function withoutCaptcha(fields: Record<string, unknown>): Record<string, unknown> {
   const { captcha: _captcha, ...rest } = fields;
@@ -322,17 +420,34 @@ function withoutAuto(fields: Record<string, unknown>): Record<string, unknown> {
   return rest;
 }
 
-/** How long a refusal is remembered, so every create does not ask again first. */
+/** How long a refusal of `mode: "auto"` is remembered, so every create does not ask again first. */
 const REFUSAL_MEMO_MS = 10 * 60_000;
+/**
+ * A captcha refusal is remembered for a minute at most, and only one Platinum repeats (not granted,
+ * or an older Platinum): an org's grant can come at any moment, and solving must not stay off for
+ * 10 minutes after it, nor after one passing refusal (no solver this instant: only that create goes without).
+ */
+export const CAPTCHA_REFUSAL_MEMO_MS = 60_000;
 /** The create fields Platinum may refuse, and until when a refusal of each is remembered. */
 const OPTIONAL_FIELDS: Array<{
   asked: (fields: Record<string, unknown>) => boolean;
   refused: (error: unknown) => boolean;
   strip: (fields: Record<string, unknown>) => Record<string, unknown>;
+  /** How long this refusal is remembered; 0: only this create goes without the field. */
+  memoMs: (error: unknown) => number;
+  /** A create answer that shows the field granted: the refusal is forgotten. */
+  granted?: (browser: PlatinumBrowser) => boolean;
   refusedUntil: number;
 }> = [
-  { asked: (f) => f.captcha !== undefined, refused: captchaRefused, strip: withoutCaptcha, refusedUntil: 0 },
-  { asked: (f) => f.mode === 'auto', refused: autoRefused, strip: withoutAuto, refusedUntil: 0 },
+  {
+    asked: (f) => f.captcha !== undefined,
+    refused: captchaRefused,
+    strip: withoutCaptcha,
+    memoMs: (error) => (error instanceof BrowserPlatformError && captchaNotGranted(error) ? CAPTCHA_REFUSAL_MEMO_MS : 0),
+    granted: (browser) => browser.captcha?.solve === 'auto',
+    refusedUntil: 0,
+  },
+  { asked: (f) => f.mode === 'auto', refused: autoRefused, strip: withoutAuto, memoMs: () => REFUSAL_MEMO_MS, refusedUntil: 0 },
 ];
 /** Tests start with no refusal remembered. */
 export function resetCreateRefusalsForTests(): void {
@@ -400,9 +515,70 @@ export async function saveProfile(browserId: string, profileId: string): Promise
  * Resume a paused browser (an idle timeout paused it) and wait up to `timeoutMs`
  * for Chromium. A browser already running answers as it is.
  */
+/** A file in a browser, as Platinum's files API lists it (GET /v1/browsers/:id/downloads, POST /uploads). */
+export interface BrowserFile {
+  name: string;
+  size: number;
+  sha256: string;
+  mime: string;
+  created_at: string;
+}
+
+/** A file's bytes take longer than an API call: up to 25 MB each way. */
+const FILE_TIMEOUT_MS = 120_000;
+
+/**
+ * Put a file in for a page to upload (POST /v1/browsers/:id/uploads?name=). Platinum answers with
+ * its path in the browser: give that to DOM.setFileInputFiles (`agent-browser upload <selector>
+ * <path>`), the one path a restricted browser's clients may name there.
+ */
+export async function putBrowserUpload(browserId: string, name: string, bytes: Uint8Array<ArrayBuffer>): Promise<BrowserFile & { path: string }> {
+  const { body } = await call<BrowserFile & { path: string }>('POST', `/v1/browsers/${browserId}/uploads?name=${encodeURIComponent(name)}`, undefined, {
+    raw: bytes,
+    timeoutMs: FILE_TIMEOUT_MS,
+  });
+  return body;
+}
+
+/** What the browser's pages downloaded (GET /v1/browsers/:id/downloads), and the downloads still running. */
+export async function listBrowserDownloads(
+  browserId: string,
+): Promise<{ downloads: BrowserFile[]; running: Array<{ name: string; received_bytes: number; total_bytes: number }> }> {
+  const { body } = await call<{ downloads?: BrowserFile[]; running?: Array<{ name: string; received_bytes: number; total_bytes: number }> }>(
+    'GET',
+    `/v1/browsers/${browserId}/downloads`,
+    undefined,
+    { timeoutMs: FILE_TIMEOUT_MS },
+  );
+  return { downloads: body?.downloads ?? [], running: body?.running ?? [] };
+}
+
+/** One download, whole (GET /v1/browsers/:id/downloads/:name). */
+export async function readBrowserDownload(browserId: string, name: string): Promise<Uint8Array> {
+  const { body } = await call<Uint8Array>('GET', `/v1/browsers/${browserId}/downloads/${encodeURIComponent(name)}`, undefined, {
+    bytes: true,
+    timeoutMs: FILE_TIMEOUT_MS,
+  });
+  return body;
+}
+
 export async function resumeBrowser(browserId: string, timeoutMs = 60_000): Promise<PlatinumBrowser> {
   const res = await call<PlatinumBrowser>('POST', `/v1/browsers/${encodeURIComponent(browserId)}/resume`, {}, { timeoutMs, okStatuses: [409] });
   return res.body;
+}
+
+/**
+ * When Platinum starts billing a new browser: its hand-out, the create's ready mark
+ * (`created_at + started_in_ms`). Platinum bills nothing of a create that never handed its browser out,
+ * so a browser without `started_in_ms` is not billed (null). `sandboxStart`: a Platinum older than
+ * `started_in_ms` bills from its sandbox's start.
+ */
+export function billedFrom(browser: Pick<PlatinumBrowser, 'created_at' | 'started_in_ms'>, sandboxStart: Date | null): Date | null {
+  if (typeof browser.started_in_ms === 'number' && browser.created_at) {
+    const at = Date.parse(browser.created_at) + browser.started_in_ms;
+    if (Number.isFinite(at)) return new Date(at);
+  }
+  return browser.started_in_ms === null ? null : sandboxStart;
 }
 
 /** When a browser's sandbox last started and stopped, as Platinum bills it (GET /v1/sandboxes/:id). */
@@ -522,7 +698,12 @@ export function setOpenPageForTests(fn: OpenPage | null): void {
   openPageImpl = fn ?? openPageOverCdp;
 }
 
-async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, opts: { onlyIfBlank?: boolean }): Promise<void> {
+/** One scoped socket owns request ids, response dispatch, deadline and teardown. */
+class CdpFailure extends Error {
+  constructor(readonly kind: 'refused' | 'closed' | 'deadline' | 'rpc', message: string) { super(message); }
+}
+
+async function withCdp<T>(cdpUrl: string, timeoutMs: number, work: (send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<Record<string, unknown>>) => Promise<T>): Promise<T> {
   const ws = new WebSocket(cdpUrl);
   let nextId = 1;
   const pending = new Map<number, { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void }>();
@@ -541,34 +722,21 @@ async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, o
     }
     if (typeof message.id !== 'number') return;
     const waiter = pending.get(message.id);
+    // The id comes from the remote end: call only a callback this socket stored.
     if (!waiter) return;
     pending.delete(message.id);
-    if (message.error) waiter.reject(new Error(message.error.message ?? 'CDP error'));
+    if (message.error) waiter.reject(new CdpFailure('rpc', message.error.message ?? 'CDP error'));
     else waiter.resolve(message.result ?? {});
   };
-  const opened = new Promise<void>((resolve, reject) => {
-    ws.onopen = () => resolve();
-    ws.onerror = () => reject(new Error('the browser did not accept the CDP connection'));
-  });
-  const work = (async () => {
-    await opened;
-    const { targetInfos } = (await send('Target.getTargets')) as { targetInfos?: Array<{ targetId: string; type: string; url?: string }> };
-    const first = targetInfos?.find((t) => t.type === 'page');
-    // A person may be half-way through a sign-in: only a blank tab is navigated again.
-    if (opts.onlyIfBlank && first && first.url && !/^(about:blank|chrome:\/\/newtab)/.test(first.url)) return;
-    let targetId = first?.targetId;
-    if (!targetId) targetId = String(((await send('Target.createTarget', { url: 'about:blank' })) as { targetId?: string }).targetId ?? '');
-    const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId?: string };
-    await send('Page.navigate', { url }, sessionId);
-  })();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const stopped = new Promise<never>((_, reject) => {
+    ws.onerror = () => reject(new CdpFailure('refused', 'the browser did not accept the CDP connection'));
+    ws.onclose = () => reject(new CdpFailure('closed', 'closed'));
+    timer = setTimeout(() => reject(new CdpFailure('deadline', 'the browser did not open the page in time')), timeoutMs);
+  });
+  const opened = new Promise<void>((resolve) => { ws.onopen = () => resolve(); });
   try {
-    await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('the browser did not open the page in time')), timeoutMs);
-      }),
-    ]);
+    return await Promise.race([opened.then(() => work(send)), stopped]);
   } finally {
     if (timer) clearTimeout(timer);
     for (const waiter of pending.values()) waiter.reject(new Error('closed'));
@@ -579,6 +747,22 @@ async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, o
       // already closed
     }
   }
+}
+
+async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, opts: { onlyIfBlank?: boolean }): Promise<void> {
+  return withCdp(cdpUrl, timeoutMs, async (send) => {
+    const { targetInfos } = (await send('Target.getTargets')) as { targetInfos?: Array<{ targetId: string; type: string; url?: string }> };
+    const first = targetInfos?.find((t) => t.type === 'page');
+    // A person may be half-way through a sign-in: only a blank tab is navigated again.
+    if (opts.onlyIfBlank && first && first.url && !/^(about:blank|chrome:\/\/newtab)/.test(first.url)) return;
+    let targetId = first?.targetId;
+    if (!targetId) targetId = String(((await send('Target.createTarget', { url: 'about:blank' })) as { targetId?: string }).targetId ?? '');
+    const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId?: string };
+    await send('Page.navigate', { url }, sessionId);
+  }).catch((error: unknown) => {
+    if (error instanceof CdpFailure && error.kind === 'closed') throw new Error('the browser did not open the page in time');
+    throw error;
+  });
 }
 
 /**
@@ -605,54 +789,63 @@ export async function warmCdp(cdpUrl: string, opts: { budgetMs: number; roundMs?
 
 /** One attach round over a fresh socket; true once it answered. */
 async function cdpRound(cdpUrl: string, timeoutMs: number): Promise<boolean> {
-  const ws = new WebSocket(cdpUrl);
-  let nextId = 1;
-  const pending = new Map<number, (value: Record<string, unknown> | null) => void>();
-  const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
-    new Promise<Record<string, unknown> | null>((resolve) => {
-      const id = nextId++;
-      pending.set(id, resolve);
-      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  ws.onmessage = (event) => {
-    let message: { id?: number; result?: Record<string, unknown>; error?: unknown };
-    try {
-      message = JSON.parse(String(event.data));
-    } catch {
-      return;
-    }
-    if (typeof message.id !== 'number') return;
-    const waiter = pending.get(message.id);
-    // The id comes from the remote end: call only a callback this socket stored.
-    if (typeof waiter !== 'function') return;
-    pending.delete(message.id);
-    waiter(message.error ? null : (message.result ?? {}));
-  };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const work = (async () => {
-    await new Promise<void>((resolve, reject) => {
-      ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error('refused'));
-    });
+  return withCdp(cdpUrl, timeoutMs, async (send) => {
     const targets = (await send('Target.getTargets')) as { targetInfos?: Array<{ targetId: string; type: string }> } | null;
     const page = targets?.targetInfos?.find((t) => t.type === 'page');
     if (!page) return targets !== null;
     const attached = (await send('Target.attachToTarget', { targetId: page.targetId, flatten: true })) as { sessionId?: string } | null;
     if (!attached?.sessionId) return false;
     return (await send('Runtime.evaluate', { expression: '1', returnByValue: true }, attached.sessionId)) !== null;
-  })();
-  try {
-    return await Promise.race([work, new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs); })]);
-  } finally {
-    if (timer) clearTimeout(timer);
-    for (const waiter of pending.values()) waiter(null);
-    pending.clear();
-    try {
-      ws.close();
-    } catch {
-      // already closed
-    }
+  }).catch(() => false);
+}
+
+/** The page a browser showed when it was read: its address and title. */
+export interface BrowserPage {
+  url: string;
+  title: string;
+  read_at: string;
+}
+
+/** A page-read URL lives this long; it is used until a minute before it ends. */
+const PAGE_READ_URL_TTL_S = 600;
+// replica-local: one CDP URL per running browser for reading its page, minted at most once per URL lifetime.
+const pageReadUrls = new Map<string, { cdpUrl: string; until: number }>();
+
+/**
+ * The page a running browser shows (CDP `Target.getTargets`): the http(s) page a client is
+ * attached to (the agent's agent-browser), else the first http(s) page. Platinum's REST API does
+ * not report the page. One CDP URL per browser is minted and kept (a write, once per 9 minutes);
+ * each read is one socket and one call (70–90 ms against Platinum Dev, 2026-12-05). Never call it on
+ * a paused browser: a connection wakes it. Null when it has no such page or did not answer in time.
+ */
+export async function currentPage(browserId: string, timeoutMs = 2_000): Promise<BrowserPage | null> {
+  if (fakeTransport) return null;
+  const now = Date.now();
+  let held = pageReadUrls.get(browserId);
+  if (!held || held.until <= now) {
+    for (const [id, entry] of pageReadUrls) if (entry.until <= now) pageReadUrls.delete(id);
+    const minted = await mintCdpUrl(browserId, PAGE_READ_URL_TTL_S).catch(() => null);
+    if (!minted) return null;
+    held = { cdpUrl: minted.cdp_url, until: now + (PAGE_READ_URL_TTL_S - 60) * 1_000 };
+    pageReadUrls.set(browserId, held);
   }
+  const answer = await cdpCall(held.cdpUrl, 'Target.getTargets', timeoutMs).catch(() => 'refused' as const);
+  // A rotated URL (a Browser account closed, ./session.ts) is refused: the next read mints again. A late
+  // answer keeps the URL, so a slow browser costs no write per poll.
+  if (answer === 'refused') pageReadUrls.delete(browserId);
+  const targets = answer === 'refused' ? null : answer;
+  const pages = ((targets?.targetInfos ?? []) as Array<{ type?: string; url?: string; title?: string; attached?: boolean }>).filter(
+    (t) => t.type === 'page' && /^https?:/i.test(t.url ?? ''),
+  );
+  const page = pages.find((t) => t.attached) ?? pages[0];
+  return page ? { url: page.url ?? '', title: page.title ?? '', read_at: new Date().toISOString() } : null;
+}
+
+/** One browser-level CDP call over a fresh socket: its result; `refused` when the socket closed first; null when late or an error. */
+async function cdpCall(cdpUrl: string, method: string, timeoutMs: number): Promise<Record<string, unknown> | 'refused' | null> {
+  return withCdp(cdpUrl, timeoutMs, (send) => send(method)).catch((error: unknown) =>
+    error instanceof CdpFailure && (error.kind === 'closed' || error.kind === 'refused') ? 'refused' : null,
+  );
 }
 
 // ─── live view and handoff (the session browser, ./session.ts) ──────────────
@@ -661,10 +854,21 @@ async function cdpRound(cdpUrl: string, timeoutMs: number): Promise<boolean> {
 export type LiveMode = 'view' | 'control' | 'drive';
 export const LIVE_MODES: readonly LiveMode[] = ['view', 'control', 'drive'];
 
-/** A live link of any mode, for one viewer. Never stored or logged: whoever holds the URL holds the link. */
-export async function mintLiveLink(browserId: string, mode: LiveMode, ttlSeconds: number): Promise<LiveLink> {
-  const res = await call<LiveLink>('POST', `/v1/browsers/${encodeURIComponent(browserId)}/live-url`, { mode, ttl_seconds: ttlSeconds });
-  return res.body;
+/**
+ * A live link of any mode, for one viewer. Never stored or logged: whoever holds the URL holds the link.
+ * With `handoffId` (the browser's active handoff) the link is the handoff's own: its page says the viewer
+ * has control and offers Done. A Platinum older than that field refuses it: the same link without it.
+ */
+export async function mintLiveLink(browserId: string, mode: LiveMode, ttlSeconds: number, opts: { handoffId?: string | null } = {}): Promise<LiveLink> {
+  const path = `/v1/browsers/${encodeURIComponent(browserId)}/live-url`;
+  if (opts.handoffId) {
+    try {
+      return (await call<LiveLink>('POST', path, { mode, ttl_seconds: ttlSeconds, handoff_id: opts.handoffId })).body;
+    } catch (error) {
+      if (!(error instanceof BrowserPlatformError && error.status === 400 && /handoff_id/.test(error.message))) throw error;
+    }
+  }
+  return (await call<LiveLink>('POST', path, { mode, ttl_seconds: ttlSeconds })).body;
 }
 
 /**

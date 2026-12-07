@@ -58,6 +58,7 @@ import {
   SandboxAddressBar,
 } from '../../../browser/sandbox-browser-chrome';
 import { BrowserLanding } from '../../../browser/browser-landing';
+import { BrowserLiveRow } from '../../../browser/browser-live-row';
 import { CloseButton, DetailSidebarToggle } from './detail-view';
 import {
   PREVIEW_MAX_WAIT_MS,
@@ -390,6 +391,15 @@ export function AppPreview({
     [load],
   );
 
+  // A landing row or Live card: a sandbox port opens at its internal address.
+  const openLandingUrl = useCallback(
+    (url: string) => {
+      const parsed = parseLocalhostUrl(url);
+      navigateTo(parsed ? toInternalUrl(parsed.port, parsed.path) : url);
+    },
+    [navigateTo],
+  );
+
   const canGoBack = frameHistory.index > 0;
   const canGoForward = frameHistory.index < frameHistory.entries.length - 1;
 
@@ -484,14 +494,12 @@ export function AppPreview({
           /* Landing — the project's Apps and recent ports as one timeline
              (`BrowserLanding`); a quiet search hint when there is neither. */
           <div className="flex h-full flex-col overflow-y-auto">
+            <BrowserLiveRow onOpenUrl={openLandingUrl} />
             <BrowserLanding
               projectId={projectId}
               recents={localhostRecents}
               empty={<SearchHint />}
-              onOpen={(url) => {
-                const parsed = parseLocalhostUrl(url);
-                navigateTo(parsed ? toInternalUrl(parsed.port, parsed.path) : url);
-              }}
+              onOpen={openLandingUrl}
             />
           </div>
         ) : hasPreview ? (

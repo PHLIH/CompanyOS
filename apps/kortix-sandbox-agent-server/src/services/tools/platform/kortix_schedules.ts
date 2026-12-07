@@ -17,18 +17,12 @@
  * `cliArgProblem` (CWE-88); flag values go as `--flag=value`, which the CLI
  * never reads as an option.
  */
-import { KORTIX_INCOMPLETE_CALL_TITLE, type KortixCardRow, type KortixToolError } from '@kortix/api-contract/kortix-tool-card'
+import { KORTIX_INCOMPLETE_CALL_TITLE, type KortixCardRow } from '@kortix/api-contract/kortix-tool-card'
 import { adminHref, capRows, cliArgProblem, cliError, cliJson, cliRun, fail, ok, parseJson, runKortix, type PlatformToolContext } from './platform'
-import { lastAnswer } from './kortix_sessions'
+import { RUNTIME_ID, resetTest, noteTest, runJson, short, sessionAnswer, testRunOutcome, untested } from './schedule-run-testing'
+export { RUN_NOW_WAIT } from './schedule-run-testing'
 
 const TOOL = 'kortix_schedules' as const
-/**
- * The ids the API issues for runtime rows: `reminder.<12 hex>` (a loop of a
- * session, `session-reminders.ts`), `trigger.<12 hex>` (`runtime-triggers.ts`),
- * `automation.<12 hex>` (a runtime trigger from before the rename). The same
- * shape as the CLI's `RUNTIME_ID`.
- */
-const RUNTIME_ID = /^(?:reminder|trigger|automation)\.[0-9a-f]{12}$/
 /** A kortix.yaml trigger's slug, the manifest grammar (`@kortix/manifest-schema` `SLUG_RE`). */
 const TRIGGER_SLUG = /^[a-z0-9][a-z0-9_-]{0,127}$/
 /** An App event name, as the App events API accepts it. */
@@ -175,11 +169,6 @@ function instant(iso: string | null | undefined): string | null {
   return Number.isNaN(time.getTime()) ? iso : `${time.toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
 
-const short = (text: string, max: number) => {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
-}
-
 /** What brings a trigger back, in plain words: "every 3h", "change request 42 merges". */
 function condition(source: TriggerSource | undefined): string {
   switch (source?.type) {
@@ -205,25 +194,6 @@ function schedule(row: { cron?: string | null; every?: string | null; at?: strin
 }
 
 const badge = (state: string | undefined, paused?: boolean) => (paused || state === 'paused' ? 'paused' : state === 'done' ? 'done' : 'on')
-
-/**
- * Run one command and parse its JSON. A project feature flag that is off (403
- * `feature_disabled`) prints the server's sentence on stderr, with no machine
- * line: it becomes one plain instruction for the person.
- */
-async function runJson<T>(args: string[], context: PlatformToolContext): Promise<{ value: T } | { error: KortixToolError }> {
-  const run = await runKortix(args, context)
-  if (run.code !== 0) {
-    const off = run.stderr.split('\n').find((line) => /is not enabled for this (project|workspace)/.test(line))
-    if (off) {
-      const sentence = off.replace(/^\W+/, '').trim()
-      return { error: { kind: 'failed', message: `${sentence} Ask the person or a workspace admin to turn it on.`, note: `${sentence} A workspace admin can turn it on.` } }
-    }
-    return { error: cliError(run) }
-  }
-  const value = parseJson<T>(run.stdout)
-  return value === null ? { error: { kind: 'failed', message: 'The command answered with no JSON.' } } : { value }
-}
 
 /** Keys a model sends for `text`, in the order one is taken. */
 const TEXT_KEYS = ['text', 'prompt', 'message', 'note'] as const
@@ -800,7 +770,7 @@ async function automate(args: Record<string, any>, context: PlatformToolContext)
     return fail(TOOL, 'automate', 'Could not set up the automation', made.error, context)
   }
   // Saved again: an earlier test was of the old automation.
-  TESTED.delete(testedKey(context, name))
+  resetTest(context, name)
   const url = made.text.match(/webhook\s+(https?:\/\/\S+)/)?.[1]
   const reacts = on === 'connector_event' ? `${args.event} on ${args.connector}` : on === 'app_event' ? `${args.app} events` : on === 'event' ? `${String(args.event).trim().replace(/\s*,\s*/g, ',')} events` : on === 'webhook' ? 'each webhook call' : flags.find((f) => f.startsWith('--every=') || f.startsWith('--cron='))?.replace(/^--/, '').replace('=', ' ')
   return ok(
@@ -919,97 +889,6 @@ async function testAppAutomation(name: string, app: string, filter: Record<strin
   )
 }
 
-/**
- * What this session's tests of an automation showed since it was last saved: a run (`matched`) and a skip
- * (`skipped`). `resume` reads it: an automation goes live only after its test passed (QualiLoop e2e on dev:
- * it went live after one matching sample, or after a change with no new test). In this process only: after a
- * daemon restart the automation is tested again.
- */
-const TESTED = new Map<string, { matched: boolean; skipped: boolean; ranAt?: number }>()
-const testedKey = (context: PlatformToolContext, name: string) => `${context.env.KORTIX_SESSION_ID ?? ''}:${name}`
-function noteTest(context: PlatformToolContext, name: string, outcome: 'matched' | 'skipped', ranAt?: number) {
-  const seen = TESTED.get(testedKey(context, name)) ?? { matched: false, skipped: false }
-  TESTED.set(testedKey(context, name), { ...seen, [outcome]: true, ...(ranAt ? { ranAt } : {}) })
-}
-
-/**
- * Why a run_now test does not count yet: its run has not finished, or it failed. A run_now only
- * starts the run, and QualiLoop journeys on dev resumed schedules while the test was still running
- * or after it failed. The run is the newest one since run_now (2 min of clock slack); null = it succeeded.
- */
-async function runNowOutcome(id: string, ranAt: number, context: PlatformToolContext): Promise<string | null> {
-  const read = await runJson<{ runs?: Array<{ status?: string; run_status?: string | null; error?: string | null; run_error?: string | null; session_id?: string | null; started_at?: string }> }>(
-    ['triggers', 'runs', id, '--limit=5', '--json'],
-    context,
-  )
-  if ('error' in read) return `Could not read the test run of ${id}: read its runs, then resume.`
-  const run = (read.value.runs ?? []).find((r) => Date.parse(r.started_at ?? '') >= ranAt - 120_000)
-  const retry = 'If the person said to skip the test, call resume with force: true.'
-  if (!run) return `The test run has not shown up yet: read the runs of ${id}, then resume. ${retry}`
-  // The API settles a run's status from its turns minutes after the session ends (Agent Evals on dev:
-  // the worker had reported, the run still read running, and resume was refused): its session decides.
-  if (run.status === 'fired' && run.run_status === 'running' && run.session_id) {
-    const session = await runJson<{ board_state?: string | null }>(['sessions', 'show', run.session_id, '--json'], context)
-    const state = 'error' in session ? null : session.value.board_state
-    if (state === 'completed' || state === 'idle') return null
-    if (state === 'failed' || state === 'stopped') return `The test run ${state}: fix it and run_now again before it goes live. ${retry}`
-  }
-  if (run.status === 'queued' || run.status === 'running' || run.run_status === 'running') return `The test run is still running: wait for it, read its result with runs, then resume. ${retry}`
-  if (run.status === 'failed' || run.status === 'rejected' || run.run_status === 'failed') return `The test run failed (${run.error || run.run_error || 'no reason given'}): fix it and run_now again before it goes live. ${retry}`
-  if (run.status === 'skipped') return `The test run was skipped (${run.error || 'no reason given'}): it has not shown the work yet. ${retry}`
-  return null
-}
-
-/** How many of the newest runs `runs` reads the session answer of. */
-const RUN_ANSWERS = 3
-
-/** What a run's session answered last ('' when it has not answered, or the log is unreadable). */
-async function sessionAnswer(sessionId: string, context: PlatformToolContext): Promise<string> {
-  const log = await runJson<unknown>(['sessions', 'log', sessionId, '--limit', '20', '--json'], context)
-  return 'error' in log ? '' : lastAnswer(log.value)
-}
-
-type TestRun = { status?: string; run_status?: string | null; error?: string | null; run_error?: string | null; session_id?: string | null; started_at?: string }
-
-/**
- * How long run_now waits for its test run to settle. A test run takes 1 to 3 minutes, and a reply that
- * only says "the test is running, I'll check later" leaves the person with no answer (Agent Evals on dev:
- * 4 of 12 trials ended that way). Polls are counted, not timed: a test may freeze the clock.
- */
-export const RUN_NOW_WAIT = { pollMs: 10_000, polls: 15 }
-
-/** The run run_now started (the newest since ranAt, 2 min of clock slack), once it settled or the wait ran out. */
-async function awaitTestRun(id: string, ranAt: number, context: PlatformToolContext): Promise<{ run?: TestRun; settled: boolean }> {
-  let run: TestRun | undefined
-  for (let poll = 0; poll < RUN_NOW_WAIT.polls && !context.signal?.aborted; poll++) {
-    if (poll > 0) await Bun.sleep(RUN_NOW_WAIT.pollMs)
-    const read = await runJson<{ runs?: TestRun[] }>(['triggers', 'runs', id, '--limit=5', '--json'], context)
-    if ('error' in read) return { run, settled: false }
-    run = (read.value.runs ?? []).find((r) => Date.parse(r.started_at ?? '') >= ranAt - 120_000)
-    if (!run || run.status === 'queued' || run.status === 'running') continue
-    if (run.run_status !== 'running') return { run, settled: true }
-    // The API settles a run's status from its turns minutes after the session ends: its session decides.
-    if (!run.session_id) continue
-    const session = await runJson<{ board_state?: string | null }>(['sessions', 'show', run.session_id, '--json'], context)
-    const state = 'error' in session ? null : session.value.board_state
-    if (state === 'completed' || state === 'idle') return { run: { ...run, run_status: 'completed' }, settled: true }
-    if (state === 'failed' || state === 'stopped') return { run: { ...run, run_status: state }, settled: true }
-  }
-  return { run, settled: false }
-}
-
-/** A test run's outcome once run_now waited for it: what the card says and what the data carries. */
-async function testRunOutcome(id: string, ranAt: number, context: PlatformToolContext) {
-  const { run, settled } = await awaitTestRun(id, ranAt, context)
-  const answer = settled && run?.session_id ? await sessionAnswer(run.session_id, context) : ''
-  const failed = !!run && (run.status === 'failed' || run.status === 'rejected' || run.run_status === 'failed' || run.run_status === 'stopped')
-  const outcome = !settled ? 'still running' : failed ? 'failed' : run?.status === 'skipped' ? 'skipped' : 'finished'
-  const said = answer ? `It said: ${short(answer, 400)}` : ''
-  const why = outcome === 'failed' ? [run?.error || run?.run_error, said].filter(Boolean).join(' ') : outcome === 'skipped' ? run?.error || '' : said
-  const data = { id, settled, outcome, status: run?.status ?? null, run_status: run?.run_status ?? null, error: run?.error || run?.run_error || null, session_id: run?.session_id ?? null, ...(answer ? { answer: answer.slice(0, 2000) } : {}) }
-  return { outcome, why, data }
-}
-
 /** run_now's answer: the test run's outcome and what its session said, so the reply can report it this turn. */
 async function testRunResult(action: string, id: string, ranAt: number, context: PlatformToolContext) {
   const { outcome, why, data } = await testRunOutcome(id, ranAt, context)
@@ -1059,6 +938,9 @@ async function runNowMany(action: string, ids: string[], context: PlatformToolCo
   )
 }
 
+/** How many of the newest runs `runs` reads the session answer of. */
+const RUN_ANSWERS = 3
+
 /** `runs`: an automation's recent runs, newest first: what it started, skipped or failed. */
 async function automationRuns(args: Record<string, any>, context: PlatformToolContext) {
   const name = typeof args.name === 'string' ? args.name.trim() : typeof args.id === 'string' ? args.id.trim() : ''
@@ -1102,27 +984,6 @@ const FAILED_TITLE: Record<keyof typeof VERB, string> = {
 }
 
 /** `action` is what the caller asked (`delete` stays `delete` in the result); `verb` routes it. */
-/** Why `resume` must wait: what this session's tests have not shown yet, or null when it may go live. */
-async function untested(id: string, context: PlatformToolContext): Promise<string | null> {
-  const seen = TESTED.get(testedKey(context, id)) ?? { matched: false, skipped: false }
-  // A run_now this session started counts once its run succeeded.
-  if (seen.ranAt) {
-    const pending = await runNowOutcome(id, seen.ranAt, context)
-    if (pending) return pending
-  }
-  if (RUNTIME_ID.test(id)) return seen.matched ? null : `Test it first: run_now ${id}, read its runs, then resume. If the person said to skip the test, call resume with force: true.`
-  const shown = await runJson<{ type?: string; filter?: Record<string, unknown> | null }>(['triggers', 'show', id, '--json'], context)
-  // An App event automation starts live (its test is a real App event); one the CLI cannot read is not blocked here.
-  if ('error' in shown || shown.value.type === 'app') return null
-  const filtered = !!shown.value.filter && Object.keys(shown.value.filter).length > 0
-  // With no filter, a dry run always matches and shows nothing (Agent Evals on dev: a weekday automation
-  // went live after one, and the reply said it was tested): only a run_now that succeeded is its test.
-  if (!filtered && !seen.ranAt) return `A dry run shows nothing for an automation with no filter: run_now ${id}, read its runs, then resume once the run succeeded. If the person said to skip the test, call resume with force: true.`
-  if (!seen.matched) return `Test it first: \`test\` ${id} with a sample that should run${filtered ? ', and one that should be skipped' : ''}, then resume. If the person said to skip the test, call resume with force: true.`
-  if (filtered && !seen.skipped) return `Its filter is untested: \`test\` ${id} with a sample that should be skipped, then resume. If the person said to skip the test, call resume with force: true.`
-  return null
-}
-
 async function change(action: string, verb: keyof typeof VERB, id: string, context: PlatformToolContext) {
   const cli = VERB[verb]!
   // A resumed runtime row answers its row with `scheduling` (the PATCH response): while the workspace

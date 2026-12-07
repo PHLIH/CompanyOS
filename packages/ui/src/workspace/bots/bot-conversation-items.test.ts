@@ -606,12 +606,19 @@ describe('tasks the Bot handed off', () => {
   });
 
   test('the title is the brief first sentence, without "requested by"', () => {
-    expect(taskTitle('Recreate https://sutharjay.com as a faithful HTML clone requested by Jay. Inspect the live site.')).toBe(
-      'Recreate https://sutharjay.com as a faithful HTML clone',
+    expect(taskTitle('Recreate https://example.com as a faithful HTML clone requested by Alex. Inspect the live site.')).toBe(
+      'Recreate https://example.com as a faithful HTML clone',
     );
-    expect(taskTitle('Jay requests clone https://markokraemer.com in a Vite app, start port')).toBe(
-      'Jay requests clone https://markokraemer.com in a Vite app, start port',
+    expect(taskTitle('Alex requests clone https://example.org in a Vite app, start port')).toBe(
+      'Alex requests clone https://example.org in a Vite app, start port',
     );
+  });
+
+  test('the title drops a leading "Task:" or "Goal:" label', () => {
+    expect(taskTitle('Task: set up the public repo example.org/demo in this sandbox and write a setup note')).toBe(
+      'Set up the public repo example.org/demo in this sandbox and write a setup note',
+    );
+    expect(taskTitle('Goal: clone the repo. Then count lines.')).toBe('Clone the repo');
   });
 });
 

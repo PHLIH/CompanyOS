@@ -26,9 +26,9 @@
  *     `protocol error: bad line length character`.
  *  2. When the client advertised `side-band-64k` — git does, unconditionally,
  *     since 2.x — the RESPONSE must be sideband-framed: the report-status
- *     pkt-lines are payload on band 1, wrapped in an outer pkt-line. Sending
- *     the report raw makes git read its first payload byte as a band number
- *     and abort with `protocol error: bad band #117`.
+ *     pkt-lines are payload on band 1, wrapped in outer pkt-lines of at most
+ *     65,520 bytes. Sending the report raw makes git read its first payload
+ *     byte as a band number and abort with `protocol error: bad band #117`.
  *  3. git does NOT gzip a receive-pack request body (it gzips upload-pack
  *     requests only), so the command section is readable directly. A body that
  *     nonetheless arrives content-encoded is refused rather than guessed at.
@@ -140,6 +140,11 @@ export class ReceivePackCommandParser {
     return parsed;
   }
 
+  /** The bytes pushed so far, as a view of the parser's buffer: never a copy. */
+  received(): Uint8Array {
+    return this.bytes.subarray(0, this.length);
+  }
+
   private parseNewLines(): ReceivePackParse {
     const buf = this.bytes.subarray(0, this.length);
     for (;;) {
@@ -219,45 +224,6 @@ export const MAX_COMMAND_SECTION_BYTES = 1024 * 1024;
  */
 export const MAX_PUSH_OPTION_SECTION_BYTES = 1024 * 1024;
 
-/** What a whole receive-pack body holds after its command section. */
-export type PackAfterCommands =
-  /** The pack, or null when the body carries none. */
-  | { status: 'ok'; pack: Uint8Array | null }
-  /** The push-option section is not whole pkt-lines that end with a flush-pkt within its bound. */
-  | { status: 'invalid'; reason: string };
-
-/**
- * The pack of a whole receive-pack body. It starts after the command section
- * and, when the commands ask for `push-options`, after the push-option section
- * and its flush-pkt. Each push-option header goes through `pktLineLength`. A
- * malformed header ends the walk at once, and a body that ends inside the
- * section, or a section past `MAX_PUSH_OPTION_SECTION_BYTES`, is invalid too.
- * Bytes after the section that do not start with the `PACK` signature are no
- * pack.
- */
-export function packAfterCommands(
-  body: Uint8Array,
-  commands: { commandBytes: number; capabilities: readonly string[] },
-): PackAfterCommands {
-  let offset = commands.commandBytes;
-  if (commands.capabilities.includes('push-options')) {
-    const end = commands.commandBytes + MAX_PUSH_OPTION_SECTION_BYTES;
-    for (;;) {
-      if (offset + 4 > end) return { status: 'invalid', reason: 'push-option section is implausibly large' };
-      if (offset + 4 > body.length) return { status: 'invalid', reason: 'truncated push-option section' };
-      const length = pktLineLength(body, offset);
-      if (length === null) return { status: 'invalid', reason: 'malformed pkt-line length' };
-      if (length === 0) {
-        offset += 4;
-        break;
-      }
-      offset += length;
-    }
-  }
-  const signed = offset + 4 <= body.length && latin1(body, offset, offset + 4) === 'PACK';
-  return { status: 'ok', pack: signed ? body.subarray(offset) : null };
-}
-
 /** Encode one pkt-line from raw bytes. The length prefix counts BYTES. */
 export function pktLineBytes(body: Uint8Array): Uint8Array {
   const header = Buffer.from((body.length + 4).toString(16).padStart(4, '0'), 'ascii');
@@ -270,6 +236,18 @@ export function pktLine(payload: string): Uint8Array {
 }
 
 const FLUSH_PKT = Buffer.from('0000', 'ascii');
+
+/** The band of the report in a sideband answer: band 2 carries progress, band 3 a fatal error. */
+const BAND_PRIMARY = Buffer.from([0x01]);
+
+/** git's two sidebands for a response. */
+export type Sideband = 'side-band-64k' | 'side-band';
+
+/**
+ * The largest pkt-line, its 4 length bytes included, each sideband carries:
+ * git's `LARGE_PACKET_MAX` and `DEFAULT_PACKET_MAX`.
+ */
+const SIDEBAND_PACKET_MAX: Record<Sideband, number> = { 'side-band-64k': 65520, 'side-band': 1000 };
 
 /** Per-ref outcome for a report-status response. */
 export interface RefReport {
@@ -287,7 +265,7 @@ export interface RefReport {
  * and exits non-zero — the same shape a server-side hook rejection produces, so
  * a refusal reads as a policy decision rather than a broken transport.
  */
-export function encodeReportStatus(reports: RefReport[], opts: { sideband: boolean }): Uint8Array {
+export function encodeReportStatus(reports: RefReport[], opts: { sideband: Sideband | null }): Uint8Array {
   const lines: Uint8Array[] = [pktLine('unpack ok\n')];
   for (const report of reports) {
     lines.push(
@@ -299,22 +277,33 @@ export function encodeReportStatus(reports: RefReport[], opts: { sideband: boole
   lines.push(FLUSH_PKT);
   const inner = Buffer.concat(lines);
   if (!opts.sideband) return inner;
-  // Band 1 = primary payload. The band byte PREFIXES the payload INSIDE the
+  // Band 1 = primary payload. The band byte PREFIXES the payload INSIDE each
   // outer pkt-line; omitting it is what makes git abort with
   // `protocol error: bad band #<first payload byte>`. Built at the byte level
   // because a latin1 -> utf8 round-trip through a string would corrupt any byte
-  // >= 0x80. The report is far under the 64k band limit, so it never needs
-  // splitting across packets.
-  const BAND_PRIMARY = 0x01;
-  return Buffer.concat([
-    pktLineBytes(Buffer.concat([Buffer.from([BAND_PRIMARY]), inner])),
-    FLUSH_PKT,
-  ]);
+  // >= 0x80. A report of a few hundred refused refs is larger than one packet,
+  // so the report is cut into packets of the negotiated size, as git's own
+  // `send_sideband` cuts it. git joins the band-1 payloads in order, so a cut
+  // may fall anywhere, inside a line too.
+  const payloadMax = SIDEBAND_PACKET_MAX[opts.sideband] - 5; // 4 length bytes and the band byte
+  const packets: Uint8Array[] = [];
+  for (let offset = 0; offset < inner.length; offset += payloadMax) {
+    packets.push(pktLineBytes(Buffer.concat([BAND_PRIMARY, inner.subarray(offset, offset + payloadMax)])));
+  }
+  packets.push(FLUSH_PKT);
+  return Buffer.concat(packets);
+}
+
+/** The sideband the client negotiated for the response, or null for none. `side-band-64k` wins over `side-band`, as in git. */
+export function negotiatedSideband(capabilities: readonly string[]): Sideband | null {
+  if (capabilities.includes('side-band-64k')) return 'side-band-64k';
+  if (capabilities.includes('side-band')) return 'side-band';
+  return null;
 }
 
 /** True when the client negotiated a sideband channel for the response. */
 export function wantsSideband(capabilities: readonly string[]): boolean {
-  return capabilities.includes('side-band-64k') || capabilities.includes('side-band');
+  return negotiatedSideband(capabilities) !== null;
 }
 
 /** The pkt-lines of `buf`: payloads, and `null` for each flush-pkt. Null when `buf` is not whole pkt-lines. */
@@ -389,6 +378,9 @@ export function acceptedRefsOf(answer: Uint8Array, opts: { sideband: boolean }):
   return accepted;
 }
 
+/** The longest refusal reason git shows: a longer one is cut (`sanitizeReason`). */
+export const MAX_REASON_CHARS = 200;
+
 /**
  * git accepts any single-line reason and prints it verbatim in parentheses.
  * Strip anything that would break the pkt-line framing or the report grammar.
@@ -401,7 +393,7 @@ function sanitizeReason(reason: string): string {
       // unpredictably across terminals; keep refusals plain.
       .replace(/[^\x20-\x7e]/g, '')
       .trim()
-      .slice(0, 200) || 'rejected'
+      .slice(0, MAX_REASON_CHARS) || 'rejected'
   );
 }
 

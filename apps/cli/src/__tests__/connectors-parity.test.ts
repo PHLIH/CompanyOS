@@ -656,7 +656,7 @@ describe('kortix connectors — capability-page parity', () => {
     const human = await runCli(['connectors', 'accounts', 'computer', '--project', PROJECT], config);
     expect(human.code).toBe(0);
     expect(human.stdout).toContain('No computer is connected.');
-    expect(human.stdout).toContain('npx @kortix/agent-tunnel connect');
+    expect(human.stdout).toContain('kortix computer connect');
     expect(human.stdout).not.toContain('connectors connect computer');
 
     const json = await runCli(['connectors', 'accounts', 'computer', '--project', PROJECT, '--json'], config);
@@ -664,7 +664,7 @@ describe('kortix connectors — capability-page parity', () => {
     expect(JSON.parse(json.stdout)).toEqual({
       connector: 'computer',
       accounts: [],
-      note: 'No computer is connected. Connect one from the Kortix desktop app, or run `npx @kortix/agent-tunnel connect` on the computer.',
+      note: 'No computer is connected. Connect one from the Kortix desktop app, or run `kortix computer connect` on the computer.',
     });
   });
 

@@ -50,6 +50,9 @@ export function registerConfigImportRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{id}/config-volume/import',
+      operationId: 'admin.projects.config_volume.import',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['admin'],
       summary: "Import a workspace's config from git into its config volume (operator)",
       description:

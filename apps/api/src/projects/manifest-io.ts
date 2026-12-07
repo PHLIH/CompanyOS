@@ -53,10 +53,9 @@ async function readManifestAtRemoteTip(project: GitBackedProject, candidates: st
   return found;
 }
 
-// replica-local: the last-good commit per broken commit
-// (`<projectId>:<commit>`, and `<projectId>:<commit>:imports` for the walk
-// that also needs the imports to resolve). A commit never changes, so an entry
-// never goes stale; a fix is a new commit and a new key. Failed walks are not kept.
+// replica-local: the last-good commit per broken commit (`<projectId>:<commit>`).
+// A commit never changes, so an entry never goes stale; a fix is a new commit
+// and a new key. Failed walks are not kept.
 const lastGoodCommits = new Map<string, Promise<string | null>>();
 const LAST_GOOD_CACHE_SIZE = 500;
 
@@ -70,51 +69,22 @@ export function parsesAsYaml(text: string): boolean {
   }
 }
 
-/** One walk per broken commit and key: a running or finished walk is shared, a failed one is dropped. */
-function cachedWalk(key: string, walk: () => Promise<string | null>): Promise<string | null> {
+/**
+ * The newest commit on `brokenCommit`'s first-parent line whose manifest file
+ * at `path` parses (`findLastGoodManifestCommit`), or null when there is none.
+ * Cached per broken commit: a running or finished walk is shared, a failed one
+ * is dropped.
+ */
+export function lastGoodManifestCommit(project: GitBackedProject, path: string, brokenCommit: string): Promise<string | null> {
+  const key = `${project.projectId}:${brokenCommit}`;
   let pending = lastGoodCommits.get(key);
   if (!pending) {
-    pending = walk();
+    pending = findLastGoodManifestCommit(project, path, brokenCommit, parsesAsYaml);
     lastGoodCommits.set(key, pending);
     pending.catch(() => lastGoodCommits.delete(key));
     if (lastGoodCommits.size > LAST_GOOD_CACHE_SIZE) lastGoodCommits.delete(lastGoodCommits.keys().next().value!);
   }
   return pending;
-}
-
-/**
- * The newest commit on `brokenCommit`'s first-parent line whose manifest file
- * at `path` parses (`findLastGoodManifestCommit`), or null when there is none.
- * Cached per broken commit.
- */
-export function lastGoodManifestCommit(project: GitBackedProject, path: string, brokenCommit: string): Promise<string | null> {
-  return cachedWalk(`${project.projectId}:${brokenCommit}`, () => findLastGoodManifestCommit(project, path, brokenCommit, parsesAsYaml));
-}
-
-/**
- * The newest commit on `brokenCommit`'s first-parent line whose manifest at
- * `path` parses with its imports resolved, or null when there is none. The
- * walk reads every commit, not only each version of the manifest file: an
- * imported file, or a file it imports, can change while the manifest file
- * stays the same. Cached per broken commit.
- */
-export function lastResolvedManifestCommit(project: GitBackedProject, path: string, brokenCommit: string): Promise<string | null> {
-  return cachedWalk(`${project.projectId}:${brokenCommit}:imports`, () =>
-    findLastGoodManifestCommit(project, path, brokenCommit, (content, commit) => parsesAsYaml(content) && resolvesAt(project, path, commit), {
-      everyCommit: true,
-    }),
-  );
-}
-
-/** True when the manifest at `path` in `commit` parses with its imports resolved. */
-async function resolvesAt(project: GitBackedProject, path: string, commit: string): Promise<boolean> {
-  try {
-    const read = await readManifestFromRepo(project, [path], commit, { strictRef: true });
-    return read !== null && parsesAsYaml(read.content);
-  } catch (err) {
-    if (err instanceof ManifestImportError) return false;
-    throw err;
-  }
 }
 
 /**
@@ -387,7 +357,9 @@ export function serializeManifest(manifest: ParsedManifest): string {
   if (typeof manifest.source === 'string' && Array.isArray(out.triggers)) {
     // A write saves the latest shape: every deprecated shape is rewritten, comments kept.
     const source = fixManifestText(manifest.source).text;
-    const spliced = spliceTriggerEntriesIntoYaml(out, source);
+    // An entry edit first changes only the keys whose value changed; when that text does not
+    // carry the data, each changed entry is rendered whole.
+    const spliced = spliceTriggerEntriesIntoYaml(out, source, 'keys') ?? spliceTriggerEntriesIntoYaml(out, source, 'entries');
     if (spliced !== null) return spliced;
   }
   // Any other edit is written into the file's own text: comments and untouched lines keep their bytes.
@@ -410,6 +382,12 @@ interface YamlNodeView {
 interface YamlSeqItemView extends YamlNodeView {
   get?(key: string): unknown;
   toJSON?(): unknown;
+  /** A map item's key/value pairs. */
+  items?: YamlPairView[];
+}
+interface YamlPairView {
+  key?: (YamlNodeView & { value?: unknown }) | null;
+  value?: YamlNodeView | null;
 }
 interface YamlSeqView extends YamlNodeView {
   items?: YamlSeqItemView[];
@@ -458,6 +436,68 @@ function triggersKeyLineStart(text: string, from: number): number | null {
   }
 }
 
+/**
+ * The text edits that change only the keys of one trigger entry whose value
+ * changed, when each holds a one-line scalar before and after (`enabled:
+ * false`, `name: Nightly audit`). Every other line of the entry keeps its
+ * bytes: quotes, folded scalars and comments stay as written, so a reviewer's
+ * diff and the config volume's secret scan see only the changed keys. A key
+ * the entry gains goes after its last key, at its keys' indent; a key it loses
+ * takes its line with it. Null when a changed key holds a map or a list, spans
+ * lines, or sits on the `- ` marker line and goes away: the caller renders the
+ * whole entry. `dataVerified` checks the result either way.
+ */
+function changedKeyEdits(source: string, item: YamlSeqItemView, wanted: Record<string, unknown>): TextEdit[] | null {
+  const pairs = item.items;
+  const have = canonicalize(item.toJSON?.());
+  const want = canonicalize(wanted);
+  if (!Array.isArray(pairs) || pairs.length === 0 || !isPlainObject(have) || !isPlainObject(want)) return null;
+  const firstKey = pairs[0]?.key?.range;
+  if (!firstKey) return null;
+  // The first key follows the `- ` marker: its column is the column of every key of the entry.
+  const indent = ' '.repeat(firstKey[0] - lineStart(source, firstKey[0]));
+  const isScalar = (value: unknown) => value === undefined || value === null || ['string', 'number', 'boolean'].includes(typeof value);
+  const oneLine = (value: unknown): string | null => {
+    const text = stringifyYaml(value).trimEnd();
+    return text.includes('\n') ? null : text;
+  };
+  const edits: TextEdit[] = [];
+  const added: string[] = [];
+  for (const key of new Set([...Object.keys(have), ...Object.keys(want)])) {
+    if (isDeepStrictEqual(have[key], want[key])) continue;
+    if (!isScalar(have[key]) || !isScalar(want[key])) return null;
+    if (!(key in have)) {
+      const text = oneLine(want[key]);
+      if (text === null || !/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key)) return null;
+      added.push(`${indent}${key}: ${text}\n`);
+      continue;
+    }
+    const pair = pairs.find((p) => p.key?.value === key);
+    const keyRange = pair?.key?.range;
+    const valueRange = pair?.value?.range;
+    if (!keyRange || !valueRange || source.slice(keyRange[0], valueRange[1]).includes('\n')) return null;
+    if (key in want) {
+      const text = oneLine(want[key]);
+      if (text === null) return null;
+      edits.push({ start: valueRange[0], end: valueRange[1], text });
+      continue;
+    }
+    const start = lineStart(source, keyRange[0]);
+    if (source.slice(start, keyRange[0]).trim() !== '') return null;
+    const newline = source.indexOf('\n', valueRange[1]);
+    edits.push({ start, end: newline === -1 ? source.length : newline + 1, text: '' });
+  }
+  if (added.length > 0) {
+    const last = pairs.at(-1);
+    const end = (last?.value?.range ?? last?.key?.range)?.[1];
+    if (end === undefined) return null;
+    const newline = source[end - 1] === '\n' ? end - 1 : source.indexOf('\n', end);
+    const at = newline === -1 ? source.length : newline + 1;
+    edits.push({ start: at, end: at, text: `${newline === -1 ? '\n' : ''}${added.join('')}` });
+  }
+  return edits;
+}
+
 /** Render one trigger as a block-sequence item at `indent` — same shape the
  *  CLI's renderYamlSequenceItem emits. Continuation lines carry two extra
  *  spaces for the `- ` marker. Ends with a newline. */
@@ -498,6 +538,8 @@ function appendTriggersBlock(
 function spliceTriggerEntriesIntoYaml(
   desired: Record<string, unknown>,
   source: string,
+  /** `keys`: a changed entry changes only its changed keys when `changedKeyEdits` can; `entries`: it is rendered whole. */
+  changed: 'keys' | 'entries',
 ): string | null {
   try {
     const wantedRaw = desired.triggers;
@@ -552,6 +594,11 @@ function spliceTriggerEntriesIntoYaml(
       if (wantedEntry) {
         kept++;
         if (!isDeepStrictEqual(canonicalize(item.toJSON?.()), canonicalize(wantedEntry))) {
+          const keyEdits = changed === 'keys' ? changedKeyEdits(source, item, wantedEntry) : null;
+          if (keyEdits) {
+            edits.push(...keyEdits);
+            continue;
+          }
           // Replace the entry in place, from its `- ` marker through its
           // block. A comment above the marker sits outside this span and
           // survives untouched.
@@ -586,8 +633,12 @@ function spliceTriggerEntriesIntoYaml(
       edits.push({ start: keyStart, end: seq.range[2], text: 'triggers: []\n' });
     }
 
+    // Back to front. At one offset, the edit pushed later goes first: a key an entry gains
+    // ends up before the next entry's replacement, and before the entries appended after it.
     let text = source;
-    for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
+    const order = edits.map((edit, index) => ({ edit, index }));
+    order.sort((a, b) => b.edit.start - a.edit.start || b.edit.end - a.edit.end || b.index - a.index);
+    for (const { edit } of order) {
       text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
     }
     return dataVerified(desired, text);

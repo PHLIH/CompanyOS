@@ -1,7 +1,7 @@
 /**
  * Integration test (real Postgres, the real app, Platinum faked at `fetch`,
  * git from a local bare repository): the agent and skill scope of the file
- * routes (`resourceDenierForRequest` → `loadConfigWithFiles`) comes from the
+ * routes (`resourceDenierAtRef` → `loadConfigWithFiles`) comes from the
  * store that serves the workspace (Config Volume Plan P3.7).
  *
  * Git's manifest registers no skill. The config volume's newest version
@@ -15,6 +15,11 @@
  * - A save that registers `notes`: the member is denied on the next read.
  *   The denier reads the config on every request (no memo), and the volume
  *   head is one query.
+ * - Flag on, the volume head cannot decide the scope: `notes` is registered by
+ *   an imported file the head does not hold, or the read of the head's
+ *   manifest fails with a read point Platinum no longer keeps (never "no
+ *   manifest"). The member gets 404 and 403 on every read, and `GET detail`
+ *   lists only the manifest to the member; the owner gets every file.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -49,6 +54,15 @@ const REGISTERED: Record<string, string> = {
   ...UNREGISTERED,
   'kortix.yaml': `${UNREGISTERED['kortix.yaml']}skills:\n  notes: skills/notes\n`,
 };
+
+/** A version whose root imports `shared/team.yaml`, which registers `notes`. */
+const IMPORTED: Record<string, string> = {
+  ...UNREGISTERED,
+  'kortix.yaml': `${UNREGISTERED['kortix.yaml']}imports:\n  - shared/team.yaml\n`,
+  'shared/team.yaml': 'skills:\n  notes: skills/notes\n',
+};
+/** The next version: the same root, and the imported file is gone. */
+const IMPORT_GONE: Record<string, string> = Object.fromEntries(Object.entries(IMPORTED).filter(([path]) => path !== 'shared/team.yaml'));
 
 /** The reads of one path: its content, its history, and the commits that touch it. */
 const READS = [
@@ -144,6 +158,13 @@ async function statuses(projectId: string, who: { token: string }): Promise<Reco
   return out;
 }
 
+/** The paths `GET detail` lists to `who`. */
+async function detailFiles(projectId: string, who: { token: string }): Promise<string[]> {
+  const res = await app.request(`/v1/projects/${projectId}/detail`, { headers: { Authorization: `Bearer ${who.token}` } });
+  expect(res.status).toBe(200);
+  return ((await res.json()).files as Array<{ path: string }>).map((file) => file.path).sort();
+}
+
 /** Every read answers 200. */
 const allowed = () => Object.fromEntries([...READS, ARCHIVE].map((read) => [read, 200]));
 /** Each read of the path answers 404, as a missing file; the archive answers 403. */
@@ -170,5 +191,26 @@ describe('the file routes scope agents and skills from the store that serves the
     expect(await moveConfigVolumeHead(w.projectId, V1, V2)).toBe(true);
     expect(await statuses(w.projectId, w.member)).toEqual(denied());
     expect(await statuses(w.projectId, w.owner)).toEqual(allowed());
+  });
+
+  test('flag on: the head registers notes in an imported file it no longer holds, so the member gets 404 and 403 on every read and GET detail lists only the manifest; the owner gets every file', async () => {
+    const w = await workspace('on', { [V1]: IMPORTED, [V2]: IMPORT_GONE });
+    expect(await statuses(w.projectId, w.member)).toEqual(denied());
+    expect(await detailFiles(w.projectId, w.member)).toEqual(['kortix.yaml']);
+    expect(await statuses(w.projectId, w.owner)).toEqual(allowed());
+    expect(await detailFiles(w.projectId, w.owner)).toEqual(Object.keys(IMPORT_GONE).sort());
+  });
+
+  test('flag on: the read of the head manifest fails with a read point Platinum no longer keeps, so the member gets 404 and 403 on every read and GET detail lists only the manifest; the owner gets every file', async () => {
+    const w = await workspace('on', { [V1]: UNREGISTERED, [V2]: REGISTERED });
+    fake.inject(/^content \/kortix\.yaml$/, 404, 'read_point_gone', Number.MAX_SAFE_INTEGER);
+    try {
+      expect(await statuses(w.projectId, w.member)).toEqual(denied());
+      expect(await detailFiles(w.projectId, w.member)).toEqual(['kortix.yaml']);
+      expect(await statuses(w.projectId, w.owner)).toEqual(allowed());
+      expect(await detailFiles(w.projectId, w.owner)).toEqual(Object.keys(REGISTERED).sort());
+    } finally {
+      fake.clearFaults();
+    }
   });
 });

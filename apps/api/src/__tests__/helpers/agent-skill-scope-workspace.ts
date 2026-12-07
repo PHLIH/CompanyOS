@@ -5,7 +5,8 @@
 // and the `notes` skill at `lib/skills/notes/`; the second moves them to
 // `agents/writer.md` and `skills/notes/`, changes `agents/editor.md` and adds
 // the `pdf` skill. Branch `old` stays on the first commit. Branch `swap`
-// replaces a file named `skills` with the folder `skills/notes/`.
+// replaces a file named `skills` with the folder `skills/notes/`. Branch
+// `drop` deletes `writer`'s prompt and `notes` from the first commit.
 //
 // `writer` and `notes` are granted to one member (IN). Another member (OUT)
 // is scoped out of both; `editor` and `pdf` have no grant and stay open to
@@ -59,6 +60,8 @@ export type Who = 'OWNER' | 'IN' | 'OUT';
 export interface ScopedProject {
   accountId: string;
   projectId: string;
+  /** Each member's user id. */
+  users: Record<Who, string>;
   as: (who: Who, path: string) => Promise<Response> | Response;
   jsonAs: (who: Who, path: string) => Promise<{ status: number; body: any }>;
   send: (who: Who, method: string, path: string, body: unknown) => Promise<{ status: number; body: any }>;
@@ -132,7 +135,14 @@ export async function scopedWorkspace(label: string): Promise<ScopedWorkspace> {
   ]));
   const oddSha = git('commit-tree', plumb(['write-tree']), '-p', headSha, '-m', 'an odd name');
   git('update-ref', 'refs/heads/odd', oddSha);
-  git('push', '-q', 'origin', 'main', 'old', 'swap', 'odd');
+  // Branch `drop`, off the first commit: deletes `writer`'s prompt and the
+  // `notes` skill, and its manifest names neither.
+  git('checkout', '-q', '-b', 'drop', oldSha);
+  git('rm', '-rq', 'prompts/writer.md', 'lib/skills/notes');
+  writeFileSync(join(work, 'kortix.yaml'), 'default_agent: editor\nagents:\n  editor:\n    prompt_file: agents/editor.md\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'drop writer and notes');
+  git('push', '-q', 'origin', 'main', 'old', 'swap', 'odd', 'drop');
 
   const project = await scopedProject(label, upstream.repoUrl, [['agent', 'writer'], ['skill', 'notes']]);
   await db.insert(projectSecrets).values({ projectId: project.projectId, identifier: SECRET_IDENTIFIER, name: SECRET_IDENTIFIER, valueEnc: encryptProjectSecret(project.projectId, 'synthetic-value') });
@@ -183,6 +193,7 @@ export async function scopedProject(
   return {
     accountId,
     projectId,
+    users,
     as,
     send: async (who, method, path, body) => {
       const res = await app.request(`/v1/projects/${projectId}${path}`, {

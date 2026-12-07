@@ -1391,7 +1391,8 @@
     },
     "type": {
       "doc": "Documento",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Archivo"
     },
     "loadError": "No se pudieron cargar los artefactos.",
     "retry": "Reintentar",
@@ -1430,7 +1431,9 @@
     "askAgent": "Preguntar a la IA",
     "askAgentRemove": "Quitar {{title}}",
     "askAgentLoadError": "No se pudo adjuntar «{{title}}». Tócalo para reintentar o quítalo.",
-    "askAgentLoading": "«{{title}}» aún se está adjuntando. Vuelve a enviar en un momento."
+    "askAgentLoading": "«{{title}}» aún se está adjuntando. Vuelve a enviar en un momento.",
+    "download": "Descargar",
+    "fileNoPreview": "Descarga el archivo para abrirlo en este dispositivo."
   },
   "library": {
     "title": "Biblioteca",

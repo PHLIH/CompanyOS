@@ -353,6 +353,7 @@ describe('useFeatureFlags', () => {
     'workspace_volume',
     'chrome',
     'session_log',
+    'untrusted_sessions',
   ] as const;
 
   test('reads the ONE bare project row, never the detail', () => {

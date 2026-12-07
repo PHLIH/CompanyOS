@@ -55,13 +55,12 @@
  *     for a typo. `kortix system-skills` follows the same rule for a skill.
  *   • IAM — `iamActions` on the entry: the account permission catalog leaves
  *     them out until a project of the account has the flag on.
- *   • Notification kind — map it to its flag in `NOTIFICATION_KIND_FLAGS`
- *     (@kortix/sdk notifications.ts). The settings screens hide its row with
- *     `hiddenNotificationKinds` while the flag is off in every workspace of
- *     the person, read from the workspace list the app already holds (no
- *     query on the preferences read, which runs on every page load). The
- *     inbox hides a flagged kind's rows from a project with the flag off. The
- *     preferences API's `hidden_kinds` stays for a kind the server must hide.
+ *   • Notification kind — no kind is feature-flagged today. Before adding
+ *     one, implement its settings and inbox gating together. Settings use
+ *     the SDK's `hiddenNotificationKinds`, which currently returns only the
+ *     preferences API's `hidden_kinds`; the projects argument is retained
+ *     for compatibility, not flag evaluation. A flagged inbox kind must be
+ *     hidden for a project with the flag off.
  *   • Web — `useFeatureFlag` hides every entry point (sidebar row, More menu,
  *     palette via `requiresFlag`, permission group via `featureFlag` in
  *     agent-editor-catalog.ts); a page a deep link still reaches renders
@@ -720,7 +719,12 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'which the box reads whatever the flag says: they exist only on Bot chat sessions. A child of a Bot session is recorded as a run ' +
       '(lib/bots/runs.ts) and settles on its turn end (subagent-notice.ts). BOX: the API writes the whole Bot prompt into `kortix.agent.instructions` ' +
       '(lib/bots/prompt.ts), which every released kortixd reads at boot; a changed prompt replaces the chat session (`kortix.bot.version`, generation + 1). ' +
-      'WEB: the icon rail shows a Bots button under Home and /workspaces/:id/bot renders while this is on.',
+      'WEB: the icon rail shows a Bots button under Home and /workspaces/:id/bot renders while this is on. ' +
+      'iMessage has no flag of its own: it is on when this flag is on and the server has an iMessage provider (imessageConfigured(): ' +
+      'IMESSAGE_PROVIDER, IMESSAGE_WEBHOOK_SECRET and IMESSAGE_LINE_HANDLE set, IMESSAGE_PROVIDER_API_KEY for linq, never the local provider in prod). ' +
+      'Without one, POST /bots/:botId/imessage/pairing and DELETE /bots/:botId/imessage/handles/:handle answer 404 imessage_unavailable and ' +
+      'GET /bots/:botId/imessage/handles answers available: false. POST /v1/webhooks/imessage re-checks both per text (imessageBotGate). ' +
+      'Tables bot_handles, bot_pairing_codes, bot_handle_throttle (migration 20261203201534235_bot_imessage.sql).',
   },
   {
     key: 'agent_rail',
@@ -762,7 +766,9 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'agent roster was read at (`project_sessions.metadata.config_version`); only the create compile reads it. ' +
       'Restart, open and reload compile at the session\'s `base_ref`: the current head, or git when the flag is off. ' +
       'Until plan task P4 writes to the volume, a workspace served from its volume refuses every config write to its ' +
-      'default branch (409 `served_from_config_volume`: the commit writer, change-request merges, git pushes); to make ' +
+      'default branch (409 `served_from_config_volume`: the commit writer, change-request merges), and the git proxy ' +
+      'refuses a push that changes a config path on any branch (`served_from_config_volume`, naming `kortix config ' +
+      'push`); to make ' +
       'an urgent change an operator turns the flag off, and reads return to git, which equals the volume because no ' +
       'write landed after the import. ' + GENERIC_SURFACES_NOTE + ' KORTIX_CONFIG_VOLUMES=on makes it the default ' +
       'for every project without its own choice, KORTIX_CONFIG_VOLUMES=off is the kill switch (the flag resolves off ' +
@@ -863,9 +869,9 @@ const FLAGS: readonly FeatureFlagDef[] = [
   },
   {
     key: 'platinum_browser',
-    name: 'Platinum browser',
+    name: 'Agent browser',
     description:
-      'Agents browse in a Platinum browser you can watch live and take over, and can use your saved website accounts without seeing passwords.',
+      'Agents browse in the Agent browser, which you can watch live and take over, and can use your saved website accounts without seeing passwords.',
     stability: 'experimental',
     // Work in progress. One switch since 2026-12-05: it replaced `browser_accounts` (the Browser connector) and
     // `session_browser` (a session's own browser), and a workspace that had either one on has it on (RENAMED_FROM).
@@ -918,6 +924,22 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'its foot one row (workspace, Search, Help), the project shell draws Back and Forward after the collapsed toggle (project-shell.tsx), and ' +
       'Settings swaps its identity header for the toolbar (settings-panel-body.tsx). Off, those surfaces are as before. The web app never reads it. ' +
       'No route reads it. BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
+  },
+  {
+    key: 'untrusted_sessions',
+    name: 'Untrusted sessions',
+    description:
+      'A session that read a message from someone outside the workspace (an email, a Telegram or Discord message, a chat user with no Kortix identity) asks a person before every write and cannot reach secrets, keys, members or billing. The message may be written to hijack the agent. Off: sessions are still marked, and nothing is held.',
+    stability: 'beta',
+    // Off by default, so experimental (Marko, 2026-12-04).
+    wip: true,
+    available: () => true,
+    platformDefault: () => false,
+    enforcement: 'behavioral',
+    enforcementNote:
+      'BEHAVIORAL: channel delivery always marks the session untrusted (shared/session-trust.ts). While the flag is off the agent rule gate ' +
+      '(middleware/agent-operation-gate.ts) and the connector gateway (connectors/db-deps-gateway.ts sessionTrust) read every session as a principal, ' +
+      'so nothing is held or refused for it; on, the untrusted rules apply (iam/kortix-rules.ts untrustedDecision, gateway writes ask).',
   },
 ];
 

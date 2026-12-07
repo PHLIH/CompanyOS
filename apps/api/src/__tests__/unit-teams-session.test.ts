@@ -88,7 +88,7 @@ mock.module('../config', () => ({
   ...realConfig,
   SANDBOX_VERSION: 'test',
   config: testConfig,
-  KNOWN_PROVIDERS: ['platinum', 'daytona'],
+  KNOWN_PROVIDERS: ['platinum'],
 }));
 
 // The model and key plan itself is pinned in unit-channel-model-access; this

@@ -3,14 +3,15 @@
  * session's `show` rows share. Pure: no React or React Native imports
  * (unit-tested under bun test).
  *
- * An artifact is a `doc` or an `html` page in the project's Drive. The viewer
+ * An artifact is a `doc`, an `html` page or a `file` (a .pptx, .xlsx, .csv,
+ * .pdf or .docx) in the project's Drive. The viewer
  * loads `version.view_url`, a signed content URL (`/v1/artifacts/s/<token>/`):
  * it needs no Authorization header and no cookie, and a doc comes back already
  * rendered as styled, theme-aware HTML. That URL is a bearer capability, valid
  * 12–18 h. Never share, log or persist it: share `public_url` or `web_url`.
  */
 
-import { parseArtifactUrl, type Artifact, type ArtifactKind, type ArtifactListScope } from '@kortix/sdk';
+import { artifactFileUrl, parseArtifactUrl, type Artifact, type ArtifactKind, type ArtifactListScope } from '@kortix/sdk';
 
 /** The scope chips above the list, web's gallery filters in the same order. */
 export const ARTIFACT_SCOPES: readonly ArtifactListScope[] = ['all', 'mine', 'shared', 'pinned'];
@@ -56,12 +57,23 @@ export function artifactContentPrefix(viewUrl: string): string | null {
 
 /**
  * The page a Library row's thumbnail frames: the signed `view_url`. Null when
- * a thumbnail would draw nothing: a PDF (Android's WebView renders no PDF) or
- * a URL that is not a content URL. The row then keeps its kind glyph.
+ * a thumbnail would draw nothing: a PDF (Android's WebView renders no PDF), a
+ * file artifact (an office file is no page), or a URL that is not a content
+ * URL. The row then keeps its kind glyph.
  */
 export function artifactPreviewUrl(artifact: Pick<Artifact, 'kind' | 'type' | 'entry' | 'view_url'>): string | null {
-  if (artifactKind(artifact) === 'pdf') return null;
+  if (artifact.type === 'file' || artifactKind(artifact) === 'pdf') return null;
   return artifactContentPrefix(artifact.view_url) ? artifact.view_url : null;
+}
+
+/**
+ * A file artifact's entry as an attachment (`?download=1`): the browser saves
+ * it as the .pptx, .xlsx or .pdf it is. Null for a doc or a page, and for a URL
+ * that is not a content URL.
+ */
+export function artifactDownloadUrl(artifact: Pick<Artifact, 'type' | 'entry' | 'view_url'>): string | null {
+  if (artifact.type !== 'file' || !artifactContentPrefix(artifact.view_url)) return null;
+  return artifactFileUrl(artifact.view_url, artifact.entry, { download: true });
 }
 
 export type ArtifactNavigation = 'allow' | 'open-external' | 'block';

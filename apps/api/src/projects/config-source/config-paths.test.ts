@@ -4,7 +4,7 @@
  * workspace content (plan task P6.1).
  */
 import { describe, expect, test } from 'bun:test';
-import { configPathClass, configReferences, isConfigPath, isContentPath, type ConfigPathRules } from './config-paths';
+import { configPathClass, configPathsByName, configReferences, isConfigPath, isContentPath, type ConfigPathRules } from './config-paths';
 
 const classes = (paths: string[], rules?: ConfigPathRules) => Object.fromEntries(paths.map((p) => [p, configPathClass(p, rules)]));
 const notConfig = (paths: string[], rules?: ConfigPathRules) => paths.filter((p) => isConfigPath(p, rules));
@@ -48,6 +48,14 @@ describe('configPathClass', () => {
       'harnesses/opencode/opencode.json': 'convention',
       '.kortix/opencode/agents/old.md': 'convention',
     });
+  });
+
+  test('a path that IS a fixed folder name (a file, symlink or gitlink named agents, skills, …) is a convention path', () => {
+    const exact = ['agents', 'skills', 'workflows', 'tools', 'evals', 'prompts', 'commands', 'connectors', 'triggers', 'harnesses/opencode', '.kortix/opencode'];
+    expect(classes(exact)).toEqual(Object.fromEntries(exact.map((p) => [p, 'convention'])));
+    expect(exact.every((p) => isConfigPath(p))).toBe(true);
+    // A longer name that only starts like one is not.
+    expect(notConfig(['agents2', 'skills.md', 'tools-old', 'harnesses/opencode2'])).toEqual([]);
   });
 
   test('no reader needs a root yaml, a Dockerfile, or any other file that nothing names', () => {
@@ -134,6 +142,41 @@ describe('isContentPath', () => {
       'apps/site/src/lib/http.ts': 'closure',
     });
     expect(notConfig(paths, rules)).toEqual([]);
+  });
+});
+
+describe('configPathsByName', () => {
+  test('a path is config by name exactly when the files hold it or it is under one of the folders, for every manifest_path', () => {
+    const paths = [
+      'kortix.yaml',
+      'kortix.yml',
+      'kortix.toml',
+      'AGENTS.md',
+      'CLAUDE.md',
+      'agents',
+      'agents/team/lead.md',
+      'agentsx/a.md',
+      'Agents/a.md',
+      'AGENTS.md/x.md',
+      'kortix.yaml/x.md',
+      'skills/notes/SKILL.md',
+      'harnesses/opencode/opencode.json',
+      'harnesses/opencodex/a.json',
+      'harnesses/pi/config.json',
+      '.kortix/opencode/agents/old.md',
+      '.kortix/settings.json',
+      'config/kortix.yaml',
+      'config/kortix.toml',
+      'apps/site/kortix.yaml',
+      'apps/site/kortix.yml',
+      'memory/kortix.toml',
+      'notes/plan.txt',
+    ];
+    for (const manifestPath of [null, 'kortix.yaml', 'config/kortix.yaml', 'apps/site/kortix.yaml', 'memory/kortix.toml']) {
+      const { files, folders } = configPathsByName(manifestPath);
+      const byName = (path: string) => files.includes(path) || folders.some((folder) => path.startsWith(`${folder}/`));
+      expect({ manifestPath, differ: paths.filter((path) => byName(path) !== isConfigPath(path, { manifestPath })) }).toEqual({ manifestPath, differ: [] });
+    }
   });
 });
 

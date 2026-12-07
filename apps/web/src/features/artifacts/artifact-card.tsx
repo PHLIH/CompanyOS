@@ -31,6 +31,7 @@ import { errorToast, successToast } from '@kortix/ui/toast';
 import {
   ArrowSquareOutIcon,
   DotsThreeIcon,
+  DownloadSimpleIcon,
   FolderIcon,
   PushPinIcon,
   PushPinSlashIcon,
@@ -42,7 +43,13 @@ import Link from 'next/link';
 import { memo, useState, type ReactNode } from 'react';
 
 import { AppIcon, AppPreview, appCan, appStatus, pruneFrames } from '@kortix/ui/apps';
-import { ArtifactFrame, artifactFrameKey } from '@kortix/ui/artifacts';
+import {
+  ArtifactFileThumbnail,
+  ArtifactFrame,
+  SLIDE_STAGE,
+  artifactFrameKey,
+  downloadArtifactFile,
+} from '@kortix/ui/artifacts';
 
 import { KIND_ICON, type LibraryKind } from '@/features/apps/apps-library';
 import { useLocale, useTranslations } from '@/i18n/use-translations';
@@ -248,9 +255,16 @@ export function ArtifactMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => window.open(artifact.view_url, '_blank', 'noopener')}>
-            <ArrowSquareOutIcon /> {t('openNewTab')}
-          </DropdownMenuItem>
+          {/* A file opens in Kortix's viewer, not a browser tab: its row saves the file instead. */}
+          {artifact.type === 'file' ? (
+            <DropdownMenuItem onSelect={() => downloadArtifactFile(artifact.view_url, artifact.entry)}>
+              <DownloadSimpleIcon /> {t('download')}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onSelect={() => window.open(artifact.view_url, '_blank', 'noopener')}>
+              <ArrowSquareOutIcon /> {t('openNewTab')}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => mutations.pin.mutate({ artifactId: artifact.artifact_id, pinned: !artifact.pinned })}>
             {artifact.pinned ? <PushPinSlashIcon /> : <PushPinIcon />} {artifact.pinned ? t('unpin') : t('pin')}
           </DropdownMenuItem>
@@ -403,16 +417,26 @@ export const ArtifactCard = memo(function ArtifactCard({
   return (
     <div className={cn(CARD, 'transition-opacity', drag.dragging && 'opacity-40')} data-kind={kind} {...drag.props}>
       <div className={CARD_PREVIEW}>
-        {artifact.view_url ? (
+        {!artifact.view_url ? null : artifact.type === 'file' ? (
+          // A deck, a sheet, a PDF: the Files viewer's own picture of it, read once the card is near.
+          <ArtifactFileThumbnail
+            viewUrl={artifact.view_url}
+            entry={artifact.entry}
+            revision={artifact.updated_at}
+            className="absolute inset-0"
+          />
+        ) : (
           // The frame lives in the project's frame pool: a tab switch remounts the card, not the page.
           <ArtifactFrame
             frameKey={artifactFrameKey(artifact)}
             preview
             src={artifact.view_url}
             title={artifact.title}
+            // A deck is laid out for 1920 × 1080: the card shows its first slide whole.
+            stage={kind === 'slides' ? SLIDE_STAGE : undefined}
             className="pointer-events-none absolute top-0 left-0 h-[400%] w-[400%] origin-top-left scale-25 border-0"
           />
-        ) : null}
+        )}
       </div>
       <div className={CARD_FOOTER}>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">

@@ -2,7 +2,9 @@
  * Platform admin console API (apps/api/src/admin/index.ts, mounted at
  * /v1/admin) + the admin-only maintenance write. Every route is guarded by
  * supabaseAuth + a platform-role check (admin/super_admin):
- *   ANON → 401, authed non-admin (the e2e OWNER) → 403.
+ *   ANON → 401, authed non-admin (the e2e OWNER) → 403, a platform admin
+ *   whose session did not pass TOTP (aal1, a PAT) → 403 admin_mfa_required
+ *   (ADM-27). The run-scoped admin (`env.adminToken`) holds an aal2 session.
  * Those boundaries are asserted ALWAYS (real calls against the live API).
  *
  * The 200 happy paths need a real platform-admin principal, which the suite
@@ -13,11 +15,13 @@
  * exception to the auth model: the access-sweep cron is internal-cron-authed,
  * not requireAdmin. Maps to ADM-*.
  */
+import { mintAccountToken } from "../core/client";
 import { flow } from "../core/flow";
 import type { Principal } from "../core/types";
 import { withDb } from "../fixtures/chat";
 import { createDatabaseSession } from "../fixtures/database-project";
-import { adminDeleteUser, ssoFixtureToken } from "../fixtures/supabase";
+import { PASSWORD } from "../fixtures/principals";
+import { adminDeleteUser, passwordGrant, ssoFixtureToken, totpStepUpSession } from "../fixtures/supabase";
 
 // A syntactically-valid but non-existent account id for boundary probes (auth
 // fails before the id is ever resolved, so any uuid works).
@@ -1135,6 +1139,9 @@ flow(
       "POST /v1/admin/api/impersonate",
       "DELETE /v1/admin/api/impersonate/:grantId",
       "GET /v1/admin/api/impersonate/active",
+      "PATCH /v1/accounts/:accountId",
+      "PATCH /v1/accounts/:accountId/automations",
+      "GET /v1/accounts/:accountId/automations",
       "POST /v1/accounts/:accountId/members",
       "POST /v1/account/request-deletion",
       "POST /v1/account/cancel-deletion",
@@ -1165,7 +1172,8 @@ flow(
     if (!ctx.env.capabilities.admin) return;
 
     const admin = ctx.client.withBearer(ctx.env.adminToken!, "ADMIN_TOKEN");
-    const victim = await ctx.fixtures.team({ name: ctx.fixtures.name("imp1-victim") });
+    const victimName = ctx.fixtures.name("imp1-victim");
+    const victim = await ctx.fixtures.team({ name: victimName });
     let grantId = "";
 
     await ctx.step("a grant on a nonexistent account → 404, not a dangling row", async () => {
@@ -1212,20 +1220,35 @@ flow(
       }
     });
 
-    const renamed = ctx.fixtures.name("imp1-renamed");
-    await ctx.step("acting-as, a customer-visible WRITE lands on the target", async () => {
+    await ctx.step("acting-as, a customer-visible WRITE lands on the target: pausing its automations → 200 paused", async () => {
       const r = await admin.patch(
-        "/v1/accounts/:accountId",
-        { name: renamed },
+        "/v1/accounts/:accountId/automations",
+        { paused: true },
         { params: { accountId: victim.id }, ...acting() },
       );
-      r.status(200);
+      r.status(200).body().has("$.paused", true);
     });
-    await ctx.step("the write is visible on the target account, read back as ADMIN", async () => {
-      const r = await admin.get("/v1/admin/api/accounts", {
+    await ctx.step("the write is visible on the target account, read back by its OWNER outside the grant", async () => {
+      const r = await ctx.client
+        .as(ctx.P.OWNER)
+        .get("/v1/accounts/:accountId/automations", { params: { accountId: victim.id } });
+      r.status(200).body().has("$.paused", true);
+    });
+
+    // The account rename also renames the account's one workspace in its
+    // config, and act-as never writes the config (the config-write rule in
+    // shared/impersonation.ts): refused before the handler, the name stays.
+    await ctx.step("acting-as CANNOT rename the account (a config write) → 403; the name is unchanged, read back as ADMIN", async () => {
+      const r = await admin.patch(
+        "/v1/accounts/:accountId",
+        { name: ctx.fixtures.name("imp1-renamed") },
+        { params: { accountId: victim.id }, ...acting() },
+      );
+      r.status(403).body().has("$.code", "impersonation_invalid");
+      const read = await admin.get("/v1/admin/api/accounts", {
         query: { accountId: victim.id, limit: "1" },
       });
-      r.status(200).body().has("$.accounts[0].name", renamed);
+      read.status(200).body().has("$.accounts[0].name", victimName);
     });
 
     await ctx.step("acting-as CANNOT reach the admin console (no nesting)", async () => {
@@ -1391,7 +1414,7 @@ flow(
 
     let operator!: Principal;
     await ctx.step("a password identity with the allowlisted email is platform admin and the operator", async () => {
-      operator = await ctx.fixtures.userWithEmail(allowlisted, { label: "ALLOWLISTED" });
+      operator = await ctx.fixtures.userWithEmail(allowlisted, { label: "ALLOWLISTED", secondFactor: true });
       const admin = await ctx.client.as(operator).get("/v1/admin/api/impersonate/active");
       admin.status(200).body().exists("$.grants");
       // Past the operator gate: no git backend (409) or the backend's own answer, never 403.
@@ -1536,8 +1559,9 @@ flow(
     });
     if (!ctx.env.capabilities.database) return;
 
-    const superAdmin = await ctx.fixtures.user({ label: "SUPER-ADMIN", noAccount: true });
-    const plainAdmin = await ctx.fixtures.user({ label: "PLAIN-ADMIN", noAccount: true });
+    // Admin routes need a session that passed TOTP (`admin_mfa_required`, ADM-27).
+    const superAdmin = await ctx.fixtures.user({ label: "SUPER-ADMIN", noAccount: true, secondFactor: true });
+    const plainAdmin = await ctx.fixtures.user({ label: "PLAIN-ADMIN", noAccount: true, secondFactor: true });
     const member = await ctx.fixtures.user({ label: "SSO-MEMBER", noAccount: true });
     const roles = [superAdmin.userId!, plainAdmin.userId!];
     await ctx.step("seed one super admin and one admin", async () => {
@@ -1551,8 +1575,9 @@ flow(
     try {
       const sa = ctx.client.as(superAdmin);
       let sso!: ReturnType<typeof ctx.client.withBearer>;
-      await ctx.step("the member signs in through an IdP", async () => {
-        sso = ctx.client.withBearer(await ssoFixtureToken(ctx.env, member, crypto.randomUUID(), []), "SSO-MEMBER");
+      await ctx.step("the member signs in through an IdP and passes a TOTP factor", async () => {
+        const firstFactor = await ssoFixtureToken(ctx.env, member, crypto.randomUUID(), []);
+        sso = ctx.client.withBearer((await totpStepUpSession(ctx.env, firstFactor)).accessToken, "SSO-MEMBER");
         (await sso.get("/v1/user-roles")).status(200).body().has("$.isAdmin", false);
         (await sso.get("/v1/admin/api/instance-admins")).status(403);
       });
@@ -1641,6 +1666,101 @@ flow(
           [...roles, member.userId!],
         ]),
       );
+    }
+  },
+);
+
+// ADM-27 — CASA ASVS 3.3.1: every platform-admin action needs a session that
+// passed a second factor in this sign-in (`aal2`). One person, one platform
+// role, three credentials: the TOTP-verified browser session, a fresh password
+// sign-in of the same person (aal1), and that person's PAT. Only the first is
+// an admin; the other two answer the coded 403 the web app's step-up keys on.
+// The non-admin OWNER keeps the plain 403 with no code.
+flow(
+  "ADM-27",
+  {
+    domain: "admin",
+    requires: ["database"],
+    routes: [
+      "GET /v1/admin/api/accounts",
+      "PUT /v1/system/maintenance",
+      "POST /v1/admin/api/impersonate",
+      "DELETE /v1/admin/api/impersonate/:grantId",
+      "GET /v1/accounts",
+      "POST /v1/accounts/tokens",
+    ],
+  },
+  async (ctx) => {
+    const admin = await ctx.fixtures.user({ label: "MFA-ADMIN", secondFactor: true });
+    await withDb(ctx, (db) =>
+      db.query(`INSERT INTO kortix.platform_user_roles (account_id, role) VALUES ($1, 'admin')`, [admin.userId]),
+    );
+    try {
+      const aal2 = ctx.client.as(admin);
+      const aal1 = ctx.client.withBearer(await passwordGrant(ctx.env, admin.email!, PASSWORD), "MFA-ADMIN-AAL1");
+      const pat = ctx.client.withBearer((await mintAccountToken(aal2, ctx.fixtures.name("adm27-pat"))).secret_key, "MFA-ADMIN-PAT");
+      const victim = await ctx.fixtures.team({ name: ctx.fixtures.name("adm27-victim") });
+
+      await ctx.step("the non-admin OWNER → 403 without the MFA code (unchanged)", async () => {
+        const r = await ctx.client.as(ctx.P.OWNER).get("/v1/admin/api/accounts", { query: { limit: "1" } });
+        r.status(403);
+        if (r.json<{ code?: string }>()?.code === "admin_mfa_required") {
+          throw new Error(`a non-admin must not get the admin step-up code: ${r.text()}`);
+        }
+      });
+
+      await ctx.step("the admin at aal1 (password only) → 403 admin_mfa_required on the console and the maintenance write", async () => {
+        (await aal1.get("/v1/admin/api/accounts", { query: { limit: "1" } }))
+          .status(403)
+          .body()
+          .has("$.code", "admin_mfa_required");
+        (await aal1.put("/v1/system/maintenance", { level: "none" }))
+          .status(403)
+          .body()
+          .has("$.code", "admin_mfa_required");
+      });
+
+      await ctx.step("the admin's PAT → 403 admin_mfa_required: a token carries no second factor", async () => {
+        (await pat.get("/v1/admin/api/accounts", { query: { limit: "1" } }))
+          .status(403)
+          .body()
+          .has("$.code", "admin_mfa_required");
+      });
+
+      await ctx.step("the admin at aal2 (TOTP verified) → 200", async () => {
+        (await aal2.get("/v1/admin/api/accounts", { query: { limit: "1" } })).status(200).body().exists("$.accounts");
+      });
+
+      let grantId = "";
+      await ctx.step("act-as: aal1 cannot mint a grant → 403 admin_mfa_required; aal2 mints one → 200", async () => {
+        (await aal1.post("/v1/admin/api/impersonate", { account_id: victim.id, reason: "ke2e ADM-27" }))
+          .status(403)
+          .body()
+          .has("$.code", "admin_mfa_required");
+        const r = await aal2.post("/v1/admin/api/impersonate", { account_id: victim.id, reason: "ke2e ADM-27" });
+        r.status(200).body().has("$.account_id", victim.id);
+        grantId = r.json<{ grant_id: string }>().grant_id;
+      });
+
+      const acting = () => ({ headers: { "x-kortix-impersonate": grantId } });
+      await ctx.step("act-as with the aal2 grant: aal1 → 403 admin_mfa_required, the PAT → 403 impersonation_invalid, aal2 → the target account", async () => {
+        (await aal1.get("/v1/accounts", acting())).status(403).body().has("$.code", "admin_mfa_required");
+        (await pat.get("/v1/accounts", acting())).status(403).body().has("$.code", "impersonation_invalid");
+        const r = await aal2.get("/v1/accounts", acting());
+        r.status(200);
+        const ids = r.json<Array<{ account_id: string }>>().map((a) => a.account_id);
+        if (ids.length !== 1 || ids[0] !== victim.id) throw new Error(`act-as should see only ${victim.id}, got ${JSON.stringify(ids)}`);
+      });
+
+      await ctx.step("aal1 cannot revoke; aal2 revokes → 200", async () => {
+        (await aal1.del("/v1/admin/api/impersonate/:grantId", { params: { grantId } }))
+          .status(403)
+          .body()
+          .has("$.code", "admin_mfa_required");
+        (await aal2.del("/v1/admin/api/impersonate/:grantId", { params: { grantId } })).status(200);
+      });
+    } finally {
+      await withDb(ctx, (db) => db.query(`DELETE FROM kortix.platform_user_roles WHERE account_id = $1`, [admin.userId]));
     }
   },
 );

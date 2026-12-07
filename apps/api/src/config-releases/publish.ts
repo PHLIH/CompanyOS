@@ -239,7 +239,9 @@ async function loadPublishProject(projectId: string): Promise<(GitBackedProject 
     .from(projectsView)
     .where(eq(projectsView.projectId, projectId))
     .limit(1);
-  if (!row || row.status === 'archived' || !row.repoUrl) return null;
+  if (!row || row.status === 'archived') return null;
+  // No repository (Config Volume Plan P7.4): the config volume is the only source.
+  if (!row.repoUrl && !(await servedConfigVolumeHead(row))) return null;
   return {
     projectId: row.projectId,
     repoUrl: row.repoUrl,

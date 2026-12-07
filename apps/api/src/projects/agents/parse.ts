@@ -124,14 +124,28 @@ export function agentNotDeclaredError(
  * config volume for a workspace served from it, git otherwise. Pass a project
  * that carries `metadata` (a `ProjectRow`, or a git project with the row's
  * `metadata`): the store then decides the `config_volume` flag with no query.
- * `forceRefresh` reaches only the git store. A config volume version without a
+ * `forceRefresh` reaches only the git store, `maxListPages` only the volume
+ * store (a compile of the head lists each folder in at most that many pages;
+ * past them the read fails). A config volume version without a
  * manifest is never the blank manifest (`ConfigVolumeNoManifestError`): it reads
  * as an unreadable manifest, so no agent is declared and every grant is deny-all,
  * and `rethrowReadErrors` rethrows it.
  */
 export async function loadProjectAgents(
   project: ConfigStoreProject,
-  opts?: { forceRefresh?: MirrorRefresh; rethrowReadErrors?: boolean },
+  opts?: {
+    forceRefresh?: MirrorRefresh;
+    rethrowReadErrors?: boolean;
+    maxListPages?: number;
+    /**
+     * Keep the roster of a manifest read at a git commit and answer the next read of the same
+     * commit with it (the same object: a caller that passes this never changes it). Its
+     * validation (`runtimeManifest`) re-checks the whole merged manifest: ~47 ms of CPU per read
+     * on a 13-import workspace, and the session grant reconcile reads it on every connector call
+     * and every prompt (dev 2026-12-07).
+     */
+    memoByCommit?: boolean;
+  },
 ): Promise<LoadedAgents> {
   const { runtimeManifest, synthesizeBlankManifest } = await import('../triggers');
   const { readAccessManifest } = await import('../lib/config-volume-head');
@@ -175,7 +189,38 @@ export async function loadProjectAgents(
       ...(syntaxError ? { manifestSyntaxError: (err as Error).message } : {}),
     };
   }
-  const applied = runtimeManifest(manifest ?? synthesizeBlankManifest({ manifestPath: project.manifestPath }));
+  const memoKey = opts?.memoByCommit && manifest && GIT_COMMIT.test(manifest.commit ?? '')
+    ? `${project.projectId}\u0000${manifest.path}\u0000${manifest.commit}\u0000${manifest.revision ?? ''}`
+    : null;
+  const remembered = memoKey ? rosterByCommit.get(memoKey) : undefined;
+  if (memoKey && remembered) {
+    rosterByCommit.delete(memoKey);
+    rosterByCommit.set(memoKey, remembered);
+    return remembered;
+  }
+  const loaded = rosterOf(manifest ?? synthesizeBlankManifest({ manifestPath: project.manifestPath }), manifest, runtimeManifest);
+  if (memoKey) {
+    rosterByCommit.set(memoKey, loaded);
+    for (const key of rosterByCommit.keys()) {
+      if (rosterByCommit.size <= ROSTER_MEMO_MAX) break;
+      rosterByCommit.delete(key);
+    }
+  }
+  return loaded;
+}
+
+const GIT_COMMIT = /^[0-9a-f]{40}$/;
+/** Rosters kept by `memoByCommit`, least recently used first. One per workspace in use is the steady state. */
+const ROSTER_MEMO_MAX = 256;
+// replica-local: a roster derived from a manifest read at one commit, which never changes.
+const rosterByCommit = new Map<string, LoadedAgents>();
+
+function rosterOf(
+  read: ParsedManifest,
+  manifest: ParsedManifest | null,
+  runtimeManifest: (typeof import('../triggers'))['runtimeManifest'],
+): LoadedAgents {
+  const applied = runtimeManifest(read);
   return {
     ...extractAgents(applied),
     issues: applied.issues,

@@ -87,7 +87,13 @@ export interface RefreshRepositoryAccessDeps {
   persist: (sessionId: string, access: boolean) => Promise<void>;
 }
 
-async function loadAgentsForProject(projectId: string): Promise<LoadedAgents | null> {
+/**
+ * The agents of the project's current manifest. `maxListPages` (a request's
+ * gate): a compile of a config volume head that has no stored compile lists
+ * each folder in at most that many pages, and past them the read fails, so
+ * the stored value stands.
+ */
+async function loadAgentsForProject(projectId: string, maxListPages?: number): Promise<LoadedAgents | null> {
   const project = await loadGitProjectRow(projectId);
   if (!project?.defaultBranch) return null;
   const { loadProjectAgents } = await import('../agents');
@@ -102,8 +108,14 @@ async function loadAgentsForProject(projectId: string): Promise<LoadedAgents | n
       gitAuthToken: null,
       metadata: project.metadata,
     },
-    { forceRefresh: 'tip-proof', rethrowReadErrors: true },
+    { forceRefresh: 'tip-proof', rethrowReadErrors: true, ...(maxListPages !== undefined ? { maxListPages } : {}) },
   );
+}
+
+/** The gate's read: the head compile a request may start is bounded as every compile on a request path (`CONFIG_LIST_MAX_PAGES` pages a listing, `CONFIG_COMPILE_MAX_LIST_PAGES` in all, `CONFIG_COMPILE_MAX_READ_BYTES` of files). */
+async function loadAgentsAtGate(projectId: string): Promise<LoadedAgents | null> {
+  const { CONFIG_LIST_MAX_PAGES } = await import('../config-volume');
+  return loadAgentsForProject(projectId, CONFIG_LIST_MAX_PAGES);
 }
 
 /** One statement: a concurrent metadata write keeps every other key. */
@@ -121,6 +133,9 @@ const defaultDeps: RefreshRepositoryAccessDeps = {
   launcherMayRead: launcherMayReadRepository,
   persist: persistRepositoryAccess,
 };
+
+/** {@link defaultDeps} for a request's gate ({@link sessionRepositoryAccessNow}): its head read is bounded by pages ({@link loadAgentsAtGate}). */
+const gateDeps: RefreshRepositoryAccessDeps = { ...defaultDeps, loadAgents: loadAgentsAtGate };
 
 /**
  * Decide the session's repository access from the current kortix.yaml and
@@ -181,7 +196,13 @@ export async function refreshSessionRepositoryAccess(
 /**
  * May this session use the repository right now? The stored value, and for a
  * stored `false` the rule asked again: a grant merged since the session started
- * takes effect at the gate that would otherwise refuse.
+ * takes effect at the gate that would otherwise refuse. The gate runs on a
+ * request: when the config volume head has no stored compile, its compile
+ * lists each folder in at most `CONFIG_LIST_MAX_PAGES` pages, all its folders
+ * in at most `CONFIG_COMPILE_MAX_LIST_PAGES`, and reads at most
+ * `CONFIG_COMPILE_MAX_READ_BYTES` of files; past one of them the stored value
+ * stands until a full compile of the head is stored (a session start, the
+ * publish after a save).
  */
 export async function sessionRepositoryAccessNow(
   input: { sessionId: string; accountId: string; projectId: string },
@@ -203,5 +224,5 @@ export async function sessionRepositoryAccessNow(
     )
     .limit(1);
   if (!session) return false;
-  return refreshSessionRepositoryAccess({ ...input, ...session }, { only: 'grant' }, deps);
+  return refreshSessionRepositoryAccess({ ...input, ...session }, { only: 'grant' }, deps ?? gateDeps);
 }

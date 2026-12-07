@@ -73,6 +73,21 @@ const checkedId = (id: string): string => {
   return id;
 };
 
+/** `commitOf`'s refusal of a ref that does not resolve: 422 `eval_invalid`. */
+const refDoesNotResolve = (ref: string) => new EvalConfigError([`The ref ${ref} does not resolve to a commit of this project's repository.`]);
+
+/**
+ * A ref the caller may not open (a branch of a session they may not open,
+ * `refsVisible`) gets the answer of a ref that does not resolve, where git
+ * serves it. A workspace its config volume serves pins the volume head for
+ * any branch, a missing one too, so there it changes nothing.
+ */
+export async function refuseHiddenRef(project: ProjectRow, ref: string | null | undefined, visible: (ref: string) => Promise<boolean>): Promise<void> {
+  if (!ref || (await visible(ref))) return;
+  const served = await configReaderAt(project, ref, { gitAuth: 'none' });
+  if (served.store !== 'volume') throw refDoesNotResolve(ref);
+}
+
 /**
  * The version `ref` (default: the default branch) pins, and the project its
  * readers take. The store is `configReaderAt`'s: a config volume version id
@@ -94,7 +109,7 @@ const commitOf = async (project: ProjectRow, ref?: string | null): Promise<{ git
       /* try the remote, then refuse */
     }
   }
-  throw new EvalConfigError([`The ref ${ref ?? gitProject.defaultBranch} does not resolve to a commit of this project's repository.`]);
+  throw refDoesNotResolve(ref ?? gitProject.defaultBranch);
 };
 
 /**

@@ -17,7 +17,6 @@ process.env.KORTIX_APPS_WORKER_ENABLED = 'false';
 const appEvents = async () => (await (await import('../events/log')).listEvents(PROJECT_ID, { types: ['app.*'], limit: 500, audiences: 'all' })).reverse();
 const stops: string[] = [];
 const wakes: string[] = [];
-const renewals: string[] = [];
 const alive: Array<{ runtimeId: string; at: Date }> = [];
 /** Provider status by external id; unset means running. */
 let providerStatus: Record<string, string> = {};
@@ -30,7 +29,6 @@ mock.module('./hosting', () => ({
   AppHostingProvider: class {
     async stop(_provider: string, externalId: string) { stops.push(externalId); }
     async providerStatus(_provider: string, externalId: string) { return providerStatus[externalId] ?? 'running'; }
-    async renewLifecycle(_provider: string, externalId: string) { renewals.push(externalId); }
     async status(_provider: string, externalId: string) {
       const answer = appdStatus[externalId];
       if (answer === 'down') throw new Error('connect ECONNREFUSED');
@@ -158,7 +156,6 @@ const systemDeployments = (appId: string) => db.select().from(appDeployments)
 function reset(): void {
   stops.length = 0;
   wakes.length = 0;
-  renewals.length = 0;
   alive.length = 0;
   providerStatus = {};
   appdStatus = {};
@@ -361,16 +358,6 @@ withDb('always-on Apps: the provider is the truth, and liveness is stamped', () 
     expect(result?.confirmed).toBe(1);
     expect(alive).toEqual([{ runtimeId: ALWAYS.rt, at: now }]);
     expect(await status(ALWAYS.rt)).toBe('running');
-    // Platinum runs an always-on App persistent: no renewal needed.
-    expect(renewals).toEqual([]);
-  });
-
-  test('on Daytona the provider idle timer is renewed every pass', async () => {
-    await seed(ALWAYS, { alwaysOn: true, status: 'running', provider: 'daytona' });
-
-    await runAppKeepAlive(new Date(), true);
-
-    expect(renewals).toEqual([box(ALWAYS)]);
   });
 
   test('a row that says running for a VM the provider stopped is corrected and restarted through the wake gate', async () => {
@@ -466,20 +453,15 @@ withDb('always-on Apps: supervisor refreshes', () => {
     expect(new Set(queued.map((row) => row.runtimeVersion))).toEqual(new Set([APP_RUNTIME_VERSION]));
   });
 
-  test('a refresh of a legacy Daytona App builds on Platinum when Platinum is enabled, and stays on Daytona when it is not', async () => {
+  // A legacy App deployed before Daytona's removal still names it. Its
+  // refresh rebuilds on Platinum, never on the removed provider.
+  test('a refresh of a legacy Daytona App builds on Platinum', async () => {
     const saved = { ALLOWED_SANDBOX_PROVIDERS: config.ALLOWED_SANDBOX_PROVIDERS, PLATINUM_API_KEY: config.PLATINUM_API_KEY };
     try {
-      Object.assign(config, { ALLOWED_SANDBOX_PROVIDERS: ['daytona', 'platinum'], PLATINUM_API_KEY: 'test-platinum-key' });
+      Object.assign(config, { ALLOWED_SANDBOX_PROVIDERS: ['platinum'], PLATINUM_API_KEY: 'test-platinum-key' });
       await seed(ALWAYS, { alwaysOn: true, status: 'running', provider: 'daytona', runtimeVersion: 'older:appd-0000000000000000' });
       expect((await runAppKeepAlive(new Date(), true))?.refreshed).toBe(1);
       expect((await systemDeployments(ALWAYS.app)).map((row) => [row.status, row.hostingProvider])).toEqual([['queued', 'platinum']]);
-
-      await cleanup();
-      await seedTenant(ACCOUNT_ID, PROJECT_ID, ARTIFACT_ID);
-      Object.assign(config, { ALLOWED_SANDBOX_PROVIDERS: ['daytona'], PLATINUM_API_KEY: undefined });
-      await seed(ALWAYS, { alwaysOn: true, status: 'running', provider: 'daytona', runtimeVersion: 'older:appd-0000000000000000' });
-      expect((await runAppKeepAlive(new Date(), true))?.refreshed).toBe(1);
-      expect((await systemDeployments(ALWAYS.app)).map((row) => [row.status, row.hostingProvider])).toEqual([['queued', 'daytona']]);
     } finally {
       Object.assign(config, saved);
     }

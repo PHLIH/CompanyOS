@@ -6,7 +6,6 @@ import { CaretDownIcon, MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/re
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { useTranslations } from '../../i18n';
-import { uiRoutes } from '../../lib/routes';
 import { cn } from '../../lib/utils';
 import { Button } from '../../primitives/button';
 import { FadedScrollArea } from '../../primitives/faded-scroll-area';
@@ -22,8 +21,7 @@ import Loading from '../../primitives/loading';
 import { Modal, ModalContent, ModalDescription, ModalTitle } from '../../primitives/modal';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../primitives/select';
 import { Textarea } from '../../primitives/textarea';
-import { successToast } from '../../primitives/toast';
-import { UiLink as Link, useUiPathname } from '../../providers/ui-provider';
+import { errorToast, successToast } from '../../primitives/toast';
 import { PixelMarkTile } from './bot-status';
 import { BOT_TEMPLATES, botTemplateMarkSlug, findBotTemplate, matchesBotTemplate, type BotTemplate } from './bot-templates';
 
@@ -57,8 +55,9 @@ type Step = 'pick' | 'form';
  *    from the template and editable. Back keeps the selection.
  *
  * `startTemplateId` opens the dialog at step 2 with that template (the
- * template library's Create, the shortcuts on the empty Bots page). Every
- * error stays in the dialog. On success the dialog closes and `onCreated`
+ * template library's Create, the shortcuts on the empty Bots page). A
+ * missing name shows under the Name field; a refused create shows a toast
+ * and keeps the form open. On success the dialog closes and `onCreated`
  * opens the new Bot.
  */
 export function CreateBotDialog({
@@ -87,7 +86,8 @@ export function CreateBotDialog({
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
   const [visibility, setVisibility] = useState<BotVisibility>('private');
-  const [error, setError] = useState<'empty' | 'failed' | null>(null);
+  // A missing name shows under the Name field; a refused create is a toast, and the form stays open.
+  const [nameMissing, setNameMissing] = useState(false);
   // The row the form was filled from: Back, then Continue on the same row, keeps the edits.
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
 
@@ -97,7 +97,7 @@ export function CreateBotDialog({
     setName(template?.name ?? '');
     setDescription(template?.description ?? '');
     setInstructions(template?.instructions ?? '');
-    setError(null);
+    setNameMissing(false);
   };
 
   // Each time the dialog opens: step 1, or step 2 with the requested template.
@@ -130,7 +130,7 @@ export function CreateBotDialog({
 
   const submit = () => {
     if (pending) return;
-    if (!name.trim()) return setError('empty');
+    if (!name.trim()) return setNameMissing(true);
     create.mutate(
       {
         name: name.trim(),
@@ -144,7 +144,7 @@ export function CreateBotDialog({
           successToast(t('created'));
           onCreated(bot);
         },
-        onError: () => setError('failed'),
+        onError: () => errorToast(t('failed')),
       },
     );
   };
@@ -166,7 +166,6 @@ export function CreateBotDialog({
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {step === 'pick' ? (
               <TemplatePicker
-                projectId={projectId}
                 query={query}
                 onQueryChange={setQuery}
                 expanded={expanded}
@@ -174,7 +173,6 @@ export function CreateBotDialog({
                 selected={selected}
                 onSelect={setSelected}
                 onContinue={proceed}
-                onLeave={close}
               />
             ) : (
               <form
@@ -201,14 +199,19 @@ export function CreateBotDialog({
                         value={name}
                         maxLength={NAME_MAX}
                         placeholder={t('namePlaceholder')}
-                        aria-invalid={error === 'empty' ? true : undefined}
-                        aria-describedby={error ? `${id}-error` : undefined}
+                        aria-invalid={nameMissing || undefined}
+                        aria-describedby={nameMissing ? `${id}-name-error` : undefined}
                         disabled={pending}
                         onChange={(event) => {
                           setName(event.target.value);
-                          if (error) setError(null);
+                          if (nameMissing) setNameMissing(false);
                         }}
                       />
+                      {nameMissing ? (
+                        <FieldDescription id={`${id}-name-error`} role="alert" className="text-destructive text-xs">
+                          {t('nameRequired')}
+                        </FieldDescription>
+                      ) : null}
                     </Field>
                     <Field className="gap-1.5">
                       <FieldLabel htmlFor={`${id}-description`}>{t('descriptionLabel')}</FieldLabel>
@@ -251,15 +254,10 @@ export function CreateBotDialog({
                         </SelectContent>
                       </Select>
                     </Field>
-                    {error ? (
-                      <FieldDescription id={`${id}-error`} className="text-destructive" aria-live="polite">
-                        {error === 'empty' ? t('nameRequired') : t('failed')}
-                      </FieldDescription>
-                    ) : null}
                   </FieldGroup>
                 </FadedScrollArea>
                 <PaneFooter>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setStep('pick')} disabled={pending}>
+                  <Button type="button" variant="outline-ghost" size="sm" onClick={() => setStep('pick')} disabled={pending}>
                     {t('back')}
                   </Button>
                   <Button type="submit" size="sm" disabled={pending} aria-busy={pending || undefined}>
@@ -286,9 +284,9 @@ function PaneHeader({ title, description }: { title: string; description: string
   );
 }
 
-/** The right pane's actions at its bottom edge; the main action last. */
+/** The right pane's actions at its bottom edge, together on the right; the main action last. */
 function PaneFooter({ children }: { children: ReactNode }) {
-  return <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2">{children}</div>;
+  return <div className="flex shrink-0 items-center justify-end gap-2 px-4 pt-3 pb-2">{children}</div>;
 }
 
 /** One row of the picker: "Start from scratch", a template, or "Show all templates". */
@@ -301,7 +299,6 @@ interface PickerEntry {
 
 /** Step 1. Focus stays in the search field; it moves the selection with the arrow keys. */
 function TemplatePicker({
-  projectId,
   query,
   onQueryChange,
   expanded,
@@ -309,9 +306,7 @@ function TemplatePicker({
   selected,
   onSelect,
   onContinue,
-  onLeave,
 }: {
-  projectId: string;
   query: string;
   onQueryChange: (query: string) => void;
   expanded: boolean;
@@ -319,14 +314,10 @@ function TemplatePicker({
   selected: string;
   onSelect: (id: string) => void;
   onContinue: (id: string) => void;
-  onLeave: () => void;
 }) {
   const t = useTranslations('botPage.create');
-  const tBot = useTranslations('botPage');
-  const pathname = useUiPathname();
   const listId = useId();
   const optionRefs = useRef(new Map<string, HTMLDivElement>());
-  const templatesHref = uiRoutes().botTemplates?.(projectId) ?? null;
 
   const glyphSlot = (glyph: ReactNode) => (
     <span className="text-muted-foreground flex size-5 shrink-0 items-center justify-center">{glyph}</span>
@@ -482,15 +473,6 @@ function TemplatePicker({
         </div>
       </FadedScrollArea>
       <PaneFooter>
-        {templatesHref && pathname !== templatesHref ? (
-          <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
-            <Link href={templatesHref} prefetch onClick={onLeave}>
-              {tBot('viewTemplates')}
-            </Link>
-          </Button>
-        ) : (
-          <span />
-        )}
         <Button
           type="button"
           size="sm"
@@ -523,10 +505,7 @@ const SCRATCH_COMPOSITION = [
 function TemplatePreview({ template }: { template: BotTemplate | null }) {
   const t = useTranslations('botPage.create');
   return (
-    <aside
-      aria-live="polite"
-      className="bg-muted hidden w-5/12 shrink-0 flex-col items-center justify-center gap-6 rounded-lg px-8 py-10 text-center lg:flex"
-    >
+    <aside className="bg-muted hidden w-5/12 shrink-0 flex-col items-center justify-center gap-6 rounded-md px-8 py-10 text-center lg:flex">
       {template ? (
         <PixelMarkTile slug={botTemplateMarkSlug(template)} size={56} tile={104} />
       ) : (

@@ -6,9 +6,10 @@
  * `browser_account_runs` row and one compute window of workload `browser`
  * (`sandbox_id` = `run_id`): billing/services/compute-metering.ts opens it,
  * settles it every 5 minutes at the platform's compute list price, and closes
- * it, exactly as for a session's sandbox. The window opens at Platinum's own
- * start of the browser's sandbox and stops at its pause, so Kortix charges the
- * seconds Platinum bills. A paused browser's disk is charged like a stopped
+ * it, exactly as for a session's sandbox. The window opens at the browser's
+ * hand-out (platinum.ts billedFrom: Platinum bills nothing of a create that never
+ * handed its browser out) and stops at its pause, so Kortix charges the seconds
+ * Platinum bills. A paused browser's disk is charged like a stopped
  * sandbox's (billing/services/box-disk-charges.ts). A browser Kortix never
  * recorded (a create whose answer was lost, a create that failed after its
  * sandbox ran) is charged when Kortix finds and deletes it. The window carries
@@ -39,8 +40,8 @@ export const BROWSER_SPEC = { cpuCores: 2, memoryGb: 2, diskGb: 10, gpuCount: 0 
 /**
  * Open the compute window of a browser that just started, or that runs again
  * after an idle pause (Platinum resumes a paused browser when a client
- * connects). `startedAt`: when Platinum started its sandbox (Platinum bills
- * from there, before the create answers); the window opens there.
+ * connects). `startedAt`: when Platinum starts billing it (platinum.ts billedFrom
+ * for a new browser, its sandbox's restart for a wake); the window opens there.
  * Idempotent: an open window is reused. Never throws: a missed open
  * under-bills, it never blocks the browser.
  */

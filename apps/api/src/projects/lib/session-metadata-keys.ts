@@ -16,6 +16,10 @@
 import { SUBAGENT_NOTIFY_PARENT_KEY } from '@kortix/api-contract/runtime-relay';
 
 export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
+  // Session trust (shared/session-trust.ts): the agent rule gate judges a
+  // session by it, so only the server marks it, and the mark never reverts.
+  'trust',
+  'trust_reason',
   // The router (`chat_front`): only session-create.ts marks a front (front-thread.ts).
   'kortix_front',
   // Thread files: the thread's folder name and message numbering (memory/thread-files.ts).

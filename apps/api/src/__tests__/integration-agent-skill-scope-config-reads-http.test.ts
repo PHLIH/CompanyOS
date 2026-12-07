@@ -1,8 +1,9 @@
 /**
  * Integration test (the app over HTTP, real Postgres, a real local git
  * upstream): the routes that name an agent or a skill apply the agent and
- * skill scope the file routes apply (`hiddenResourcesForRequest`). The
- * workspace: `helpers/agent-skill-scope-workspace.ts`.
+ * skill scope the file routes apply: a read through
+ * `hiddenResourcesForRequest`, a write through `hiddenResourcesForWrite`.
+ * The workspace: `helpers/agent-skill-scope-workspace.ts`.
  * - `GET agents/:name/config` and `GET agents/:name/capabilities`: an agent
  *   outside the caller's scope answers as an undeclared one, and the declared
  *   list leaves it out.

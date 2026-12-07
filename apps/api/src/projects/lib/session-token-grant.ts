@@ -56,6 +56,7 @@ import {
 } from './secret-grant';
 import { errorMessage } from '../../shared/error-message';
 import { readColleagueAccess, withColleagueAccess } from './colleague-access';
+import { markTiming } from '../../lib/server-timing';
 
 /** The re-mint could not be written. The caller must FAIL the prompt: letting it
  *  through would run the new agent against the previous agent's grant, which is
@@ -553,6 +554,7 @@ export async function reconcileStoredSessionAgentGrant(input: {
   let loaded: LoadedAgents | null = null;
   let manifestError: unknown = null;
   if (!rowError && project?.defaultBranch) {
+    markTiming('manifest');
     try {
       loaded = await loadProjectAgents(
         {
@@ -565,12 +567,14 @@ export async function reconcileStoredSessionAgentGrant(input: {
         },
         // Runs on EVERY connector call: the tip proof bounds the remote reads
         // to one per refresh interval, and a manifest commit handled by another
-        // replica drops it (see `MirrorRefresh`).
-        { rethrowReadErrors: true, forceRefresh: 'tip-proof' },
+        // replica drops it (see `MirrorRefresh`). The roster of a commit is kept
+        // (`memoByCommit`): this function only reads it.
+        { rethrowReadErrors: true, forceRefresh: 'tip-proof', memoByCommit: true },
       );
     } catch (err) {
       manifestError = err;
     }
+    markTiming('manifest-end');
   }
   // Self-heal INC-2026-09-15: a stored agent the project does not declare is not
   // an identity to keep serving. Fall back to the session's own agent below.
@@ -634,7 +638,8 @@ export async function reconcileStoredSessionAgentGrant(input: {
     // No git context: no per-agent governance, the unrestricted grant.
     running = null;
   } else if (loaded) {
-    running = withGrantProvenance(grantFromLoadedAgents(runningAgent, loaded), loaded);
+    // A copy: the roster is shared by every call at this commit (`memoByCommit`), and the grant goes on to be written and returned.
+    running = withGrantProvenance(structuredClone(grantFromLoadedAgents(runningAgent, loaded)), loaded);
     // A My Kortix colleague also holds the list a person allowed it (colleague-access.ts).
     if (running && isMyKortixAgentName(runningAgent)) {
       running = withColleagueAccess(running, await readColleagueAccess(input.sessionId));

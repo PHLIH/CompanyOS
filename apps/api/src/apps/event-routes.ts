@@ -79,6 +79,9 @@ export function registerAppEventRoutes(): void {
   appEventsApp.openapi(
     createRoute({
       method: 'post', path: '/{workspaceId}/apps/{appId}/events', tags: ['apps'],
+      operationId: 'apps.events.emit',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       summary: 'Emit App events',
       description:
         'Fires every enabled `type: app` trigger that names this App. Send one event, or `{ "events": [...] }` (at most 50). ' +
@@ -125,7 +128,7 @@ export function registerAppEventRoutes(): void {
 
   appEventsApp.openapi(
     createRoute({
-      method: 'get', path: '/{workspaceId}/apps/{appId}/connector-account', tags: ['apps'],
+      method: 'get', path: '/{workspaceId}/apps/{appId}/connector-account', operationId: 'apps.connector_account.get', 'x-kortix-action': 'none', 'x-kortix-exposure': 'internal', tags: ['apps'],
       summary: 'The account an App connector polls with',
       description:
         "For an App that serves a connector: the connector's default shared account and its credential, for this one poll. " +
@@ -154,7 +157,7 @@ export function registerAppEventRoutes(): void {
 
   appEventsApp.openapi(
     createRoute({
-      method: 'get', path: '/{workspaceId}/apps/{appId}/connector-subscriptions', tags: ['apps'],
+      method: 'get', path: '/{workspaceId}/apps/{appId}/connector-subscriptions', operationId: 'apps.connector_subscriptions.list', 'x-kortix-action': 'none', 'x-kortix-exposure': 'internal', tags: ['apps'],
       summary: 'The connector events anyone listens to',
       description:
         'For an App that serves a connector: per connector, the declared event types at least one enabled Event trigger names. ' +
@@ -175,7 +178,7 @@ export function registerAppEventRoutes(): void {
 
   appEventsApp.openapi(
     createRoute({
-      method: 'post', path: '/{workspaceId}/apps/{appId}/connector-events', tags: ['apps'],
+      method: 'post', path: '/{workspaceId}/apps/{appId}/connector-events', operationId: 'apps.connector_events.emit', 'x-kortix-action': 'none', 'x-kortix-exposure': 'internal', tags: ['apps'],
       summary: 'Emit events as an App connector',
       description:
         'For an App that serves a connector (`connectors: - slug: <name>, provider: app, app: <app>`): each event lands in the ' +
@@ -220,6 +223,9 @@ export function registerAppEventRoutes(): void {
   appEventsApp.openapi(
     createRoute({
       method: 'post', path: '/{workspaceId}/apps/{appId}/runs', tags: ['apps'], summary: 'Ask Kortix to call the App later',
+      operationId: 'apps.runs.create',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       description:
         'Kortix calls `method path` on this App once, after `run_after` or at `run_at`, waking it first. The call goes through ' +
         'the trigger engine: a failed call (no answer, 429 or 5xx) is retried. At most 1000 pending runs per App. Authenticate with `$KORTIX_APP_TOKEN`.',
@@ -249,6 +255,9 @@ export function registerAppEventRoutes(): void {
   appEventsApp.openapi(
     createRoute({
       method: 'delete', path: '/{workspaceId}/apps/{appId}/runs/{runId}', tags: ['apps'], summary: 'Cancel a pending App run',
+      operationId: 'apps.runs.cancel',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       description: 'Cancels a run this App scheduled that has not fired. Authenticate with `$KORTIX_APP_TOKEN`.',
       ...auth,
       request: { params: z.object({ workspaceId: z.string().uuid(), appId: z.string().uuid(), runId: z.string() }) },

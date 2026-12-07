@@ -1392,7 +1392,8 @@
     },
     "type": {
       "doc": "Doc",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "File"
     },
     "loadError": "Could not load artifacts.",
     "retry": "Try again",
@@ -1431,7 +1432,9 @@
     "askAgent": "Ask AI",
     "askAgentRemove": "Remove {{title}}",
     "askAgentLoadError": "Couldn't attach “{{title}}”. Tap it to try again, or remove it.",
-    "askAgentLoading": "“{{title}}” is still attaching. Send again in a moment."
+    "askAgentLoading": "“{{title}}” is still attaching. Send again in a moment.",
+    "download": "Download",
+    "fileNoPreview": "Download the file to open it on this device."
   },
   "library": {
     "title": "Library",

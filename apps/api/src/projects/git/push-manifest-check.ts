@@ -1,25 +1,36 @@
 // The push gate's manifest check: does a push to the default branch land a
 // kortix.yaml that is not YAML? Such a file turns the project to its last good
-// version (`readManifest`), so the git proxy refuses it before it lands.
+// version (`readManifest`), so the git proxy refuses it before it lands. It
+// also lists the paths each ref of a push changes, for the refusal of config
+// changes on a workspace served from its config volume.
 //
 // The pack is indexed into a temporary bare repository whose
 // `objects/info/alternates` names the project's mirror, then the new file is
-// read from it. The pushed objects never enter the mirror. Every case the check cannot decide answers "no error": a push is never
-// refused because the check failed.
+// read from it. The pushed objects never enter the mirror. The pack arrives as
+// the chunks the push gate read it into (shared/byte-chunks.ts) and reaches
+// `git index-pack` one chunk per write: no second copy of it is joined. Every case the
+// manifest check cannot decide answers "no error": a push is never refused
+// because that check failed. The path list answers null instead, and its
+// caller decides (it refuses a push that moves the default branch).
 
 import { isManifestSyntaxError, manifestCandidatePaths, parseManifestText, YAML_TEXT_MAX_CHARS, yamlTextTooLargeMessage } from '@kortix/manifest-schema';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+import type { Writable } from 'node:stream';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { logger } from '../../lib/logger';
-import { ensureCommitTrees, ensureStoreObjects, lsTreeBlobs, refreshMirror } from './mirror';
+import { ensureCommitTrees, ensureStoreObjects, lsTreeBlobs, provenMirrorTip, refreshMirror } from './mirror';
 import { missingObjectIdsFromGitError } from './object-store';
 import { refDeltaBases } from './pack-ref-deltas';
 import type { GitBackedProject } from './types';
 import { traceGitCall } from '../../lib/git-trace';
+import { byteChunks, type ByteChunks } from '../../shared/byte-chunks';
 
-/** A push larger than this is not checked: it is forwarded as it is. */
+/**
+ * A push larger than this is not checked: the manifest check forwards it as
+ * it is; a workspace served from its config volume refuses it.
+ */
 export const MAX_CHECKED_PUSH_BYTES = 32 * 1024 * 1024;
 /**
  * The whole check, indexing included: 15 s. Past it the check answers that it
@@ -40,6 +51,15 @@ export const MAX_GIT_OUTPUT_BYTES = 10 * 1024 * 1024;
  * refuses it from its size and never reads it.
  */
 export const MAX_MANIFEST_BYTES = 4 * YAML_TEXT_MAX_CHARS;
+/**
+ * The most paths one `diff-tree` read of the path check takes for a ref:
+ * 10,000. The gate classifies every listed path on the event loop, in one run
+ * for the at most 16 distinct refs of a push: measured at 0.6 to 0.8 µs a
+ * path, about 0.1 s for a push at the bound. Past the bound git is stopped
+ * (its child killed) and the ref is undecided: the default branch cannot be
+ * decided, and any other ref is forwarded unchecked.
+ */
+export const MAX_CHANGED_PATHS_PER_REF = 10_000;
 
 interface PushedManifestError {
   path: string;
@@ -50,12 +70,22 @@ interface PushedManifestError {
 
 const ZERO_SHA = /^0+$/;
 
+/** A git read of the check. `pastRecords`: it listed more records than its bound, and was stopped there. */
+type GitRead = { stdout: string; stderr: string; exitCode: number; pastRecords?: true };
+
+/**
+ * Run git with `input` on its stdin and read its output, at most
+ * MAX_GIT_OUTPUT_BYTES of it. `maxRecords`: the most NUL-terminated records
+ * (`-z`) the read takes from stdout; past it the child is killed and the
+ * read answers `pastRecords`.
+ */
 function runGitWithInput(
   args: string[],
   cwd: string,
-  input: Uint8Array | null,
+  input: ByteChunks | null,
   signal?: AbortSignal,
-): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+  maxRecords?: number,
+): Promise<GitRead> {
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve({ stdout: '', stderr: 'aborted', exitCode: 1 });
     // The quarantine has no promisor remote: a missing object fails by name, never fetches.
@@ -65,16 +95,19 @@ function runGitWithInput(
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let written = 0;
+    let records = 0;
+    let pastRecords = false;
     // A killed child can still write into the quarantine until it exits, and
     // the caller removes the quarantine next: a stopped read answers on `exit`.
     let stopped: string | null = null;
     let exited = false;
+    const stoppedRead = (reason: string): GitRead => ({ stdout: '', stderr: reason, exitCode: 1, ...(pastRecords ? { pastRecords: true as const } : {}) });
     const stop = (reason: string) => {
       if (stopped !== null) return;
       stopped = reason;
       out.length = 0;
       err.length = 0;
-      if (exited) resolve({ stdout: '', stderr: reason, exitCode: 1 });
+      if (exited) resolve(stoppedRead(reason));
     };
     const keep = (into: Buffer[]) => (chunk: Buffer) => {
       if (stopped !== null) return;
@@ -85,7 +118,20 @@ function runGitWithInput(
       stop('git output passed the bound');
       child.kill('SIGKILL');
     };
-    child.stdout.on('data', keep(out));
+    const keepOut = keep(out);
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (stopped === null && maxRecords !== undefined) {
+        for (let at = chunk.indexOf(0); at !== -1 && records <= maxRecords; at = chunk.indexOf(0, at + 1)) records += 1;
+        if (records > maxRecords) {
+          // Past the record bound nothing more is read: the child is killed.
+          pastRecords = true;
+          stop('git listed more records than the read takes');
+          child.kill('SIGKILL');
+          return;
+        }
+      }
+      keepOut(chunk);
+    });
     child.stderr.on('data', keep(err));
     child.on('error', (error) => {
       // The abort has killed the child: the read answers when it exits.
@@ -95,7 +141,7 @@ function runGitWithInput(
     // `exit`, not `close`: a process the child started can hold its pipes open after it exits.
     child.on('exit', () => {
       exited = true;
-      if (stopped !== null) resolve({ stdout: '', stderr: stopped, exitCode: 1 });
+      if (stopped !== null) resolve(stoppedRead(stopped));
     });
     child.on('close', (code) => {
       if (stopped === null) {
@@ -103,22 +149,54 @@ function runGitWithInput(
       }
     });
     child.stdin.on('error', () => {});
-    child.stdin.end(input ?? undefined);
+    void writeChunks(child, child.stdin, input);
+  });
+}
+
+/**
+ * Write `input` to the child's stdin one chunk per write, each after the last
+ * drained, then end it: the chunks are never joined. Stops when stdin or the
+ * child closes, or when the holder empties `input.chunks` in place (the push
+ * let its bytes go).
+ */
+async function writeChunks(child: ChildProcess, stdin: Writable, input: ByteChunks | null): Promise<void> {
+  for (let index = 0; input && index < input.chunks.length; index += 1) {
+    if (stdin.destroyed) return;
+    if (!stdin.write(input.chunks[index]!)) await drained(child, stdin);
+  }
+  if (!stdin.destroyed) stdin.end();
+}
+
+/** Resolves once `stdin` drains, errors or closes, or the child closes. */
+function drained(child: ChildProcess, stdin: Writable): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      stdin.off('drain', done);
+      stdin.off('error', done);
+      stdin.off('close', done);
+      child.off('close', done);
+      resolve();
+    };
+    stdin.once('drain', done);
+    stdin.once('error', done);
+    stdin.once('close', done);
+    child.once('close', done);
   });
 }
 
 /**
  * Run a read in the quarantine. An object the mirror's partial store does not
  * hold yet is fetched into the mirror (a real upstream object), then the read
- * runs again.
+ * runs again. `maxRecords`: as for `runGitWithInput`.
  */
 async function quarantineGit(
   quarantine: Quarantine,
   args: string[],
-  input: Uint8Array | null = null,
-): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+  input: ByteChunks | null = null,
+  maxRecords?: number,
+): Promise<GitRead> {
   for (let round = 0; ; round += 1) {
-    const result = await runGitWithInput(args, quarantine.path, input, quarantine.signal);
+    const result = await runGitWithInput(args, quarantine.path, input, quarantine.signal, maxRecords);
     if (result.exitCode === 0 || round >= MAX_BASE_FETCH_ROUNDS || quarantine.signal?.aborted) return result;
     const missing = missingObjectIdsFromGitError(result.stderr);
     if (missing.length === 0 || quarantine.signal?.aborted) return result;
@@ -143,31 +221,43 @@ async function manifestBlob(
 /** A temporary bare repository over the mirror; `signal` aborts the check (its git children are killed). */
 type Quarantine = { path: string; mirror: string; signal?: AbortSignal };
 
+/** A pushed pack and the bases its walk named (`refDeltaBases`). */
+type WalkedPack = { chunks: ByteChunks; bases: string[] | null };
+
+/**
+ * Walk `pack` for its bases, before the check starts any git process or
+ * mirror fetch. Null when an entry inflates past its declared size: `git
+ * index-pack` refuses such a pack too, so the check cannot decide and never
+ * indexes it.
+ */
+function walkPack(project: GitBackedProject, pack: ByteChunks): WalkedPack | null {
+  const bases = refDeltaBases(pack);
+  if (bases === 'over-cap') {
+    logger.warn('[git-proxy] push check skipped: a pack entry inflates past its declared size', { projectId: project.projectId });
+    return null;
+  }
+  return { chunks: pack, bases };
+}
+
 /**
  * Index `pack` into a temporary bare repository over the project's mirror,
- * run `read` there, and remove it. `undecided` when an entry of the pack
- * inflates past its declared size (it is never indexed), the pack does not
- * index, or `opts.signal` aborts before `read` runs. A pack does not index
- * when its walk stopped before a delta whose base the mirror lacks
- * (`refDeltaBases`). Without a pack (a push of commits the upstream already
- * holds) the new tip's trees are fetched into the mirror instead.
+ * run `read` there, and remove it. `undecided` when the pack does not index
+ * or `opts.signal` aborts before `read` runs; `read` checks the signal
+ * itself. A pack does not index when its walk stopped before a delta whose
+ * base the mirror lacks (`refDeltaBases`). Without a pack (a push of commits
+ * the upstream already holds) the new tips' trees are fetched into the mirror
+ * instead. `opts.repoPath`: the mirror, already refreshed by the caller.
  */
 async function inQuarantine<T>(
   project: GitBackedProject,
-  update: { oldSha: string; newSha: string },
-  pack: Uint8Array | null,
+  updates: readonly { oldSha: string; newSha: string }[],
+  pack: WalkedPack | null,
   undecided: T,
   read: (quarantine: Quarantine) => Promise<T>,
-  opts: { signal?: AbortSignal } = {},
+  opts: { repoPath?: string; signal?: AbortSignal } = {},
 ): Promise<T> {
-  // The thin pack's bases, fetched into the mirror by id below, so the pack indexes.
-  const bases = pack ? refDeltaBases(pack) : null;
-  if (bases === 'over-cap') {
-    logger.warn('[git-proxy] push check skipped: a pack entry inflates past its declared size', { projectId: project.projectId });
-    return undecided;
-  }
   const aborted = () => opts.signal?.aborted === true;
-  const repoPath = await refreshMirror(project);
+  const repoPath = opts.repoPath ?? (await refreshMirror(project));
   if (aborted()) return undecided;
   const path = await mkdtemp(join(tmpdir(), 'kortix-push-check-'));
   const quarantine: Quarantine = { path, mirror: repoPath, ...(opts.signal ? { signal: opts.signal } : {}) };
@@ -175,17 +265,25 @@ async function inQuarantine<T>(
     const init = await runGitWithInput(['init', '--bare', '--quiet', path], tmpdir(), null, opts.signal);
     if (init.exitCode !== 0) return undecided;
     await writeFile(join(path, 'objects', 'info', 'alternates'), `${join(repoPath, 'objects')}\n`);
-    // A thin pack's deltas name bases the client knew the server has: the old tip's trees and files.
+    // A thin pack's deltas name bases the client knew the server has: the old
+    // tips' commits (by id: a branch the mirror did not fetch), trees and files.
     // Each mirror fetch takes no signal: none starts after the abort.
-    if (!ZERO_SHA.test(update.oldSha)) await ensureCommitTrees(repoPath, [update.oldSha]).catch(() => {});
+    const oldTips = updates.map((u) => u.oldSha).filter((sha) => !ZERO_SHA.test(sha));
+    if (oldTips.length > 0) {
+      if (aborted()) return undecided;
+      await ensureStoreObjects(repoPath, oldTips).catch(() => {});
+      if (aborted()) return undecided;
+      await ensureCommitTrees(repoPath, oldTips).catch(() => {});
+    }
     if (aborted()) return undecided;
     if (!pack) {
-      await ensureCommitTrees(repoPath, [update.newSha]).catch(() => {});
+      await ensureCommitTrees(repoPath, updates.map((u) => u.newSha)).catch(() => {});
       return await read(quarantine);
     }
-    if (bases && bases.length > 0) await ensureStoreObjects(repoPath, bases).catch(() => {});
+    // The rest of a thin pack's bases: fetched into the mirror by id, so the pack indexes.
+    if (pack.bases && pack.bases.length > 0) await ensureStoreObjects(repoPath, pack.bases).catch(() => {});
     if (aborted()) return undecided;
-    const indexed = await quarantineGit(quarantine, ['index-pack', '--stdin', '--fix-thin'], pack);
+    const indexed = await quarantineGit(quarantine, ['index-pack', '--stdin', '--fix-thin'], pack.chunks);
     if (indexed.exitCode !== 0) {
       logger.warn('[git-proxy] push check skipped: the pack did not index', {
         projectId: project.projectId,
@@ -199,22 +297,43 @@ async function inQuarantine<T>(
   }
 }
 
-/** The paths the push changes on the branch: old tip to new tip, or every path of a new branch. Null when git cannot list them. */
-async function changedPaths(quarantine: Quarantine, update: { oldSha: string; newSha: string }): Promise<string[] | null> {
-  const listed = ZERO_SHA.test(update.oldSha)
-    ? await quarantineGit(quarantine, ['ls-tree', '-r', '-z', '--name-only', update.newSha])
-    : await quarantineGit(quarantine, ['diff-tree', '-r', '-z', '--no-renames', '--name-only', update.oldSha, update.newSha]);
+/**
+ * The paths a push changes on a ref: old tip to new tip. A new ref is
+ * compared with where it left the default branch (`defaultTip`): their merge
+ * base, or the default tip itself when they share no commit. Never a listing
+ * of the whole tree. Null when git cannot list them, or a new ref has no
+ * default branch to compare with; 'past-bound' when git lists more than
+ * MAX_CHANGED_PATHS_PER_REF of them (it is stopped there).
+ */
+async function changedPaths(
+  quarantine: Quarantine,
+  update: { oldSha: string; newSha: string },
+  defaultTip: string | null,
+): Promise<string[] | null | 'past-bound'> {
+  let base = update.oldSha;
+  if (ZERO_SHA.test(base)) {
+    if (!defaultTip) return null;
+    const merged = await quarantineGit(quarantine, ['merge-base', defaultTip, update.newSha]);
+    const mergeBase = merged.stdout.trim();
+    base = merged.exitCode === 0 && /^[0-9a-f]{40,64}$/.test(mergeBase) ? mergeBase : defaultTip;
+    if (quarantine.signal?.aborted) return null;
+    await ensureCommitTrees(quarantine.mirror, [base]).catch(() => {});
+  }
+  const listed = await quarantineGit(quarantine, ['diff-tree', '-r', '-z', '--no-renames', '--name-only', base, update.newSha], null, MAX_CHANGED_PATHS_PER_REF);
+  if (listed.pastRecords) return 'past-bound';
   return listed.exitCode === 0 ? listed.stdout.split('\0').filter(Boolean) : null;
 }
 
 async function check(
   project: GitBackedProject,
   update: { oldSha: string; newSha: string },
-  pack: Uint8Array,
+  pack: ByteChunks,
   signal: AbortSignal,
 ): Promise<PushedManifestError | null> {
+  const walked = walkPack(project, pack);
+  if (!walked) return null;
   const candidates = manifestCandidatePaths(project.manifestPath);
-  return inQuarantine(project, update, pack, null, async (quarantine) => {
+  return inQuarantine(project, [update], walked, null, async (quarantine) => {
     const pushed = await manifestBlob(quarantine, update.newSha, candidates);
     if (pushed === null || pushed === 'unknown') return null;
     if (!ZERO_SHA.test(update.oldSha)) {
@@ -244,29 +363,135 @@ async function check(
 }
 
 /**
- * The paths a push to a branch changes, read from its pack, or null when the
- * check cannot decide: the pack is not indexed (`inQuarantine`), a git read
- * fails or passes `MAX_GIT_OUTPUT_BYTES`, or `CHECK_TIMEOUT_MS` passes. A new
- * branch lists every path of its tree, so one whose paths take more than
- * `MAX_GIT_OUTPUT_BYTES` (about 100,000 paths of 100 bytes) is null too. A
- * caller that refuses on a path refuses on null too.
+ * The paths each ref of a push changes (ref name to paths), read from its
+ * pack, which is indexed once for every ref.
+ *
+ * The default branch: every path that differs from its old tip to its new
+ * tip. Any other ref: the paths it changes (old tip to new tip; a new ref
+ * from its merge base with the default branch) that ALSO differ between the
+ * default branch's current tip and the ref's new tip (a path on one side
+ * only differs). A branch rebased onto, or merged with, a main that moved
+ * therefore reports none of main's own changes, only its own. One more
+ * `diff-tree` per moved ref that changes a path; never a whole-tree listing.
+ * Each `diff-tree` read lists at most MAX_CHANGED_PATHS_PER_REF paths: past
+ * it git is stopped and the ref is undecided (the default branch: the answer
+ * is null; any other ref: its paths are null).
+ *
+ * The pack is walked first (`refDeltaBases`), before any git process or
+ * mirror fetch. Then the check fetches the default branch tip only (bounded
+ * by `CHECK_TIMEOUT_MS`), plus the old tips a thin pack needs, by id. Another
+ * ref is compared with the default tip only when this check's own fetch
+ * proved it (`provenMirrorTip`, no proof older than the fetch's start): a
+ * failed fetch leaves the old mirror, and an earlier proof does not see a
+ * move made since. Without that proof the default branch is still decided by
+ * its own change, and every other ref is undecided: its paths are null (the
+ * caller forwards it, best effort). The check then has its own
+ * `CHECK_TIMEOUT_MS`; past it the answer is null, no git child or mirror
+ * fetch starts, and the running git children are killed. The caller bounds
+ * the number of refs.
+ *
+ * Null when the check cannot decide the default branch, or cannot decide at
+ * all: an entry of the pack inflates past its declared size, the fetch misses
+ * its deadline, the pack does not index, a git read fails or passes
+ * `MAX_GIT_OUTPUT_BYTES`, the default branch changes more than
+ * `MAX_CHANGED_PATHS_PER_REF` paths, or the budget passes. The caller decides
+ * what null means. `pack` may be the chunks the push gate holds: they are written to
+ * `git index-pack` as they are.
  */
-export async function pushedChangedPaths(
+export async function pushedChangedPathsByRef(
   project: GitBackedProject,
-  update: { oldSha: string; newSha: string },
-  pack: Uint8Array | null,
-): Promise<string[] | null> {
-  const controller = new AbortController();
+  updates: readonly { ref: string; oldSha: string; newSha: string }[],
+  pack: Uint8Array | ByteChunks | null,
+): Promise<Map<string, string[] | null> | null> {
+  let walked: WalkedPack | null = null;
+  if (pack) {
+    walked = walkPack(project, pack instanceof Uint8Array ? byteChunks(pack) : pack);
+    if (!walked) return null;
+  }
+  // The default branch tip only, never the whole mirror: a session push must
+  // not pay a fetch of every branch. The fetch shares the mirror's lock with
+  // other readers, so it cannot be aborted; it has its own bound.
+  const fetchStartedAt = Date.now();
+  const repoPath = await withDeadline(
+    refreshMirror(project, true, { freshRef: project.defaultBranch, branchOnly: true }),
+    CHECK_TIMEOUT_MS,
+  ).catch((error) => {
+    logger.warn('[git-proxy] push path check: the default branch could not be fetched', {
+      projectId: project.projectId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  });
+  if (!repoPath) return null;
+  const defaultRef = `refs/heads/${project.defaultBranch}`;
+  // Another ref is compared with the default tip, so a stale tip would hide
+  // or invent config changes on it.
+  const others = updates.filter((u) => u.ref !== defaultRef);
+  let defaultTip: string | null = null;
+  if (others.length > 0) {
+    defaultTip = await provenMirrorTip(project, project.defaultBranch, fetchStartedAt).catch(() => null);
+    if (!defaultTip) {
+      logger.warn('[git-proxy] push path check: the default branch tip is not proven fresh; refs other than the default branch are forwarded unchecked', {
+        projectId: project.projectId,
+        refs: others.length,
+      });
+    }
+  }
+  const checked = defaultTip ? updates : updates.filter((u) => u.ref === defaultRef);
+  const undecided = defaultTip ? [] : others;
+  if (checked.length === 0) return new Map(undecided.map((u) => [u.ref, null]));
+  // The check's budget starts after the fetch. Past it the answer is null,
+  // every git child is killed, no git child or mirror fetch starts, and the
+  // loop stops (a mirror fetch already in flight ends on its own timeout).
+  const abort = new AbortController();
+  const read = async (quarantine: Quarantine): Promise<Map<string, string[] | null> | null> => {
+    const byRef = new Map<string, string[] | null>(undecided.map((u) => [u.ref, null]));
+    // A read past MAX_CHANGED_PATHS_PER_REF leaves its ref undecided. The
+    // default branch then cannot be decided: the answer is null. Any other
+    // ref gets null paths: it is forwarded unchecked.
+    const pastBound = (ref: string) =>
+      logger.warn('[git-proxy] push path check: a ref changes more paths than the check lists; it is undecided', {
+        projectId: project.projectId,
+        defaultBranch: ref === defaultRef,
+        maxPaths: MAX_CHANGED_PATHS_PER_REF,
+      });
+    for (const update of checked) {
+      if (abort.signal.aborted) return null;
+      const paths = await changedPaths(quarantine, update, defaultTip);
+      if (!paths) return null;
+      if (paths === 'past-bound') {
+        pastBound(update.ref);
+        if (update.ref === defaultRef) return null;
+        byRef.set(update.ref, null);
+        continue;
+      }
+      if (update.ref === defaultRef || !defaultTip || paths.length === 0) {
+        byRef.set(update.ref, paths);
+        continue;
+      }
+      // Bounded too: a ref far from the default branch differs from its tip in many paths.
+      const differs = await quarantineGit(quarantine, ['diff-tree', '-r', '-z', '--no-renames', '--name-only', defaultTip, update.newSha], null, MAX_CHANGED_PATHS_PER_REF);
+      if (differs.pastRecords) {
+        pastBound(update.ref);
+        byRef.set(update.ref, null);
+        continue;
+      }
+      if (differs.exitCode !== 0) return null;
+      const fromDefault = new Set(differs.stdout.split('\0').filter(Boolean));
+      byRef.set(update.ref, paths.filter((path) => fromDefault.has(path)));
+    }
+    return abort.signal.aborted ? null : byRef;
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => {
-      controller.abort();
+      abort.abort();
       resolve(null);
     }, CHECK_TIMEOUT_MS);
   });
   try {
     return await Promise.race([
-      inQuarantine(project, update, pack, null, (quarantine) => changedPaths(quarantine, update), { signal: controller.signal }).catch((error) => {
+      inQuarantine(project, updates, walked, null, read, { repoPath, signal: abort.signal }).catch((error) => {
         logger.warn('[git-proxy] push path check failed', {
           projectId: project.projectId,
           error: error instanceof Error ? error.message : String(error),
@@ -280,29 +505,40 @@ export async function pushedChangedPaths(
   }
 }
 
+/** `work`, or a rejection once `ms` passes (`work` itself goes on). */
+function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
 /**
  * The syntax error of the manifest a push to the default branch would land,
  * or null: the file parses, the push does not change it, or the check could
  * not decide (it never blocks on its own failure). It cannot decide in the
- * cases `pushedChangedPaths` names, and when a read of the file fails.
+ * cases `pushedChangedPathsByRef` names, and when a read of the file fails.
+ * Past `CHECK_TIMEOUT_MS` the answer is null, the check's git children are
+ * killed and none starts. `pack` may be the chunks the push gate holds.
  */
 export async function pushedManifestSyntaxError(
   project: GitBackedProject,
   update: { oldSha: string; newSha: string },
-  pack: Uint8Array,
+  pack: Uint8Array | ByteChunks,
 ): Promise<PushedManifestError | null> {
-  const controller = new AbortController();
+  const abort = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => {
       logger.warn('[git-proxy] push manifest check timed out; the push is forwarded', { projectId: project.projectId });
-      controller.abort();
+      abort.abort();
       resolve(null);
     }, CHECK_TIMEOUT_MS);
   });
   try {
     return await Promise.race([
-      check(project, update, pack, controller.signal).catch((error) => {
+      check(project, update, pack instanceof Uint8Array ? byteChunks(pack) : pack, abort.signal).catch((error) => {
         logger.warn('[git-proxy] push manifest check failed; the push is forwarded', {
           projectId: project.projectId,
           error: error instanceof Error ? error.message : String(error),

@@ -9,7 +9,8 @@
  */
 import { buildArgsPreviewDetails, isPlainRecord } from './args-preview';
 import { executeCall } from './call';
-import { type CallInput, type GatewayConnector, type GatewayDeps, callOutput, runComposioAction } from './gateway';
+import type { CallInput, GatewayConnector, GatewayDeps } from './gateway';
+import { callOutput, runComposioAction } from './gateway-execution';
 import { KORTIX_GOOGLE_MCP_ORIGIN } from './google/host';
 import { contentDigest } from './request-digest';
 import type { ActionBinding } from './types';

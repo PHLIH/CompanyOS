@@ -61,9 +61,11 @@ setPlatinumBrowsersFetchForTests(async (url, init) => {
   if (method === 'POST' && path === '/v1/browsers') {
     n += 1;
     creates.push(JSON.parse(String(init?.body ?? '{}')));
-    // The sandbox started 40 s before the create answered (a profile load, Chromium's start).
+    // The sandbox started 40 s ago; the browser was handed out 10 s later (a profile load, Chromium's start), its ready
+    // mark (created_at + started_in_ms), which is where Platinum starts billing it.
     sandboxTimes.set(`sbx_bill${n}`, { state: 'running', startedAt: secondsAgo(40), stoppedAt: null });
-    return Response.json({ id: `brw_bill${n}`, status: 'running', sandbox_id: `sbx_bill${n}`, cdp_url: `wss://cdp.invalid/brw_bill${n}` }, { status: 201 });
+    return Response.json({ id: `brw_bill${n}`, status: 'running', sandbox_id: `sbx_bill${n}`, cdp_url: `wss://cdp.invalid/brw_bill${n}`,
+      created_at: secondsAgo(40), started_in_ms: 10_000 }, { status: 201 });
   }
   if (method === 'POST' && browserId && path.endsWith('/save-profile')) return Response.json({ cookie_count: 3, origins: ['https://www.example.com'] });
   if (method === 'POST' && browserId && path.endsWith('/cdp-url')) {
@@ -255,15 +257,16 @@ async function windowsOf(runId: string) {
 }
 const near = (a: string | Date, b: string, ms = 2_000) => Math.abs(new Date(a).getTime() - new Date(b).getTime()) < ms;
 
-test('the window opens at Platinum\'s start of the sandbox, stops at its idle pause and opens again at its resume', async () => {
+test('the window opens at the browser\'s hand-out, stops at its idle pause and opens again at its resume', async () => {
   const caller = { sessionId, userId: USER };
   await openForCaller({ projectId: project.project_id, connectionId, caller });
   const [run] = await db.select().from(browserAccountRuns).where(and(eq(browserAccountRuns.accountId, project.account_id), sql`${browserAccountRuns.closedAt} IS NULL`));
   const sandbox = run!.platinumSandboxId!;
-  // Platinum bills from its sandbox's start, 40 s before the create answered: so does the window.
+  // Platinum bills from the browser's hand-out (30 s ago), not its sandbox's start 40 s ago: so does the window.
   let windows = await windowsOf(run!.runId);
   expect(windows).toHaveLength(1);
-  expect(near(windows[0]!.startedAt, sandboxTimes.get(sandbox)!.startedAt)).toBe(true);
+  expect(near(windows[0]!.startedAt, secondsAgo(30))).toBe(true);
+  expect(near(windows[0]!.startedAt, sandboxTimes.get(sandbox)!.startedAt, 5_000)).toBe(false);
 
   // The idle timeout paused it 20 s ago: the sweep stops the window there, not at its own minute.
   browserStatus.set(run!.platinumBrowserId!, 'paused');
@@ -391,6 +394,29 @@ test('a browser Kortix never recorded (a lost create answer) is charged from its
   // 300 s at the sandbox rate, within the second the test itself takes.
   expect(Number(window!.costUsd)).toBeCloseTo(calculateComputeCost(BROWSER_SPEC, 300), 3);
   expect((await debits('compute_debit')).length).toBe(before + 1);
+});
+
+test('a browser never handed out (a create that failed) is deleted and not charged: Platinum bills it nothing', async () => {
+  const conn = crypto.randomUUID();
+  const [connectorRow] = await db.select({ connectorId: connectors.connectorId }).from(connectors).where(eq(connectors.projectId, project.project_id));
+  await db.insert(connectorConnections).values({
+    connectionId: conn, accountId: project.account_id, projectId: project.project_id, connectorId: connectorRow!.connectorId,
+    label: 'Failed (demo@example.test)', status: 'active', ownerType: 'project',
+  });
+  const [account] = await db.insert(browserAccounts).values({
+    connectionId: conn, accountId: project.account_id, projectId: project.project_id, connectorId: connectorRow!.connectorId,
+    siteOrigin: 'https://www.example.com', startUrl: 'https://www.example.com/login', country: 'US', state: 'connected', platinumProfileId: 'bpf_failed',
+  }).returning();
+  sandboxTimes.set('sbx_failed', { state: 'running', startedAt: secondsAgo(25), stoppedAt: null });
+  listed.set(account!.browserAccountId, [
+    { id: 'brw_failed', status: 'failed', sandbox_id: 'sbx_failed', created_at: secondsAgo(25), started_in_ms: null, metadata: { kortix_purpose: 'agent', kortix_session: sessionId } },
+  ]);
+  const before = (await debits('compute_debit')).length;
+
+  await deleteBrowserAccount({ projectId: project.project_id, connectionId: conn });
+
+  expect(await db.select().from(browserAccountRuns).where(eq(browserAccountRuns.browserAccountId, account!.browserAccountId))).toHaveLength(0);
+  expect((await debits('compute_debit')).length).toBe(before);
 });
 
 test('an empty wallet: a new browser is refused with the 402 a session start answers, before Platinum is asked', async () => {

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  SANDBOX_PROVIDERS,
+  STORED_SANDBOX_PROVIDERS,
   type SessionWorking,
   ConnectorAuthorizationStrategySchema,
   ConnectionSchema,
@@ -185,11 +187,12 @@ function projectFixture(overrides: Record<string, unknown> = {}) {
       phone_channel: false,
       library: false,
       desktop_toolbar: false,
+      untrusted_sessions: false,
     },
     experimental_features: [],
     default_sandbox_provider: null,
     default_reasoning_effort: null,
-    available_sandbox_providers: ['daytona', 'platinum'],
+    available_sandbox_providers: ['platinum'],
     ...overrides,
   };
 }
@@ -201,7 +204,7 @@ function sessionFixture(overrides: Record<string, unknown> = {}) {
     project_id: '11111111-2222-4333-8444-555555555555',
     branch_name: 'kortix/session-1',
     base_ref: 'main',
-    sandbox_provider: 'daytona',
+    sandbox_provider: 'platinum',
     sandbox_id: null,
     sandbox_url: null,
     runtime_session_id: 'ses_abc',
@@ -327,7 +330,7 @@ describe('ProjectSchema', () => {
     expect(parsed.project_role).toBeNull();
   });
 
-  test('accepts Platinum and Daytona and rejects retired sandbox providers in project pin fields', () => {
+  test('accepts Platinum and a stored Daytona pin and rejects retired sandbox providers in project pin fields', () => {
     expect(() =>
       ProjectSchema.parse(
         projectFixture({
@@ -687,12 +690,23 @@ describe('session create from an old CLI', () => {
 });
 
 describe('ProjectSessionSandboxSchema', () => {
-  test('accepts every provider the platform can emit', () => {
+  test('accepts every provider a stored row can name', () => {
     for (const provider of ['platinum', 'daytona']) {
       expect(() =>
         ProjectSessionSandboxSchema.strict().parse(sandboxFixture({ provider })),
       ).not.toThrow();
     }
+    expect(() => ProjectSessionSandboxSchema.strict().parse(sandboxFixture({ provider: 'e2b' }))).toThrow();
+  });
+});
+
+describe('sandbox provider input and output enums', () => {
+  test('a request selects Platinum only; a response may still name a stored Daytona row', () => {
+    expect([...SANDBOX_PROVIDERS]).toEqual(['platinum']);
+    expect([...STORED_SANDBOX_PROVIDERS]).toEqual(['platinum', 'daytona']);
+    expect(SessionCreateInputSchema.safeParse({ provider: 'platinum' }).success).toBe(true);
+    expect(SessionCreateInputSchema.safeParse({ provider: 'daytona' }).success).toBe(false);
+    expect(ProjectSessionSchema.shape.sandbox_provider.safeParse('daytona').success).toBe(true);
   });
 });
 
@@ -989,6 +1003,7 @@ describe('envelopes', () => {
       'platinum_browser',
       'library',
       'desktop_toolbar',
+      'untrusted_sessions',
     ]);
   });
 
@@ -1034,7 +1049,7 @@ describe('SessionCreateInputSchema runtime_context', () => {
     const parsed = SessionCreateInputSchema.parse({
       session_id: '11111111-1111-4111-a111-111111111111',
       agent_name: 'veyris',
-      provider: 'daytona',
+      provider: 'platinum',
       branch_already_created: true,
       initial_prompt: 'Do the task.\n\n--- session contract ---\n…',
       title_source: 'Do the task.',

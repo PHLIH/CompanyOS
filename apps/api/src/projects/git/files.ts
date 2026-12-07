@@ -4,6 +4,7 @@
 import {
   parseLegacyToml,
   convertLegacyManifestAsync,
+  legacyOpencodeConfigDir,
   ManifestImportError,
   type ManifestImportReader,
   type ResolvedManifest,
@@ -211,6 +212,13 @@ export async function listRepoDirectory(
     limit?: number;
     after?: DirectoryPageStart;
     visible?: (path: string) => boolean;
+    /**
+     * A filter decided at the commit the listing read (null: the ref named
+     * none), applied with `visible` before the page is cut. A filter that
+     * depends on the commit takes this: a page can read the cursor's commit,
+     * or the tip after a fetch.
+     */
+    visibleAt?: (commit: string | null) => Promise<((path: string) => boolean) | null>;
   },
 ): Promise<{
   entries: ProjectDirectoryEntry[];
@@ -283,6 +291,8 @@ export async function listRepoDirectory(
   const read = (opts?.after && (await listAtCommit(opts.after.commit))) || (await listAtRef());
   let all = read.entries;
   if (opts?.visible) all = all.filter((entry) => opts.visible!(entry.path));
+  const visibleAtRead = opts?.visibleAt && all.length > 0 ? await opts.visibleAt(read.sha) : null;
+  if (visibleAtRead) all = all.filter((entry) => visibleAtRead(entry.path));
   if (opts?.after) all = all.slice(pageStart(all, opts.after.key));
   const entries = all.slice(0, limit);
   const truncated = all.length > limit;
@@ -455,6 +465,40 @@ type FreshOnMiss = { freshOnMiss?: boolean };
 const isExplicitBranch = (project: GitBackedProject, ref?: string, opts?: FreshOnMiss) =>
   !!opts?.freshOnMiss && !!ref && ref !== project.defaultBranch && !/^[0-9a-f]{40}$/i.test(ref);
 
+/** The trees of an empty folder: git's empty tree, in a SHA-1 and a SHA-256 repository. */
+const EMPTY_TREES: ReadonlySet<string> = new Set(['4b825dc642cb6eb9a060e54bf8d69288fbee4904', '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321']);
+
+/**
+ * The commit a read of `ref` serves now, or null when `ref` names no commit.
+ * The mirror is refreshed as the read refreshes it. A read given this commit
+ * as its ref reads it and fetches nothing, so a caller decides about the
+ * same bytes the read returns. With `freshOnMiss` on an explicit branch, a
+ * push the mirror has not fetched is fetched first, as the read fetches it:
+ * when `ref` does not resolve, or `path` (the root when absent) is missing or
+ * empty at the commit, one ref-scoped fetch runs and `ref` resolves again.
+ */
+export async function resolveServedCommit(
+  project: GitBackedProject,
+  ref?: string,
+  opts?: FreshOnMiss & { path?: string | null },
+): Promise<string | null> {
+  const treeRef = validateRef(ref || project.defaultBranch);
+  const repoPath = await refreshMirror(project, false, { freshRef: treeRef });
+  const at = await resolveRefSha(repoPath, treeRef);
+  if (!isExplicitBranch(project, ref, opts) || (at && (await treeHoldsPath(repoPath, at, opts?.path)))) return at;
+  return resolveRefSha(await refreshMirror(project, true, { freshRef: treeRef }), treeRef);
+}
+
+/** Does `commit` hold `path` (the root when absent) with content? A failed check answers true: the read then answers for itself. */
+async function treeHoldsPath(repoPath: string, commit: string, path?: string | null): Promise<boolean> {
+  try {
+    const found = await runGitCapture(['rev-parse', '--verify', '--quiet', `${commit}:${normalizeTreePath(path ?? null) ?? ''}`], repoPath);
+    return found.exitCode !== 0 ? false : !EMPTY_TREES.has(found.stdout.trim());
+  } catch {
+    return true;
+  }
+}
+
 /** A "path does not exist" failure is an expected client condition, not a server bug. */
 function missingFileError(err: unknown, normalized: string, treeRef: string): unknown {
   return isGitPathNotFoundError(err) ? new RepoFileNotFoundError(normalized, treeRef, err) : err;
@@ -587,6 +631,23 @@ export function isRepoFileNotFoundError(err: unknown): err is RepoFileNotFoundEr
 }
 
 /**
+ * A strict manifest read (`strictRef`) at a ref that names no commit in the
+ * store: the branch does not exist yet, as in a repository nobody pushed its
+ * default branch to. A `409 git_ref_not_found` answer. Any other failed read
+ * throws a plain error.
+ */
+export class ManifestRefNotFoundError extends HTTPException {
+  constructor(ref: string) {
+    const message = `Repository ref '${ref}' does not exist. Push a commit to '${ref}' or update the project's default branch before starting a session.`;
+    super(409, {
+      message,
+      res: Response.json({ error: true, code: 'git_ref_not_found', message, status: 409 }, { status: 409 }),
+    });
+    this.name = 'ManifestRefNotFoundError';
+  }
+}
+
+/**
  * Resolve + read the project's manifest, preferring the first candidate path
  * that exists (kortix.yaml over kortix.yml). ONE ls-tree
  * finds which candidates exist at the ref, then a single `show` reads the
@@ -666,13 +727,7 @@ export async function readManifestFromRepo(
     // A ref that does not resolve is NOT "the manifest is absent". Returning
     // null here made an unreadable mirror indistinguishable from a blank
     // project, which callers answer with a synthesized permissive manifest.
-    if (/fatal: (?:not a valid|invalid) object name /i.test(listed.stderr)) {
-      const message = `Repository ref '${treeRef}' does not exist. Push a commit to '${treeRef}' or update the project's default branch before starting a session.`;
-      throw new HTTPException(409, {
-        message,
-        res: Response.json({ error: true, code: 'git_ref_not_found', message, status: 409 }, { status: 409 }),
-      });
-    }
+    if (/fatal: (?:not a valid|invalid) object name /i.test(listed.stderr)) throw new ManifestRefNotFoundError(treeRef);
     throw new Error(
       `git ls-tree ${treeRef} failed (exit ${listed.exitCode}): ${listed.stderr.trim() || 'no output'}`,
     );
@@ -719,22 +774,35 @@ export async function readManifestFromRepo(
     return found;
   }
   if (!hasManifestImports(rootRaw)) return legacyFrom ? convertLegacyRead(found, legacyFrom, repoPath, commit ?? treeRef) : found;
-  // Read imports at the commit the root was read at, not the branch name: a
-  // push landing between the two reads would otherwise mix two revisions.
-  await prefetchDeclaredImports(repoPath, commit ?? treeRef, rootRaw);
-  // The root's text counts toward the characters the root and its imports may hold together.
-  const imports = await resolveManifestImports(
-    { path: winner, raw: rootRaw, revision, text: shown.stdout },
-    gitManifestImportReader(repoPath, commit ?? treeRef),
-  );
-  const content = serializeManifestObject(imports.raw);
-  // Every reader parses `content` or reads `imports.raw`: past the parse bound, none of them reads it.
-  if (content.length > YAML_TEXT_MAX_CHARS) {
-    throw new ManifestImportError(`${winner} with its imports merged holds more than ${YAML_TEXT_MAX_CHARS.toLocaleString('en-US')} characters, the most Kortix reads`);
-  }
+  const mergeImports = async () => {
+    // Read imports at the commit the root was read at, not the branch name: a
+    // push landing between the two reads would otherwise mix two revisions.
+    await prefetchDeclaredImports(repoPath, commit ?? treeRef, rootRaw);
+    // The root's text counts toward the characters the root and its imports may hold together.
+    const imports = await resolveManifestImports(
+      { path: winner, raw: rootRaw, revision, text: shown.stdout },
+      gitManifestImportReader(repoPath, commit ?? treeRef),
+    );
+    const content = serializeManifestObject(imports.raw);
+    // Every reader parses `content` or reads `imports.raw`: past the parse bound, none of them reads it.
+    if (content.length > YAML_TEXT_MAX_CHARS) {
+      throw new ManifestImportError(`${winner} with its imports merged holds more than ${YAML_TEXT_MAX_CHARS.toLocaleString('en-US')} characters, the most Kortix reads`);
+    }
+    return { content, imports };
+  };
+  // A commit names every imported file's bytes, so the merge at one commit is the same on every read.
+  // The session grant reconcile reads the manifest on every connector call and every prompt: a
+  // workspace with 13 imports (~280 KB) spent ~25 ms of merge and re-serialization on each (dev
+  // 2026-12-07). A failed merge is not kept: the next read merges again.
+  const { content, imports } = commit
+    ? await cachedGitRead(repoPath, commit, 'manifest-imports', winner, mergeImports, { maxEntryBytes: MERGED_MANIFEST_CACHE_BYTES })
+    : await mergeImports();
   const merged = { ...found, content, imports };
   return legacyFrom ? convertLegacyRead(merged, legacyFrom, repoPath, commit ?? treeRef, imports.raw) : merged;
 }
+
+/** A merged `imports:` manifest kept per commit (`readManifestFromRepo`): its text and its merged tree, both counted. */
+const MERGED_MANIFEST_CACHE_BYTES = 8 * 1024 * 1024;
 
 /** How far back the last-good manifest walk looks: first-parent commits, and distinct file versions. */
 const LAST_GOOD_MANIFEST_COMMITS = 200;
@@ -747,17 +815,13 @@ const LAST_GOOD_MANIFEST_VERSIONS = 20;
  *
  * Cheap on the partial store: one request for the root trees of every commit,
  * then only the distinct file versions, newest first. A run of commits that
- * keep the same broken file costs one check. With `everyCommit`, each commit
- * is checked, the newest {@link LAST_GOOD_MANIFEST_VERSIONS} at most: a check
- * that also reads other files (what the manifest imports) can pass at a
- * commit that keeps the same file.
+ * keep the same broken file costs one check.
  */
 export async function findLastGoodManifestCommit(
   project: GitBackedProject,
   path: string,
   headCommit: string,
-  isGood: (content: string, commit: string) => boolean | Promise<boolean>,
-  opts: { everyCommit?: boolean } = {},
+  isGood: (content: string) => boolean,
 ): Promise<string | null> {
   const normalized = normalizeTreePath(path);
   if (!normalized) return null;
@@ -777,14 +841,13 @@ export async function findLastGoodManifestCommit(
     if (tree.exitCode !== 0) throw new Error(tree.stderr.trim() || `git ls-tree ${commit} failed`);
     const blob = lsTreeBlobs(tree.stdout).find((entry) => entry.path === normalized)?.revision;
     if (!blob) return null;
-    const version = opts.everyCommit ? commit : blob;
-    if (checked.has(version)) continue;
+    if (checked.has(blob)) continue;
     if (checked.size >= LAST_GOOD_MANIFEST_VERSIONS) return null;
-    checked.add(version);
+    checked.add(blob);
     await ensureStoreObjects(repoPath, [blob], { maxBytes: FILE_READ_MAX_BYTES });
     const shown = await runGitCapture(['cat-file', 'blob', blob], repoPath);
     if (shown.exitCode !== 0) throw new Error(shown.stderr.trim() || `git cat-file ${blob} failed`);
-    if (await isGood(shown.stdout, commit)) return commit;
+    if (isGood(shown.stdout)) return commit;
   }
   return null;
 }
@@ -799,6 +862,8 @@ interface ManifestLegacy {
   dropped: string[];
   /** The files the conversion replaces (`kortix.toml`, the OpenCode config and agent files): the first write deletes them. */
   deletes: string[];
+  /** The OpenCode folder the manifest names (`opencode.config_dir`), when it names one: the agent and skill scope hides a closed agent's prompt files there (`legacyAgentPromptFiles`). */
+  opencodeDir?: string;
   /** Set when the legacy file could not be read at all (a TOML syntax error). */
   error?: string;
 }
@@ -830,8 +895,15 @@ async function convertLegacyRead<T extends { path: string; content: string; root
   }
   const cache = <V>(op: string, arg: string, load: () => Promise<V>) =>
     /^[0-9a-f]{40}$/.test(ref) ? cachedGitRead(repoPath, ref, op, arg, load) : load();
-  const listed = await cache('legacy-ls-tree', '', () => runGitCapture(['ls-tree', '-r', '--name-only', '-z', ref], repoPath));
-  const paths = listed.exitCode === 0 ? listed.stdout.split('\0').filter(Boolean) : [];
+  // The conversion finds folder agents, skills and prompt files in this
+  // listing. A failed listing fails the read: a conversion without it declares
+  // fewer agents and skills, and a read that throws is not cached.
+  const listed = await cache('legacy-ls-tree', '', async () => {
+    const captured = await runGitCapture(['ls-tree', '-r', '--name-only', '-z', ref], repoPath);
+    if (captured.exitCode !== 0) throw new Error(`git ls-tree -r ${ref} failed (exit ${captured.exitCode}): ${captured.stderr.trim() || 'no output'}`);
+    return captured;
+  });
+  const paths = listed.stdout.split('\0').filter(Boolean);
   const conversion = await convertLegacyManifestAsync(raw, from, found.path, paths, async (path) => {
     if (!paths.includes(path)) return null;
     const shown = await cache('legacy-show', path, async () => {
@@ -840,6 +912,7 @@ async function convertLegacyRead<T extends { path: string; content: string; root
     });
     return shown.exitCode === 0 ? shown.stdout : null;
   });
+  const opencodeDir = legacyOpencodeConfigDir(raw);
   return {
     ...found,
     content: serializeManifestObject(conversion.raw),
@@ -848,6 +921,7 @@ async function convertLegacyRead<T extends { path: string; content: string; root
       overlay: conversion.overlay,
       dropped: conversion.dropped,
       deletes: conversion.changes.filter((change) => change.action === 'delete').map((change) => change.path),
+      ...(opencodeDir ? { opencodeDir } : {}),
     },
   };
 }
@@ -901,16 +975,20 @@ function gitManifestImportReader(repoPath: string, ref: string): ManifestImportR
       // `--literal-pathspecs`: the import names a path, never pathspec magic. `-z`: every name as it is
       // (git quotes a name with a non-ASCII byte, a `"` or a control byte otherwise). The write path's
       // checks list the same way (`listRepoFiles`), so what is checked is what is served.
-      const listed = await cache('import-ls-tree-z', path, () => runGitCapture(['--literal-pathspecs', 'ls-tree', '-r', '-z', ref, '--', path], repoPath));
-      if (listed.exitCode !== 0) {
-        throw new Error(
-          `git ls-tree ${ref} -- ${path} failed (exit ${listed.exitCode}): ${listed.stderr.trim() || 'no output'}`,
-        );
-      }
-      const entries = lsTreeBlobs(listed.stdout);
-      // The resolver reads every file it lists: fetch them in one request.
-      await ensureStoreObjects(repoPath, entries.map((entry) => entry.revision), { maxBytes: FILE_READ_MAX_BYTES });
-      return entries;
+      // A failed listing throws inside the load: a read that throws is not cached, so the next read lists again.
+      const listed = await cache('import-ls-tree-z', path, async () => {
+        const captured = await runGitCapture(['--literal-pathspecs', 'ls-tree', '-r', '-z', ref, '--', path], repoPath);
+        if (captured.exitCode !== 0) {
+          throw new Error(`git ls-tree ${ref} -- ${path} failed (exit ${captured.exitCode}): ${captured.stderr.trim() || 'no output'}`);
+        }
+        // The resolver reads every file it lists: fetch them in one request, once per commit and
+        // path. Outside the cache it was a `git cat-file` process per import on every read, warm
+        // or not (13 per connector call on a 13-import workspace, dev 2026-12-07). A read whose
+        // own answer is no longer cached fetches its file first (`read`, below).
+        await ensureStoreObjects(repoPath, lsTreeBlobs(captured.stdout).map((entry) => entry.revision), { maxBytes: FILE_READ_MAX_BYTES });
+        return captured;
+      });
+      return lsTreeBlobs(listed.stdout);
     },
     async read(path) {
       return cache('import-show', path, async () => {

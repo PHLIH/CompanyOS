@@ -18,7 +18,7 @@ import { authorize } from '../../iam/authorize';
 import { actorForUser, credentialAgentGrant, isAgentPrincipalActor, type Actor } from '../../iam/actor';
 import { PROJECT_ACTIONS } from '../../iam/actions';
 import { toWorkspaceAction } from '@kortix/shared/workspace-actions';
-import { agentMayPerform } from '../../iam/agent-scope';
+import { agentListAllows as agentMayPerform } from '../../iam/kortix-rules';
 import { hasAccountSessionOversight } from '../../iam/session-oversight';
 import { sessionSharedThroughGroup } from '../../shared/session-group-access';
 import { resolveFeatureFlag } from '../../feature-flags/registry';
@@ -115,6 +115,11 @@ const loadSpawnAncestors = ttlMemo({
     return rows.map((row) => row.session_id);
   },
 });
+
+/** The sessions that spawned `sessionId`, nearest first (`loadSpawnAncestors`). */
+export function spawnAncestorChain(projectId: string, sessionId: string): Promise<string[]> {
+  return loadSpawnAncestors(projectId, sessionId);
+}
 
 /**
  * Is the target session an ancestor of the caller's own session? A subagent
@@ -688,6 +693,21 @@ export async function loadVisibleSession(
   );
   if (!access) return null;
   return finalizeVisibleAccess(loaded, row, subject, grants, access);
+}
+
+/**
+ * The session `sessionId` of the loaded project when this caller may read it
+ * and it is not deleted, else null: the read test of the session routes
+ * (`guardSession`), with no request. `binding`: the caller's Kortix session
+ * binding (`callerKortixSessionId`), null for a person.
+ */
+export async function readableSession(
+  loaded: Parameters<typeof loadVisibleSession>[0],
+  sessionId: string,
+  binding: string | null,
+): Promise<VisibleSessionAccess | null> {
+  const session = await loadVisibleSession(loaded, sessionId, binding, binding);
+  return session && !sessionIsTombstoned(session.row) ? session : null;
 }
 
 /**

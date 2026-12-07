@@ -6,7 +6,7 @@
  * first page read. A request with neither keeps the one-response contract (up
  * to 5,000 entries, `next_cursor: null`). The test drives the REAL handler
  * through the shared `projectsApp` against a REAL git repository; only the
- * mirror location, the access layer and the visibility denier are stubbed
+ * mirror location, the access layer, the branch read view and the visibility denier are stubbed
  * (`mock.module` is process-global in bun:test, so this runs in its own file).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
@@ -67,8 +67,22 @@ mock.module('../lib/git', () => ({
 const realResources = await import('../lib/project-resources');
 mock.module('../lib/project-resources', () => ({
   ...realResources,
-  resourceDenierForRequest: async () => ({ isDenied: (path: string) => hidden(path), containsDenied: () => false }),
   resourceDenierAtRef: async () => ({ isDenied: (path: string) => hidden(path), containsDenied: () => false }),
+}));
+
+// The caller is the owner with no hidden channel: every branch opens (#13859's read view).
+const realReadView = await import('../lib/project-read-view');
+mock.module('../lib/project-read-view', () => ({
+  ...realReadView,
+  projectReadView: async () => ({
+    full: true,
+    where: () => undefined,
+    allows: async () => true,
+    refsVisible: async () => true,
+    refsWhere: () => undefined,
+    visibleSessionIds: async (ids: readonly string[]) => new Set(ids),
+    openableSessionIds: async (ids: readonly string[]) => new Set(ids),
+  }),
 }));
 
 const { projectsApp } = await import('../lib/app');

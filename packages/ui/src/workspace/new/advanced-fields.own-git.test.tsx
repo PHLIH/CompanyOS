@@ -35,7 +35,11 @@ mock.module('@kortix/sdk', () => ({
 
 const { AdvancedFields } = await import('./advanced-fields');
 
-async function renderFields(state: NewWorkspaceFormState, gitSourceWorkspaceId: string | null = null) {
+async function renderFields(
+  state: NewWorkspaceFormState,
+  gitSourceWorkspaceId: string | null = null,
+  accountId: string | null = 'synthetic-account',
+) {
   const changes: NewWorkspaceFormState[] = [];
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let renderer: ReactTestRenderer | undefined;
@@ -46,7 +50,8 @@ async function renderFields(state: NewWorkspaceFormState, gitSourceWorkspaceId: 
         { client },
         createElement(AdvancedFields, {
           state,
-          accountId: 'synthetic-account',
+          accountId,
+          noGitHubSourceAccount: accountId === null,
           forceChoice: true,
           gitSourceWorkspaceId,
           onChange: (next: NewWorkspaceFormState) => changes.push(next),
@@ -104,5 +109,18 @@ test('opening Advanced again keeps the GitHub account the person picked', async 
     installationId: '85',
     accountId: 'synthetic-account',
   });
+  expect(changes).toEqual([]);
+});
+
+// KRTX-5472: a first workspace (no account to connect GitHub to yet) used to
+// open a dropdown whose only row was `Kortix managed`. With nothing to pick and
+// no add-account action, the choice is a statement that names where GitHub
+// connects once the workspace exists.
+test('with Kortix managed as the only git account and no account yet, no one-option dropdown and the next step is named', async () => {
+  const { changes, text } = await renderFields({ ...INITIAL_FORM_STATE, name: 'Harbor Lantern' }, null, null);
+  expect(text).toContain('Kortix managed');
+  expect(text).not.toContain('"id":"workspace-source"');
+  expect(text).toContain('Migrate repository');
+  expect(installationReads).toBe(0);
   expect(changes).toEqual([]);
 });

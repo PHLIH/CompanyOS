@@ -42,6 +42,8 @@ export interface DraftViewProps {
   onToast(message: string, kind?: 'info' | 'error'): void;
   onMetrics?(metrics: PromptInputMetrics): void;
   panel?: ReactNode;
+  /** False for a hint panel (the computer offer): the input keeps the keyboard. */
+  panelTakesKeyboard?: boolean;
   seed?: { text: string; seq: number } | null;
 }
 
@@ -60,6 +62,7 @@ export function DraftView({
   onToast,
   onMetrics,
   panel = null,
+  panelTakesKeyboard = true,
   seed: hostSeed = null,
 }: DraftViewProps) {
   const [starting, setStarting] = useState(false);
@@ -190,7 +193,7 @@ export function DraftView({
         </box>
 
         <PromptInput
-          focused={focused && !panel && !starting}
+          focused={focused && !(panel && panelTakesKeyboard) && !starting}
           width={innerWidth}
           placeholder="What should Kortix do?"
           context={context}

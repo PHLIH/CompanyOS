@@ -2,16 +2,15 @@
 
 import { ApiError, type Bot, type ProjectMemoryPageSummary } from '@kortix/sdk';
 import { useAddBotMemoryNote, useProjectMemoryPage, useWorkspaceMemoryLayer, useWorkspaceMemoryPages } from '@kortix/sdk/react';
-import { BrainIcon, CaretRightIcon } from '@phosphor-icons/react';
+import { CaretRightIcon } from '@phosphor-icons/react';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 import { useLocale, useTranslations } from '../../i18n';
 import { relativeTime } from '../../internal/lib/relative-time';
 import { Button } from '../../primitives/button';
-import { EmptyArt } from '../../primitives/empty-art';
-import { EmptyState } from '../../primitives/empty-state';
 import { ErrorState } from '../../primitives/error-state';
 import Loading from '../../primitives/loading';
+import { SettingsEmpty } from '../../primitives/settings-row';
 import { SplitSheet, SplitSheetMain } from '../../primitives/split-sheet';
 import { Tabs, TabsList, TabsTrigger } from '../../primitives/tabs';
 import { Textarea } from '../../primitives/textarea';
@@ -62,7 +61,7 @@ export function BotSettingsMemory({ projectId, bot }: { projectId: string; bot: 
     return <OpenMemoryPage key={openPageId} projectId={projectId} layerKey={layerKey} pageId={openPageId} onClose={closePage} />;
   }
   return (
-    <div className="space-y-4 px-8 pb-10">
+    <div className="space-y-4 px-6 pb-8">
       <div className="space-y-2">
         <Tabs value={scope} onValueChange={(next) => setScope(next as BotMemoryScope)}>
           <TabsList size="sm">
@@ -138,17 +137,9 @@ function MemoryLayer({
     <div className="space-y-4">
       {canWrite ? <NoteComposer projectId={projectId} bot={bot} scope={scope} /> : null}
       {sorted.length === 0 ? (
-        <div className={BOT_SETTINGS_CARD}>
-          <EmptyState
-            size="sm"
-            className="py-10"
-            media={<EmptyArt icon={BrainIcon} />}
-            title={tModal('memoryEmptyTitle')}
-            description={
-              scope === 'shared' ? tModal('memoryEmptyShared', { name: bot.name }) : tModal('memoryEmptyMine', { name: bot.name })
-            }
-          />
-        </div>
+        <SettingsEmpty>
+          {scope === 'shared' ? tModal('memoryEmptyShared', { name: bot.name }) : tModal('memoryEmptyMine', { name: bot.name })}
+        </SettingsEmpty>
       ) : (
         <ul className={BOT_SETTINGS_CARD} aria-label={tModal('memoryPages')}>
           {sorted.map((page) => (
@@ -170,7 +161,7 @@ function MemoryPageRow({ page, onOpen }: { page: ProjectMemoryPageSummary; onOpe
       <button
         type="button"
         onClick={onOpen}
-        className="hover:bg-hover focus-visible:ring-ring duration-fast flex w-full items-center gap-3 px-4 py-3 text-left transition-colors outline-none first:rounded-t-md last:rounded-b-md focus-visible:ring-2 focus-visible:ring-inset"
+        className="hover:bg-hover focus-visible:ring-ring duration-fast flex w-full items-center gap-3 px-4 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset"
       >
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-3">

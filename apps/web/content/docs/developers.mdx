@@ -204,6 +204,7 @@ On the Credits plan or Enterprise, a session runs on the platform default model.
 | Talk to the agent | `kortix chat` (picks your most recent running session) |
 | Send one prompt | `kortix chat <session_id> --prompt "…"` |
 | Open a shell in the session's sandbox | `kortix sessions shell <session_id>` |
+| Run one command in the session's sandbox | `kortix sessions shell <session_id> -- <command>` |
 | List sessions | `kortix sessions ls` |
 
 ### Review and merge
@@ -271,7 +272,7 @@ A workspace has one of two kinds of repository. Both work the same way after the
 | Managed | Kortix creates and manages a private repository. You need no GitHub account. | Create a workspace in the web app: every new workspace gets a managed repository. Or run `kortix ship` in a folder with no `origin` remote, or `kortix ship --origin managed`. |
 | GitHub | A repository in your GitHub account or organization. Kortix reaches it through the Kortix GitHub App, which you install under **Workspace settings** → **Git**, or through a GitHub token. | Run `kortix ship` in a folder whose `origin` is on GitHub. Or move a workspace to GitHub: [Replace the repository](#replace-the-repository). |
 
-On a self-hosted instance, a platform admin sets up managed repositories in the admin console. `GET /v1/workspaces/managed-git/status` returns `configured: false` until then, and the new-workspace form says "Kortix-managed repositories are not available on this instance." and asks for a GitHub account under **Git account** instead. See [Self-hosting](/docs/developers#self-hosting).
+On a self-hosted instance, a platform admin sets up managed repositories in the admin console. `GET /v1/workspaces/managed-git/status` returns `configured: false` until then, and the new-workspace form says "Kortix-managed repositories are not available on this instance." and asks for a GitHub account under **Git account** instead. With config volumes on, a workspace created there with no `provider` gets no repository: see [Workspaces without git](/docs/developers#workspaces-without-git).
 
 #### The git origin
 
@@ -779,6 +780,42 @@ To keep a file in git but out of the release, mark it `export-ignore` in `.gitat
 fixtures export-ignore
 datasets/raw export-ignore
 ```
+
+On a workspace served from its config volume, a session runs the current config version instead of a branch, and a change takes effect once it is saved. See [Config versions](#config-versions).
+
+### Config versions
+
+A workspace served from its config volume keeps its config, `kortix.yaml` and the files it names, as versions instead of in Git. Each change is one version: an id (`vc_…`), its author (a person, an agent session or Kortix), a message, and the files it changed. Kortix keeps every version, and any version can be restored.
+
+- A person saves a change at once. The change needs `workspace.gitops.push`, and the write permission of each `kortix.yaml` section it changes, as a [change request](#change-requests) merge does.
+- An agent session's change saves at once only where automatic merges are on for the workspace and the agent holds `workspace.config.automerge`. Otherwise it waits in Review as a change request (HTTP `202`, nothing saved) until a person merges it. A check the change fails, such as a trigger that starts an agent the session's person may not run, also holds it, with the reason.
+- A change names the version it was made on (`base`). When a file it changes also changed since, the save answers `409 config_conflict` and names the files: read them again and send the change again.
+
+Change the config from the CLI, in any folder:
+
+```bash
+kortix config pull cfg                              # the config's files, and cfg/.kortix/config-state.json
+(cd cfg && kortix validate)                         # exits 0 when the config is valid
+kortix config push cfg -m "Rename the support agent"
+kortix config log                                   # the newest versions
+kortix config restore vc_… agents/support.md -m "Bring back the old prompt"
+```
+
+`push` sends only the files you changed, as one version on the version you pulled. When a file you changed also changed on the server, `push` keeps yours as `<path>.mine`, writes the server's copy and exits `1`: merge the two and push again. An agent session's change that waits for a person prints its change request and exits `3`. On a workspace whose config is in Git, the same commands clone the repository, commit, push the session branch and open a change request.
+
+In the web app, **Settings › Infrastructure › Versions** lists every version, shows a version's diff, restores a whole version or one file, and reverts a version. Changes that wait for a person come first, with their reason and a link to Review.
+
+| Call | What it does |
+| --- | --- |
+| `GET /v1/workspaces/{workspace_id}/config/versions` | The versions, newest first: `versions`, `head` and `next_cursor`. `limit` from 1 to 100 (default 20), `cursor`. |
+| `GET /v1/workspaces/{workspace_id}/config/versions/{version_id}` | One version: its files and its diff against its parent. |
+| `POST /v1/workspaces/{workspace_id}/config/changes` | Save `files` (whole files) and `removes` on `base`, with a `message`. |
+| `POST /v1/workspaces/{workspace_id}/config/restore` | Restore `paths` (every path when omitted) to `version`, as one new version. |
+| `POST /v1/workspaces/{workspace_id}/config/versions/{version_id}/revert` | Undo one version, as one new version. |
+
+A workspace that keeps its config in Git answers `409 config_volume_off`. One change holds at most 500 paths and 25 MiB (`400 config_change_too_large`). In the SDK the calls are on `kortix.workspace(id).config`: `versions`, `version`, `save`, `restore` and `revert`.
+
+**Export to Git.** When the workspace has a repository, every version can also become a commit there, in one direction: Kortix never reads the config back from it. **Settings › Git** shows what the export did last, runs it and pauses it. `GET /v1/workspaces/{workspace_id}/config/export` reads it, `PUT` with `{ "paused": true }` pauses it, and `POST …/config/export/run` runs it now (`config.export()`, `config.setExportPaused(paused)` and `config.exportNow()` in the SDK).
 
 ### Manage the repository
 
@@ -2317,6 +2354,7 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | Command | What it does | See |
 | --- | --- | --- |
 | `system-skills [get <name>]` | Print the Kortix platform manual, served live by your host. `kortix skills` is the same command. | [Use Kortix from your coding agent](#use-kortix-from-your-coding-agent) |
+| `ops [words…] \| describe <id>` | Find any Kortix API operation by words, read its parameters with `describe <id>`, and run it as `kortix <id>`. | [REST API](#rest-api) |
 
 **Sign in, per host**
 
@@ -2384,12 +2422,14 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | `files <subcommand>` | Read the committed repository: files, history, branches, commits, diffs and a zip download. | [Git](/docs/developers#git) |
 | `drive <subcommand>` | The project's Drive: list, read, upload, move and delete files, and share folders. | [Drive](/docs/guide#drive) |
 | `search <query>` | Search the project's Drive by file name and text, with your folder access. Inside a session it covers every folder the session may mount, also the ones past its mounts. | [Drive](/docs/guide#drive) |
+| `config <subcommand>` | The config (`kortix.yaml` and the files it names) as local files: `pull`, edit, `push`. On a config volume, `push` saves one version; in git, it pushes your session branch and opens a change request. Also `status`, `log`, `diff` and `restore`. | [Config versions](#config-versions) |
 | `cr <subcommand>` | Change requests: list, show, diff, open, merge, request changes, close and reopen. | [Git](/docs/developers#git) |
 | `review <subcommand>` | The review inbox: change requests, held connector calls and submitted outputs. | [Git](/docs/developers#git) |
 | `triggers <subcommand>` | Every trigger, `kortix.yaml` and runtime: `ls` lists both, `add` writes `kortix.yaml` (with `--on`, `--session` or `--runtime` it creates a runtime trigger), `fire`, `enable`, `disable`, `run`, `pause`, `resume` and `rm` take a slug or a runtime id. | [Triggers](/docs/guide#triggers) |
 | `events <subcommand>` | The workspace event log, every occurrence in order: `ls`, `show`, `types`, `emit` a custom event, `tail` new events, `claim` and `release` work, and `watch` (emit an event when a command ends or a check passes). | [Triggers](/docs/guide#triggers) |
 | `loops <subcommand>` | A schedule into one session (a loop: a trigger that wakes the session that created it). `kortix loop "…" --in 24h` adds one. Alias: `reminders`. | [Triggers](/docs/guide#triggers) |
 | `chrome <subcommand>` | Inside a session: drive the person's own Chrome through the Kortix extension (`use`, `release`, `ls`, `status`). | [Kortix in Chrome](/docs/connect/chrome) |
+| `computer <subcommand>` | Connect your own computer, so your private sessions open its files at their own paths: `status`, `connect`, `access ask\|always\|off`, `disconnect`. The Kortix desktop app does the same in one click. | [Connect your own computer](/docs/guide#connect-your-own-computer) |
 | `artifacts <subcommand>` | Publish, save, share and list docs and pages from Drive, and read their versions. | [Artifact commands](#artifact-commands) |
 | `capture <subcommand>` | Search the Capture timeline of the person you act for. Capture is off until an account admin turns it on. | [Capture](/docs/capture) |
 
@@ -2472,7 +2512,7 @@ The commands below are `kortix sessions <subcommand>`. `kortix sessions --help` 
 | `attachments <session_id>` | Uploads and files the agent showed. Works while the session is stopped. `--download <id>`, `--all`, `--out <dir>`. |
 | `preview <session_id> [port]` | Print a preview URL for a sandbox port. The default port is `3000`. |
 | `forward <session_id> --port <sandbox>[:<local>]` | Forward a sandbox port to `localhost`, HTTP and WebSocket. Runs until Ctrl+C. |
-| `shell [<session_id>]` | A raw terminal in the sandbox, with no agent. `--new` opens a fresh one. |
+| `shell [<session_id>] [-- <command>…]` | A raw terminal in the sandbox, with no agent. After a connection loss it reconnects by itself and continues at the exact byte. It exits with the shell's exit code. `--new` opens a fresh one. `-- <command>` runs one command in a new terminal, streams its output, and exits with its code; it works in a pipe. `ls` and `kill <pty-id>` list and end terminals. |
 
 #### Lifecycle
 
@@ -2639,7 +2679,7 @@ All four surfaces reach the same API with the same permissions.
 | REST API | Any language. Integrations, scripts, and servers that are not TypeScript. | A bearer token from [Authenticate](#authenticate) |
 | [SDK](/docs/developers#sdk) (`@kortix/sdk`) | TypeScript and React. Sessions with live streaming, typed errors, automatic retries, and the session runtime. | `getToken` returns a bearer token |
 | [CLI](/docs/developers#cli) (`kortix`) | Terminals, CI jobs, and agents inside a session sandbox. | `kortix login`, or a token in CI |
-| [Kortix MCP server](/docs/guide#other-ai-tools-mcp) | Claude, Cursor, ChatGPT, and other MCP clients that act as you. Its `search_api`, `describe_api`, and `call_api` tools read and call this API. | OAuth sign-in from the client |
+| [Kortix MCP server](/docs/guide#other-ai-tools-mcp) | Claude, Cursor, ChatGPT, and other MCP clients that act as you. Its `find_operations`, `describe_operation`, and `call_operation` tools find and call this API's operations by id. | OAuth sign-in from the client |
 
 Prefer the SDK for anything that drives a session. It owns the start, the
 readiness wait, the event stream, and the runtime routes. The REST reference
@@ -2992,6 +3032,7 @@ take a different credential or protocol than a plain bearer call:
 | Surface | Use instead |
 |---|---|
 | The session runtime under `/v1/p/<external_id>/8000/kortix/runtime/*`: prompts, the event stream, files, and the transcript of a running session. The path takes the sandbox's external id at the provider, not the `session_id`. Read it from `sandbox_url` in `kortix sessions info <session_id> --json` (after `/v1/p/`), or from `sandboxId` in the SDK's `ensureReady()`. | The SDK session handle, `kortix.session(projectId, sessionId)`. See [Sessions from code](/docs/developers#sessions-from-code). |
+| A WebSocket to a sandbox port, `wss://<Kortix API>/v1/p/<external_id>/<port>/…`. A browser cannot set `Authorization` on a WebSocket, and a token in a URL reaches logs and history. Send `POST /v1/p/ws-ticket` with your bearer and `{"sandbox_id": "<external_id>", "port": <port>}`, then dial with `?ws_ticket=<ticket>` within 60 seconds. A ticket opens one socket. A client that can set headers sends `Authorization: Bearer` on the upgrade instead. | `authorizeSandboxWebSocketUrl(url)` in the SDK. See [Files and previews](/docs/developers#files-and-previews). |
 | SCIM 2.0 under `/scim/v2/accounts/<account_id>`. It takes a `kortix_scim_` token, not a personal key. | [Single sign-on and directory sync](/docs/guide#single-sign-on-and-directory-sync) |
 | Inbound trigger webhooks, `POST /v1/webhooks/workspaces/<workspace_id>/<slug>` (the older `/v1/webhooks/projects/<workspace_id>/<slug>` answers the same, permanently). They authenticate with the trigger secret, not a Kortix token: send an HMAC signature (`X-Kortix-Signature` or `X-Hub-Signature-256`), `X-Kortix-Token`, or `Authorization: Bearer <secret>`. A GitHub repository webhook works as GitHub sends it: point it at the URL with the trigger secret as its secret. | [Webhooks](/docs/guide#triggers) |
 | App events and App runs: `POST …/apps/<app_id>/events`, `POST` and `DELETE …/apps/<app_id>/runs`. They take the App's `KORTIX_APP_TOKEN`, not a Kortix token. | [App events](/docs/guide#triggers) |
@@ -3012,8 +3053,8 @@ tools:
 
 Point a coding agent at `https://kortix.com/llms.txt` for the concepts and at
 `https://api.kortix.com/v1/openapi.json` for the exact routes. An MCP client that uses the
-[Kortix MCP server](/docs/guide#other-ai-tools-mcp) reads the route reference itself through
-`search_api` and `describe_api`.
+[Kortix MCP server](/docs/guide#other-ai-tools-mcp) reads the operation reference itself through
+`find_operations` and `describe_operation`.
 
 <a id="use-the-gateway-from-your-own-tools" />
 
@@ -4596,7 +4637,7 @@ Other rules that keep a domain clear of these filters:
 ### First sign-in and setup
 
 1. **Create the admin account.** Run `kortix self-host admin add you@example.com`. It creates a confirmed account, adds the address to `KORTIX_PLATFORM_ADMIN_EMAILS` when it is missing, and prints a one-time password. Sign in at `https://<domain>/auth` and change the password. A password, email-code or social sign-in matches the admin list. A SAML sign-in never does. To make a person who signs in with SSO an admin, add them on **Admins** in the admin console (`/admin/admins`). Run the command again for each further admin. To remove an admin, set the full comma-separated list: `kortix self-host env set KORTIX_PLATFORM_ADMIN_EMAILS=you@example.com`. The value replaces the list.
-2. **Connect managed git.** Open `/admin/git`. Kortix creates and pushes every new workspace repository through this one GitHub identity. Pick **Create a GitHub App** (recommended), **Paste an existing App**, or **Use an access token**. Until it is set, Kortix cannot create workspace repositories. You can still connect an existing repository. See [Git](/docs/developers#git).
+2. **Connect managed git.** Open `/admin/git`. Kortix creates and pushes every new workspace repository through this one GitHub identity. Pick **Create a GitHub App** (recommended), **Paste an existing App**, or **Use an access token**. Until it is set, Kortix cannot create workspace repositories. You can still connect an existing repository. See [Git](/docs/developers#git). With config volumes on, this step is optional: see [Workspaces without git](#workspaces-without-git).
 3. **Create the team's workspace** at `/workspaces/new`. A workspace holds its people, agents, sessions, connectors, files and billing. A self-hosted instance lets only platform admins create a workspace by default (`KORTIX_RESTRICT_ACCOUNT_CREATION`); everyone else joins by invite. To let more people create workspaces, make them admins on **Admins** (`/admin/admins`).
 4. **Invite your team and set up SSO** in **Workspace settings** → **Members** and → **Identity**. A legacy personal account (one made at sign-up before Workspaces) cannot hold SAML SSO (`403` `sso_personal_account`); create a new workspace for the team instead.
 5. **Add a model key** in the workspace: **Customize** → **Models** → **Providers**, or `kortix providers set <provider>`. Both add the key to the same Providers list. A key added with `kortix providers set` is shared with everyone in the workspace; add `--private` to keep it to you. Each workspace needs its own key. A self-hosted instance has no Kortix-managed models. A workspace can connect **Platinum** as its provider with a Platinum API key. See [Connect your own provider](/docs/guide#models).
@@ -4608,6 +4649,20 @@ Other rules that keep a domain clear of these filters:
 
    Kortix then sends sign-in and invitation mail through it, requires email confirmation for new accounts, and adds magic-link sign-in. `EMAIL_FROM` defaults to `Kortix <noreply@<domain>>`. Other forms: `smtps://user:password@host:465`, `resend://<api-key>`, `ses://<key-id>:<secret>@<region>`, `ses://<region>`, `mailtrap://<api-token>`. Separate several with commas for a fallback chain, tried left to right.
 7. **Choose who can sign up.** See [Who can sign up](#who-can-sign-up).
+
+#### Workspaces without git
+
+With config volumes on, managed git and the GitHub App are optional:
+
+```sh
+kortix self-host env set KORTIX_CONFIG_VOLUMES=on
+```
+
+Without managed git, a new workspace then gets no repository. Its config (`kortix.yaml`, `agents/`, `skills/`) lives on its own Platinum volume. The starter's config files are its first version, saved by `Kortix`. Sessions read their config from the volume, and every config change saves a new version. Until Platinum checks the base version of a save (`base_id`), every config save through the API answers 503 `base_unsupported` and saves nothing. This includes the merge of an agent's held change. A save that Kortix makes in the background, such as the `connectors` entry of a new channel, is skipped; the channel works without it. The create is not affected. With managed git set up, a new workspace gets a repository as before.
+
+- In a workspace without a repository, the git clone URL and change requests opened from a git branch do not work. `kortix ship` in a folder with no `origin` remote answers 503 on such an instance.
+- Each workspace holds one config volume. It counts toward the volume limit of your Platinum organization, with Drive, App and session volumes. A free Platinum organization holds 3 volumes, and paid plans have no volume count. `pt vol limits` shows your limit and use. A create over the limit answers 403 `quota_exceeded` and makes no workspace.
+- Keep `KORTIX_CONFIG_VOLUMES=on` while such a workspace exists. Unset, existing workspaces stay on their volumes, but a new workspace needs managed git again. `off` is the kill switch: every workspace reads its config from git, and a workspace without a repository then has no config.
 
 #### Who can sign up
 
@@ -4733,6 +4788,8 @@ Set these with `kortix self-host env set`. Each row says what the variable turns
 | `PLATINUM_API_KEY` | Required. Sessions, App machines and volumes, and Drive (`/drives`). |
 
 OAuth callbacks, such as `<KORTIX_URL>/v1/connectors/oauth2/callback` and the Slack and Teams redirects, use `KORTIX_URL`. Domain mode and a named tunnel keep it stable. A quick tunnel changes it at every restart and breaks every callback you registered. `KORTIX_OAUTH_CALLBACK_ORIGIN` replaces `KORTIX_URL` in the connector callback only: set it to a stable origin the browser reaches, such as `http://localhost:8008` on one machine, and register `<origin>/v1/connectors/oauth2/callback`.
+
+A connector sign-in completes only in the browser that started it. `oauth2/authorize`, the connector `connect` start and a connect link answer the web page `<FRONTEND_URL>/connector-sign-in`, not the provider. That page calls `oauth2/launch` as the signed-in person, and the API sets an HttpOnly, `SameSite=Lax` cookie scoped to the callback path. The callback refuses a browser without that cookie. The web app and the API must be on the same site (for example `kortix.example.com` and `api.kortix.example.com`), or the browser drops the cookie and every sign-in fails with `invalid_state`.
 
 Some MCP servers have no client registration but accept a Client ID Metadata Document, for example tldraw. Kortix serves its document at `<origin>/v1/connectors/oauth2/client-metadata.json` and signs in with that URL as its client ID. The vendor's server fetches the document, so this works only when the origin is `https` on a public host. On `http://localhost` or a private address, those servers ask for a client ID instead.
 
@@ -5093,7 +5150,7 @@ export const kortix = createKortix({
 | `sandboxId` | `string \| null` | The default sandbox id for a host with a single local sandbox. |
 | `featureFlags` | `KortixFeatureFlagOverrides` | Per-flag overrides for a host without `NEXT_PUBLIC_*` build-time variables, such as React Native or a CLI. |
 | `onError` | `(error, context?) => void` | An error sink for a toast or a log. Default: no-op. |
-| `onAccessRemedy` | `(code: 'sso_required' \| 'account_mfa_required') => void` | Runs when the API refuses a request until the person signs in through single sign-on or completes multi-factor authentication. It runs for REST responses, not for the session runtime or its event stream. A browser also gets the `kortix:sso-required` and `kortix:mfa-required` window events. Default: no-op. |
+| `onAccessRemedy` | `(code: 'sso_required' \| 'account_mfa_required') => void` | Runs when the API refuses a request until the person signs in through single sign-on or completes multi-factor authentication. It runs for REST responses, not for the session runtime or its event stream. A browser also gets the `kortix:sso-required` and `kortix:mfa-required` window events. A platform-admin route's 403 `admin_mfa_required` raises only the `kortix:mfa-required` window event. Default: no-op. |
 | `onToast` | `(level, message, options?) => void` | A toast sink. `level` is `'info'`, `'success'`, `'error'` or `'warning'`. Your host renders it. |
 | `onNotify` | `(event: { kind, sessionId, ... }) => void` | An OS or web notification sink. Your host renders it. The React layer sends turn-end notices here. |
 
@@ -6300,6 +6357,13 @@ const direct = s.sandboxPortUrl(3000); // the authenticated API proxy URL, for a
 const ports = await s.previews(); // the ports the runtime exposes
 ```
 
+A WebSocket to a sandbox port cannot send an `Authorization` header from a browser. Never put the token in its URL. `authorizeSandboxWebSocketUrl(url)` trades the token for a 60-second ticket that opens one socket to that sandbox and port, and returns the URL to dial. Call it once per connection attempt:
+
+```ts
+const socketUrl = s.sandboxPortUrl(3000).replace(/^http/, 'ws') + '/ws';
+const socket = new WebSocket(await authorizeSandboxWebSocketUrl(socketUrl));
+```
+
 See [Computers](/docs/guide#computers) for ports and previews.
 
 ### Start sessions for your users
@@ -7018,12 +7082,15 @@ These calls read and write the workspace repository. To work with the files of a
 | --- | --- |
 | `p.files.listDirectory({ path?, ref?, cursor?, limit? })` | One folder level: `{ entries, truncated, next_cursor }`. With `cursor` or `limit`, one page holds `limit` entries (default 500, at most 2,000). Without them, one response holds up to 5,000 entries. |
 | `p.files.read(path, ref?)` | `{ path, ref, content, revision? }`. A server older than the `revision` field omits it. |
-| `p.files.write({ path, ref, content, expected_revision })` | Commit one file. `expected_revision` is the `revision` from `read`. Returns `{ commit_sha }`. |
+| `p.files.write({ path, ref, content, expected_revision })` | Commit one file. `expected_revision` is the `revision` from `read`. Returns `{ commit_sha }`: the new commit, or the new config version id (`vc_…`) on a workspace served from its config volume. |
 | `p.files.search(query, { content?, ref?, limit? })` | Search file names, or contents with `content: true`. |
 | `p.git.commits()` · `p.git.commitDiff(sha)` · `p.git.branches()` | The log, one commit's diff, the branches. |
 | `p.changeRequests.list(status?, { limit?, cursor? })` | One page, newest number first: `{ change_requests, next_cursor }`. `status` is `open`, `merged`, `closed` or `all`. `limit` defaults to 50. Above 500 the server answers `400`. |
 | `p.changeRequests.open({ title, head_ref, base_ref?, description? })` | Open a change request from a branch. |
 | `p.changeRequests.merge(crId, { message? })` · `.close(crId)` | Merge or close it. |
+| `p.config.versions({ limit?, cursor? })` · `p.config.version(versionId)` | A config volume's versions, newest first, and one version with its diff ([Config versions](#config-versions)). A workspace whose config is in Git answers `409 config_volume_off`. |
+| `p.config.save({ files, removes, base, message })` | Save a config change as one version: `status: 'applied'`, or `'held'` with the change request that waits for a person. |
+| `p.config.restore({ version, paths? })` · `p.config.revert(versionId, { message? })` | Restore paths to a version, or undo a version, as one new version. |
 
 Edit one file without overwriting a concurrent change:
 
@@ -9061,7 +9128,7 @@ These methods read and write the workspace repository. To work with files in a r
 | `files.listDirectory({ ref?, path?, cursor?, limit? })` | One folder level: `{ entries, truncated, next_cursor }`. Without `cursor` and `limit`, one response holds up to 5,000 entries. With either, a page holds `limit` entries (default 500, maximum 2,000). Pass `next_cursor` as `cursor` while it is a string. Every page reads the commit of the first page. |
 | `files.list(options?)` | Every file under a path, recursive, cut at 1,000. A cut response carries `X-Kortix-Truncated: 1`. |
 | `files.read(path, ref?)` · `files.history(path, { ref?, limit?, skip? })` | A file at a ref · its commits. |
-| `files.write({ path, ref, content, expected_revision })` | Commits an edited text file only when its blob revision is unchanged. Returns `{ commit_sha }`. |
+| `files.write({ path, ref, content, expected_revision })` | Commits an edited text file only when its blob revision is unchanged. Returns `{ commit_sha }`: the new commit, or the new config version id (`vc_…`) on a workspace served from its config volume. |
 | `files.search(query, { content?, ref?, limit? })` | Search file names, or contents with `content: true`. A content match carries `line_number` and `line_text`. |
 | `files.archive(ref, path?)` · `files.archiveRequest(ref, path?)` | Download a tarball as a `Blob` · the same download as a request your host streams to disk. |
 | `git.commits()` · `git.commit(sha)` · `git.commitDiff(sha)` | The log · one commit · its diff. |

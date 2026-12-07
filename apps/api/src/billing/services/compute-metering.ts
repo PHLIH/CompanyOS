@@ -430,7 +430,8 @@ export async function reopenComputeForSandbox(
     accountId,
     sessionId,
     actorUserId,
-    provider: (last?.provider as ProviderName | undefined) ?? provider ?? 'platinum',
+    // A window from a removed provider (the box was replaced) does not name the new box's provider.
+    provider: (last && isProviderName(last.provider) ? last.provider : undefined) ?? provider ?? 'platinum',
     spec,
   });
 }

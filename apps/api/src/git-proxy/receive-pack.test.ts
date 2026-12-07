@@ -10,12 +10,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
   MAX_COMMAND_SECTION_BYTES,
-  MAX_PUSH_OPTION_SECTION_BYTES,
   acceptedRefsOf,
   encodeReportStatus,
   isCreate,
   isDelete,
-  packAfterCommands,
+  negotiatedSideband,
   parseReceivePackCommands,
   pktLine,
   pktLineLength,
@@ -218,94 +217,10 @@ describe('pktLineLength', () => {
   });
 });
 
-describe('packAfterCommands', () => {
-  const CAPS = 'report-status-v2 side-band-64k object-format=sha1';
-  const commandSection = (caps: string) => pktLineStr(`${OLD} ${NEW} refs/heads/main\0 ${caps}\n`) + '0000';
-  /** A pack header: signature, version 2, zero objects. */
-  const PACK = 'PACK\x00\x00\x00\x02\x00\x00\x00\x00';
-
-  type Walked = { status: 'ok'; pack: string | null } | { status: 'invalid'; reason: string };
-
-  /** Walk `rest`, the bytes after a command section that asks for `push-options` unless `caps` says otherwise. */
-  function walk(rest: string, caps = `${CAPS} push-options`): Walked {
-    const body = bytes(commandSection(caps) + rest);
-    const parsed = parseReceivePackCommands(body);
-    if (parsed.status !== 'ok') throw new Error(`fixture command section: ${parsed.status}`);
-    const result = packAfterCommands(body, parsed);
-    return result.status === 'ok'
-      ? { status: 'ok', pack: result.pack ? Buffer.from(result.pack).toString('latin1') : null }
-      : result;
-  }
-  const malformed: Walked = { status: 'invalid', reason: 'malformed pkt-line length' };
-
-  test('a push with push options yields the pack after the option section', () => {
-    const options = pktLineStr('ci.skip') + pktLineStr('merge_request.create') + '0000';
-    expect(walk(options + PACK)).toEqual({ status: 'ok', pack: PACK });
-  });
-
-  test('an empty option section and an empty option line are whole pkt-lines', () => {
-    expect(walk('0000' + PACK)).toEqual({ status: 'ok', pack: PACK });
-    expect(walk('0004' + '0000' + PACK)).toEqual({ status: 'ok', pack: PACK });
-  });
-
-  test('a push without push options yields the pack right after the commands', () => {
-    expect(walk(PACK, CAPS)).toEqual({ status: 'ok', pack: PACK });
-  });
-
-  test('without the push-options capability, the bytes after the commands are not read as options', () => {
-    expect(walk('-004' + PACK, CAPS)).toEqual({ status: 'ok', pack: null });
-  });
-
-  test('a push with push options and no pack (a delete) yields no pack', () => {
-    expect(walk(pktLineStr('ci.skip') + '0000')).toEqual({ status: 'ok', pack: null });
-  });
-
-  test('bytes after the option section that are not a pack are no pack', () => {
-    expect(walk('0000' + 'junk')).toEqual({ status: 'ok', pack: null });
-  });
-
-  test('rejects a push-option header that is not four hex digits', () => {
-    for (const header of ['zzzz', '+004', ' 004', '0x08', '04zz', '10g0']) {
-      expect(walk(header + '0000' + PACK)).toEqual(malformed);
-    }
-  });
-
-  test('rejects a push-option length below 4', () => {
-    for (const header of ['0001', '0002', '0003']) {
-      expect(walk(header + '0000' + PACK)).toEqual(malformed);
-    }
-  });
-
-  test('rejects a signed push-option length', () => {
-    for (const header of ['-004', '-001', '-00b']) {
-      expect(walk(header + '0000' + PACK)).toEqual(malformed);
-    }
-  });
-
-  test('checks every header: an invalid one after valid option lines ends the walk', () => {
-    expect(walk('0004' + '-004' + '0000' + PACK)).toEqual(malformed);
-    expect(walk(pktLineStr('ci.skip') + '-00b' + '0000' + PACK)).toEqual(malformed);
-  });
-
-  test('rejects a body that ends inside the push-option section', () => {
-    const truncated: Walked = { status: 'invalid', reason: 'truncated push-option section' };
-    expect(walk(pktLineStr('ci.skip'))).toEqual(truncated);
-    expect(walk('00ffci.skip')).toEqual(truncated);
-    expect(walk('00')).toEqual(truncated);
-  });
-
-  test(`a push-option section past ${MAX_PUSH_OPTION_SECTION_BYTES} bytes is refused; one of exactly that size is read`, () => {
-    // Empty option lines of 4 bytes each, then the flush-pkt.
-    const section = (size: number) => '0004'.repeat(size / 4 - 1) + '0000';
-    expect(walk(section(MAX_PUSH_OPTION_SECTION_BYTES) + PACK)).toEqual({ status: 'ok', pack: PACK });
-    expect(walk(section(MAX_PUSH_OPTION_SECTION_BYTES + 4) + PACK)).toEqual({ status: 'invalid', reason: 'push-option section is implausibly large' });
-  });
-});
-
 describe('encodeReportStatus', () => {
   test('sideband response carries the band-1 prefix git demands', () => {
     const out = Buffer.from(encodeReportStatus([{ ref: 'refs/heads/main', reason: 'nope' }], {
-      sideband: true,
+      sideband: 'side-band-64k',
     }));
     // Outer pkt-line: 4 hex length, then the band byte, then the report.
     expect(out.subarray(0, 4).toString('ascii')).toMatch(/^[0-9a-f]{4}$/);
@@ -321,7 +236,7 @@ describe('encodeReportStatus', () => {
 
   test('non-sideband response is the bare report', () => {
     const out = Buffer.from(
-      encodeReportStatus([{ ref: 'refs/heads/main', reason: 'nope' }], { sideband: false }),
+      encodeReportStatus([{ ref: 'refs/heads/main', reason: 'nope' }], { sideband: null }),
     ).toString('latin1');
     expect(out.startsWith('000eunpack ok\n')).toBe(true);
     expect(out.endsWith('0000')).toBe(true);
@@ -341,7 +256,7 @@ describe('encodeReportStatus', () => {
     const out = Buffer.from(
       encodeReportStatus(
         [{ ref: 'refs/heads/main', reason: 'line one\nng refs/heads/other spoofed\0' }],
-        { sideband: false },
+        { sideband: null },
       ),
     ).toString('latin1');
     // The injected newline must not have produced a second pkt-line: the whole
@@ -359,7 +274,7 @@ describe('encodeReportStatus', () => {
     const out = Buffer.from(
       encodeReportStatus(
         [{ ref: 'refs/heads/ok' }, { ref: 'refs/heads/no', reason: 'denied' }],
-        { sideband: false },
+        { sideband: null },
       ),
     ).toString('latin1');
     expect(out).toContain('ok refs/heads/ok');
@@ -368,9 +283,38 @@ describe('encodeReportStatus', () => {
 
   test('an empty reason still yields a valid ng line', () => {
     const out = Buffer.from(
-      encodeReportStatus([{ ref: 'refs/heads/main', reason: '\n\n' }], { sideband: false }),
+      encodeReportStatus([{ ref: 'refs/heads/main', reason: '\n\n' }], { sideband: null }),
     ).toString('latin1');
     expect(out).toContain('ng refs/heads/main rejected');
+  });
+
+  test('a report past one packet is cut at the limit of the negotiated sideband; the cuts join to the report', () => {
+    const report = Buffer.from(encodeReportStatus(MANY_REPORTS, { sideband: null }));
+    expect(report.length).toBeGreaterThan(65520);
+    for (const [sideband, limit] of SIDEBAND_LIMITS) {
+      const { packets, endsWithOneFlush } = sidebandPackets(encodeReportStatus(MANY_REPORTS, { sideband }));
+      expect(endsWithOneFlush).toBe(true);
+      // The fewest packets the limit allows, each within it, each on band 1.
+      expect(packets).toHaveLength(Math.ceil(report.length / (limit - 5)));
+      for (const packet of packets) {
+        expect(packet.length).toBeLessThanOrEqual(limit);
+        expect(packet[4]).toBe(0x01);
+      }
+      // git joins the band-1 payloads in order: they are the report, byte for byte.
+      expect(Buffer.concat(packets.map((packet) => packet.subarray(5)))).toEqual(report);
+    }
+  });
+
+  test('a packet holds its limit less 5 bytes of report: one byte more takes a second packet', () => {
+    // One refused ref with a name of `size - 40` characters makes a report of `size` bytes.
+    const reportOf = (size: number) => [{ ref: `refs/heads/${'x'.repeat(size - 40)}`, reason: 'no' }];
+    for (const [sideband, limit] of SIDEBAND_LIMITS) {
+      const lengths = (size: number) =>
+        sidebandPackets(encodeReportStatus(reportOf(size), { sideband })).packets.map((packet) => packet.length);
+      expect(encodeReportStatus(reportOf(limit - 5), { sideband: null }).length).toBe(limit - 5);
+      expect(lengths(limit - 5)).toEqual([limit]);
+      expect(lengths(limit - 4)).toEqual([limit, 6]);
+    }
   });
 });
 
@@ -400,10 +344,19 @@ describe('acceptedRefsOf', () => {
     expect(acceptedRefsOf(bytes(split), { sideband: true })).toEqual(new Set(['refs/heads/accepted']));
   });
 
+  test('a report the proxy cut across many band-1 packets reads whole', () => {
+    const accepted = new Set(MANY_REPORTS.filter((report) => !report.reason).map((report) => report.ref));
+    for (const [sideband] of SIDEBAND_LIMITS) {
+      const answer = encodeReportStatus(MANY_REPORTS, { sideband });
+      expect(sidebandPackets(answer).packets.length).toBeGreaterThan(1);
+      expect(acceptedRefsOf(answer, { sideband: true })).toEqual(accepted);
+    }
+  });
+
   test('the proxy\'s own report reads the same, with and without sideband', () => {
     const reports = [{ ref: 'refs/heads/a' }, { ref: 'refs/heads/b', reason: 'denied' }];
-    for (const sideband of [true, false]) {
-      expect(acceptedRefsOf(encodeReportStatus(reports, { sideband }), { sideband })).toEqual(new Set(['refs/heads/a']));
+    for (const sideband of ['side-band-64k', 'side-band', null] as const) {
+      expect(acceptedRefsOf(encodeReportStatus(reports, { sideband }), { sideband: sideband !== null })).toEqual(new Set(['refs/heads/a']));
     }
   });
 
@@ -450,7 +403,46 @@ describe('wantsSideband', () => {
     expect(wantsSideband(['report-status', 'quiet'])).toBe(false);
     expect(wantsSideband([])).toBe(false);
   });
+
+  test('side-band-64k wins over side-band, as in git', () => {
+    expect(negotiatedSideband(['report-status-v2', 'side-band-64k', 'quiet'])).toBe('side-band-64k');
+    expect(negotiatedSideband(['side-band', 'side-band-64k'])).toBe('side-band-64k');
+    expect(negotiatedSideband(['side-band'])).toBe('side-band');
+    expect(negotiatedSideband(['report-status', 'quiet'])).toBeNull();
+  });
 });
+
+/** git's two sidebands, and the largest pkt-line, 4 length bytes included, each carries. */
+const SIDEBAND_LIMITS = [
+  ['side-band-64k', 65520],
+  ['side-band', 1000],
+] as const;
+
+/**
+ * 300 ref reports, every third accepted, each ref name 215 characters: a
+ * report of about 72 KB, more than one packet of either sideband carries.
+ */
+const MANY_REPORTS = Array.from({ length: 300 }, (_, i) => {
+  const ref = `refs/heads/${String(i).padStart(3, '0')}-${'y'.repeat(200)}`;
+  return i % 3 === 0 ? { ref } : { ref, reason: 'refused by the push gate' };
+});
+
+/** The outer pkt-lines of a sideband answer, whole, and whether one flush-pkt ends the answer. */
+function sidebandPackets(answer: Uint8Array): { packets: Buffer[]; endsWithOneFlush: boolean } {
+  const buf = Buffer.from(answer);
+  const packets: Buffer[] = [];
+  let off = 0;
+  while (off + 4 <= buf.length) {
+    const header = buf.subarray(off, off + 4).toString('latin1');
+    if (!/^[0-9a-f]{4}$/.test(header)) break;
+    const len = parseInt(header, 16);
+    if (len === 0) return { packets, endsWithOneFlush: off + 4 === buf.length };
+    if (len < 5) break;
+    packets.push(buf.subarray(off, off + len));
+    off += len;
+  }
+  return { packets, endsWithOneFlush: false };
+}
 
 /** Split a raw report body into its pkt-line payloads (ignores the flush). */
 function splitPktLines(raw: string): string[] {

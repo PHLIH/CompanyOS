@@ -9,7 +9,7 @@ import { config } from '../config';
 import { connectorCatalogIcons } from './connector-catalog';
 import { fallbackIconSource, iconForHost, resolveFallbackIcons } from './connector-icon';
 
-export interface ConnectorIconRow {
+interface ConnectorIconRow {
   slug: string;
   name: string;
   provider: string;

@@ -4,6 +4,7 @@ import { OAuth2ClientCredentialsSchema, UpdateConnectionCredentialInputSchema } 
 import type { Context } from 'hono';
 import { INVALID_SOURCE_ADDRESS_CODE, isAllowedSourceValidationError } from '../../shared/source-address-guard';
 import { auth, errors, json, lenientBody } from '../../openapi';
+import { HELD_CHANGE_RESPONSE } from '../../projects/surface';
 import { UnsafeEgressError } from '../../shared/ssrf-guard';
 import type { ConnectorAuthDiscovery } from '../auth-discovery';
 import { discoverProtectedResourceOAuth2, mcpSignInCheck } from '../oauth2-resource-discovery';
@@ -41,6 +42,7 @@ import {
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { captureConnectorEvent, connectorAppLabel } from '../analytics';
 import { workspaceIdParam } from '../../shared/route-params';
+import { requestConfigWriter } from '../../middleware/config-writer';
 
 
 
@@ -92,6 +94,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/connectors',
+      operationId: 'connectors.list',
+      'x-kortix-action': 'project.connector.read',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: "List a project's connectors with status (dashboard)",
       ...auth,
@@ -134,6 +139,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/connectors/mcp-sign-in-check',
+      operationId: 'connectors.mcp_sign_in.check',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Check whether an MCP server supports one-click OAuth sign-in',
       ...auth,
@@ -184,6 +192,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/connectors/auth-discovery',
+      operationId: 'connectors.auth.discover',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Discover authentication advertised by a connector source',
       ...auth,
@@ -229,6 +240,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/connectors',
+      operationId: 'connectors.set',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Create or update a connector in kortix.yaml',
       description:
@@ -254,7 +268,8 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
       },
       responses: {
         200: json(CrudOkSchema, 'Created/updated'),
-        ...errors(400, 403, 409, 501, 502),
+        ...HELD_CHANGE_RESPONSE,
+        ...errors(400, 403, 404, 409, 422, 501, 502, 503),
       },
     }),
     // Manual parse kept: the connector draft is an opaque record validated
@@ -295,7 +310,7 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
         }
       }
       try {
-        const result = await deps.createConnector(projectId, admin.accountId, body, admin.userId);
+        const result = await deps.createConnector(projectId, admin.accountId, body, admin.userId, requestConfigWriter(c, admin.accountId));
         // `app` is the catalog app (gmail); `slug` is the customer's own name and stays out.
         if (result.ok) {
           captureConnectorEvent(c, {
@@ -309,7 +324,7 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
         }
         return result.ok
           ? c.json({ ok: true, sync: result.sync, authDiscovery })
-          : c.json(result.body ?? { error: result.error }, result.status as 400 | 403 | 409 | 502);
+          : c.json(result.body ?? { error: result.error }, result.status as 400 | 403 | 404 | 409 | 422 | 502 | 503);
       } catch (err) {
         const validation = allowedSourceValidationResponse(c, err);
         if (validation) return validation;
@@ -323,13 +338,17 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'delete',
       path: '/projects/{workspaceId}/connectors/{slug}',
+      operationId: 'connectors.delete',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Delete a connector from kortix.yaml',
       ...auth,
       request: { params: ProjectSlugParam },
       responses: {
         200: json(OkSchema, 'Deleted'),
-        ...errors(400, 403, 409, 501, 502),
+        ...HELD_CHANGE_RESPONSE,
+        ...errors(400, 403, 404, 409, 422, 501, 502, 503),
       },
     }),
     async (c: any) => {
@@ -338,10 +357,10 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
       const admin = await deps.resolveAdmin(c, projectId);
       if (!admin) return c.json({ error: 'forbidden' }, 403);
       if (!deps.deleteConnector) return featureNotSupportedResponse(c, 'connector_delete');
-      const result = await deps.deleteConnector(projectId, slug);
+      const result = await deps.deleteConnector(projectId, slug, requestConfigWriter(c, admin.accountId));
       return result.ok
         ? c.json({ ok: true })
-        : c.json({ error: result.error }, result.status as 400 | 409 | 502);
+        : c.json(result.body ?? { error: result.error }, result.status as 400 | 404 | 409 | 422 | 502 | 503);
     },
   );
 
@@ -350,6 +369,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'put',
       path: '/projects/{workspaceId}/connectors/{slug}/credential',
+      operationId: 'connectors.credential.set',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: "Set a connector's credential value",
       ...auth,
@@ -423,6 +445,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'put',
       path: '/projects/{workspaceId}/connectors/{slug}/oauth2/connection',
+      operationId: 'connectors.oauth2_connection.set',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Set OAuth2 client credentials on a connector\'s shared account',
       description:
@@ -484,6 +509,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'put',
       path: '/projects/{workspaceId}/connectors/{slug}/secret-binding',
+      operationId: 'connectors.secret_binding.set',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connectors'],
       summary: "Bind a brokered project secret as a connector's credential",
       ...auth,
@@ -495,7 +523,8 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
       },
       responses: {
         200: json(CrudOkSchema, 'Binding updated, with the MCP re-sync it ran'),
-        ...errors(400, 403, 404, 409, 501),
+        ...HELD_CHANGE_RESPONSE,
+        ...errors(400, 403, 404, 409, 422, 501, 502, 503),
       },
     }),
     async (c: any) => {
@@ -522,10 +551,11 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
         projectId,
         slug,
         parsed.data.secret_identifier,
+        requestConfigWriter(c, admin.accountId),
       );
       return result.ok
         ? c.json({ ok: true, ...(result.sync ? { sync: result.sync } : {}) })
-        : c.json({ error: result.error }, result.status as 404 | 409);
+        : c.json(result.body ?? { error: result.error }, result.status as 400 | 404 | 409 | 422 | 502 | 503);
     },
   );
 
@@ -534,6 +564,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'delete',
       path: '/projects/{workspaceId}/connectors/{slug}/credential',
+      operationId: 'connectors.credential.delete',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Disconnect a connector (remove its credential)',
       ...auth,

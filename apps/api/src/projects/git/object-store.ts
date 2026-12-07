@@ -35,6 +35,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { childProcessEnv, config } from '../../config';
 import { traceGitCall } from '../../lib/git-trace';
+import { timeStage } from '../../lib/server-timing';
 
 const execFileAsync = promisify(execFile);
 
@@ -113,14 +114,15 @@ const OID = /^[0-9a-f]{40}$/;
 export async function missingObjects(repoPath: string, oids: readonly string[]): Promise<string[]> {
   const wanted = [...new Set(oids.filter((oid) => OID.test(oid)))];
   if (wanted.length === 0) return [];
-  const { stdout } = await runWithInput(
+  // Timed as git, like every other git process of a request (Server-Timing).
+  const { stdout } = await timeStage('git', () => runWithInput(
     'git',
     ['cat-file', '--batch-check=%(objectname)'],
     repoPath,
     `${wanted.join('\n')}\n`,
     childProcessEnv({ GIT_TERMINAL_PROMPT: '0', ...NO_LAZY_FETCH_ENV }),
     60_000,
-  );
+  ));
   const missing: string[] = [];
   for (const line of stdout.split('\n')) {
     const [oid, state] = line.trim().split(' ');
@@ -134,14 +136,14 @@ export async function blobSizes(repoPath: string, oids: readonly string[]): Prom
   const wanted = [...new Set(oids.filter((oid) => OID.test(oid)))];
   const sizes = new Map<string, number>();
   if (wanted.length === 0) return sizes;
-  const { stdout } = await runWithInput(
+  const { stdout } = await timeStage('git', () => runWithInput(
     'git',
     ['cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)'],
     repoPath,
     `${wanted.join('\n')}\n`,
     childProcessEnv({ GIT_TERMINAL_PROMPT: '0', ...NO_LAZY_FETCH_ENV }),
     60_000,
-  );
+  ));
   for (const line of stdout.split('\n')) {
     const [oid, type, size] = line.trim().split(' ');
     if (oid && type === 'blob' && size !== undefined && /^\d+$/.test(size)) sizes.set(oid, Number(size));
@@ -305,7 +307,8 @@ function withStoreLock<T>(repoPath: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function runWithInput(
+/** Run `command` with `input` on its stdin; rejects on a non-zero exit with the first 300 bytes of stderr. */
+export function runWithInput(
   command: string,
   args: string[],
   cwd: string,

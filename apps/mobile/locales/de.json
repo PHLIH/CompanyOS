@@ -1391,7 +1391,8 @@
     },
     "type": {
       "doc": "Dokument",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Datei"
     },
     "loadError": "Artefakte konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1430,7 +1431,9 @@
     "askAgent": "KI fragen",
     "askAgentRemove": "{{title}} entfernen",
     "askAgentLoadError": "„{{title}}“ konnte nicht angehängt werden. Tippe darauf, um es erneut zu versuchen, oder entferne es.",
-    "askAgentLoading": "„{{title}}“ wird noch angehängt. Sende gleich noch einmal."
+    "askAgentLoading": "„{{title}}“ wird noch angehängt. Sende gleich noch einmal.",
+    "download": "Herunterladen",
+    "fileNoPreview": "Laden Sie die Datei herunter, um sie auf diesem Gerät zu öffnen."
   },
   "library": {
     "title": "Bibliothek",

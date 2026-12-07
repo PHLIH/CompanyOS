@@ -3,13 +3,14 @@
 import type { ReactNode } from 'react';
 
 import { cn } from '../../lib/utils';
+import { SETTINGS_ROW_GROUP_CLASS } from '../../primitives/settings-row';
 
 /**
- * The Bot settings card: one bordered group with a hairline between its rows
- * (`SHARE_GROUP`, the access dialogs' group). Rows of one question share one
- * card; the card has no fill, so it sits on the pane it is in.
+ * The Bot settings card: the settings row group (`SETTINGS_ROW_GROUP_CLASS`).
+ * It hangs into the pane's gutter by the row inset, so every row's text
+ * starts on the pane's text keyline, and its hairlines run text edge to text edge.
  */
-export const BOT_SETTINGS_CARD = 'divide-border border-border divide-y rounded-md border';
+export const BOT_SETTINGS_CARD = SETTINGS_ROW_GROUP_CLASS;
 
 /** One card row: the inset every row of every pane shares, so text starts on one x. */
 export const BOT_SETTINGS_ROW = 'flex min-h-14 items-center gap-4 px-4 py-3';

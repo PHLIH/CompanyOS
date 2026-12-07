@@ -4,10 +4,12 @@
  * (KRTX-3669): a browser cannot set `Authorization` on a WebSocket. The ticket
  * is sealed and single-use, and it still must not sit in log storage. The same
  * holds for the bearer material other routes accept in a query: the preview
- * terminal's `?token=`, OAuth-style `access_token` / `refresh_token`, and the
- * one-shot `public_share` token.
+ * terminal's deprecated `?token=`, OAuth-style `access_token` /
+ * `refresh_token`, the one-shot `public_share` token, and the preview and
+ * WebSocket tickets that replaced the token in a URL (`preview_ticket`,
+ * `ws_ticket`).
  */
-const SECRET_NAMES = ['ticket', 'token', 'access_token', 'refresh_token', 'public_share', 'preview_ticket', '__kortix_access'] as const;
+const SECRET_NAMES = ['ticket', 'token', 'access_token', 'refresh_token', 'public_share', 'preview_ticket', 'ws_ticket', '__kortix_access'] as const;
 const SECRET_PARAMS = new Set<string>(SECRET_NAMES);
 /** Any `name=value` pair of a query: the decoded name decides, not its spelling. */
 const QUERY_PAIR = /(^|[?&])([^=&#\s"'?]+)=[^&#\s"']*/g;

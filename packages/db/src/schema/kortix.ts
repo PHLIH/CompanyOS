@@ -66,6 +66,8 @@ export const sandboxStatusEnum = kortixSchema.enum('sandbox_status', [
   'error',
 ]);
 
+// `daytona` (removed 2026-12) and `e2b` (removed 2026-10) stay in the enum:
+// historical rows still carry them. New rows default to `platinum`.
 export const sandboxProviderEnum = kortixSchema.enum('sandbox_provider', [
   'daytona',
   'platinum',
@@ -2089,7 +2091,7 @@ export const projectSessions = kortixSchema.table(
       .references(() => projects.projectId, { onDelete: 'cascade' }),
     branchName: text('branch_name').notNull(),
     baseRef: text('base_ref').default('main').notNull(),
-    sandboxProvider: sandboxProviderEnum('sandbox_provider').default('daytona').notNull(),
+    sandboxProvider: sandboxProviderEnum('sandbox_provider').default('platinum').notNull(),
     sandboxId: text('sandbox_id'),
     sandboxUrl: text('sandbox_url'),
     runtimeSessionId: text('runtime_session_id'),
@@ -3740,7 +3742,7 @@ export const sessionSandboxes = kortixSchema.table(
     sessionId: text('session_id').notNull().unique('session_sandboxes_session_id_key'),
     accountId: uuid('account_id').notNull(),
     projectId: uuid('project_id').notNull(),
-    provider: sandboxProviderEnum('provider').default('daytona').notNull(),
+    provider: sandboxProviderEnum('provider').default('platinum').notNull(),
     externalId: text('external_id'),
     baseUrl: text('base_url'),
     status: sessionSandboxStatusEnum('status').default('provisioning').notNull(),
@@ -4214,7 +4216,7 @@ export const providerEvents = kortixSchema.table(
  * custom templates have project_id set.
  *
  * Templates are provider-agnostic: the `provider` column points at which
- * backend will build the image (`daytona` today; future adapters slot in).
+ * backend will build the image (`platinum`; old rows may say `daytona`).
  * `provider_state` is a cache of the live registry state for the UI — boot
  * still asks the provider directly, so cache drift is harmless.
  *
@@ -4243,8 +4245,8 @@ export const sandboxTemplates = kortixSchema.table(
     isShared: boolean('is_shared').default(false).notNull(),
     /** Where the template came from: 'platform' | 'toml' | 'ui'. */
     source: text('source').default('toml').notNull(),
-    /** 'daytona' (others to follow). */
-    provider: text('provider').default('daytona').notNull(),
+    /** The provider the template builds on: 'platinum'. Old rows may say 'daytona'. */
+    provider: text('provider').default('platinum').notNull(),
 
     // ─── Image definition (at most one of image / dockerfilePath / dockerfileInline) ──
     /** Public Docker image reference (e.g. python:3.12-slim). */
@@ -4311,12 +4313,12 @@ export const sandboxTemplates = kortixSchema.table(
 
 /**
  * Append-only log of every snapshot build attempt. NOT consulted on session
- * boot — boot is stateless (asks Daytona directly via the content-addressed
+ * boot — boot is stateless (asks the provider directly via the content-addressed
  * name). The log exists for UI: build history, the failure error string used
  * by "Fix with agent", and proactive pre-builds tracked by the dashboard.
  *
  * Status transitions: 'building' → 'ready' | 'failed'. Never updated after a
- * terminal state. Drift with Daytona is harmless because nothing reads it on
+ * terminal state. Drift with the provider is harmless because nothing reads it on
  * the hot path.
  */
 export const projectSnapshotBuilds = kortixSchema.table(
@@ -4351,7 +4353,7 @@ export const projectSnapshotBuilds = kortixSchema.table(
 );
 
 // Durable prepare → verify → activate record for switching a project's active
-// sandbox provider (primary use: Daytona → Platinum). One row per switch
+// sandbox provider (first used for Daytona → Platinum). One row per switch
 // request; survives API restarts (a worker resumes non-terminal rows). The
 // active provider (projects.metadata.default_sandbox_provider) is only flipped
 // once `snapshot_name` is built + verified on `target_provider`. `generation`
@@ -4444,7 +4446,7 @@ export const sandboxes = kortixSchema.table(
     name: varchar('name', { length: 255 }).notNull(),
     // Historical /instances audit rows may carry retired providers. Current
     // session runtimes use the strict sandbox_provider enum.
-    provider: text('provider').default('daytona').notNull(),
+    provider: text('provider').default('platinum').notNull(),
     externalId: text('external_id'),
     status: sandboxStatusEnum('status').default('provisioning').notNull(),
     baseUrl: text('base_url').notNull(),
@@ -6248,7 +6250,7 @@ export const sandboxComputeSessions = kortixSchema.table(
     sandboxId: uuid('sandbox_id').notNull(),
     sessionId: text('session_id'),
     actorUserId: uuid('actor_user_id'),
-    provider: sandboxProviderEnum('provider').default('daytona').notNull(),
+    provider: sandboxProviderEnum('provider').default('platinum').notNull(),
     cpuCores: integer('cpu_cores').notNull(),
     memoryGb: integer('memory_gb').notNull(),
     diskGb: integer('disk_gb').notNull(),
@@ -10369,6 +10371,38 @@ export const configVersionPaths = kortixSchema.table('config_version_paths', {
   check('config_version_paths_path_bytes_check', sql`octet_length(${table.path}) <= 1024`),
 ]).enableRLS();
 
+/**
+ * The git export of a workspace's config volume (Config Volume Plan P7.1,
+ * apps/api/src/projects/config-git-export/): one row per project the export
+ * job looked at. Each version becomes one commit on the repository (managed:
+ * the default branch; the account's own: branch `kortix`). Git itself says
+ * what was exported (the `Kortix-Config-Version` trailer); this row is the
+ * status and the retry schedule. `last_error_code` is a class
+ * (`push_rejected`), never repository content or a remote's message.
+ */
+export const configGitExports = kortixSchema.table('config_git_exports', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.projectId, { onDelete: 'cascade' }),
+  /** The newest version exported, as its commit's trailer names it. */
+  lastVersionId: text('last_version_id'),
+  /** The commit of {@link lastVersionId}. */
+  lastCommitSha: text('last_commit_sha'),
+  status: text('status').notNull(),
+  /** Failed runs in a row; 0 after a run that exported. */
+  attempts: integer('attempts').default(0).notNull(),
+  /** No run before this time; null: the next tick. */
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+  lastErrorCode: text('last_error_code'),
+  /** The volume head when the row turned `failed`: a new head retries it. */
+  failedHeadVersionId: text('failed_head_version_id'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  /** When a person paused the export (P7.2); null: it runs. The job never looks at a paused project. */
+  pausedAt: timestamp('paused_at', { withTimezone: true }),
+  /** The person who paused it. */
+  pausedBy: uuid('paused_by'),
+}, (table) => [
+  check('config_git_exports_status_check', sql`${table.status} IN ('ok', 'retrying', 'failed', 'skipped')`),
+]).enableRLS();
+
 // Session sandboxes whose folder access narrowed but whose mounts could not be
 // brought in line yet (a hot detach the provider refused or never answered).
 // While a row is here the sync routes authorize that sandbox against what it
@@ -10815,7 +10849,9 @@ export const cliDeviceGrants = kortixSchema.table('cli_device_grants', {
  * row only says that the path is shared, how, and with whom.
  *   entry       `index.md` / `index.html` in a folder `root`; a single file's
  *               name otherwise (then only that file is served)
- *   type        doc: the entry is Markdown; html: the entry is an HTML page
+ *   type        doc: the entry is Markdown; html: the entry is an HTML page;
+ *               file: the entry is a document Kortix opens in its file viewer
+ *               (.pptx, .xlsx, .csv, .pdf, .docx)
  *   visibility  private: the creator and `shared_with_user_ids`
  *               project: every member who may read the project
  *               public:  anyone with the link
@@ -10868,7 +10904,7 @@ export const artifacts = kortixSchema.table('artifacts', {
   index('idx_artifacts_gallery_folder').on(table.galleryFolderId).where(sql`${table.galleryFolderId} is not null`),
   index('idx_artifacts_project_updated').on(table.projectId, table.updatedAt),
   uniqueIndex('idx_artifacts_drive_path').on(table.driveId, table.root, table.entry),
-  check('artifacts_type_check', sql`${table.type} in ('doc', 'html')`),
+  check('artifacts_type_check', sql`${table.type} in ('doc', 'html', 'file')`),
   check('artifacts_kind_check', sql`${table.kind} is null or ${table.kind} in ('slides', 'sheet', 'doc', 'pdf', 'page')`),
   check('artifacts_visibility_check', sql`${table.visibility} in ('private', 'project', 'public')`),
 ]);
@@ -11539,6 +11575,11 @@ export const botRuns = kortixSchema.table(
     status: text('status').default('running').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
+    /**
+     * The task's plan, as its session last wrote it (`PUT …/sessions/:id/plan`):
+     * `[{ title, status }]`, `status` `pending`, `in_progress` or `completed`. Empty until it writes one.
+     */
+    steps: jsonb('steps').$type<{ title: string; status: 'pending' | 'in_progress' | 'completed' }[]>().default(sql`'[]'::jsonb`).notNull(),
   },
   (table) => [
     check('bot_runs_trigger_check', sql`${table.trigger} in ('chat', 'channel', 'child', 'schedule')`),
@@ -11600,5 +11641,113 @@ export const botChannels = kortixSchema.table(
   (table) => [
     primaryKey({ columns: [table.botId, table.spaceId] }),
     index('idx_bot_channels_space').on(table.spaceId),
+  ],
+).enableRLS();
+
+/**
+ * The files of a held change (Config Volume Plan P4.4): an agent's config
+ * change that waits for a person, served as change request `cr_id`. One row
+ * per path. `content`: the file's bytes, null for a remove. `mode`: the mode
+ * the save sends (420 = 0o644, 493 = 0o755), null for a remove or when the
+ * store names none. `base`: the config version the write that set the row
+ * read; the merge checks the path against it. A held change holds at most
+ * 500 rows and 25 MiB of content (`CONFIG_CHANGE_MAX_PATHS`,
+ * `CONFIG_CHANGE_MAX_BYTES`). The rows are deleted when the request is merged
+ * or closed; the first base, message and author stay on the request
+ * (`metadata.held_change`, `description`).
+ */
+export const configHeldFiles = kortixSchema.table('config_held_files', {
+  crId: uuid('cr_id').notNull().references(() => changeRequests.crId, { onDelete: 'cascade' }),
+  path: text('path').notNull(),
+  content: bytea('content'),
+  mode: integer('mode'),
+  base: text('base').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.crId, table.path] }),
+  check('config_held_files_mode_check', sql`${table.mode} is null or ${table.mode} in (420, 493)`),
+  check('config_held_files_remove_check', sql`${table.content} is not null or ${table.mode} is null`),
+]).enableRLS();
+
+// ─── Bots over iMessage (flag `kortix_bot` + a configured provider). RLS on, no policy: only the API reads these. ───
+
+/**
+ * One phone number or Apple ID email paired to a Bot on one iMessage line.
+ * A handle talks to one Bot at a time; `switch` moves the row to another Bot.
+ */
+export const botHandles = kortixSchema.table(
+  'bot_handles',
+  {
+    /** `imessage`. */
+    platform: text('platform').notNull(),
+    /** The line the handle texts (api `imessageLineId()`). */
+    lineId: text('line_id').notNull(),
+    /** Normalized: E.164 (`+15551230001`) or a lowercase email. */
+    handle: text('handle').notNull(),
+    botId: uuid('bot_id')
+      .notNull()
+      .references(() => bots.botId, { onDelete: 'cascade' }),
+    /** The Kortix person the handle speaks as. No FK, like `bots.owner_user_id`. */
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    /** Idempotency key of the newest unanswered iMessage prompt; the turn end answers it. */
+    pendingPromptKey: text('pending_prompt_key'),
+    /** The Bot chat session that prompt went to. */
+    pendingSessionId: text('pending_session_id'),
+    pendingSince: timestamp('pending_since', { withTimezone: true }),
+    /** When the line last sent the `switch` list; a digit selects only shortly after. */
+    switchOfferedAt: timestamp('switch_offered_at', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.platform, table.lineId, table.handle] }),
+    check('bot_handles_platform_check', sql`${table.platform} in ('imessage')`),
+    index('idx_bot_handles_bot_user').on(table.botId, table.userId),
+    // The turn-end reply hook reads the handles waiting on one session.
+    index('idx_bot_handles_pending_session')
+      .on(table.pendingSessionId)
+      .where(sql`${table.pendingSessionId} IS NOT NULL`),
+  ],
+).enableRLS();
+
+/** A single-use code that pairs the handle that texts it to `(bot, user)`. Only the hash is stored. */
+export const botPairingCodes = kortixSchema.table(
+  'bot_pairing_codes',
+  {
+    /** sha256 hex of the uppercase code. */
+    codeHash: text('code_hash').primaryKey(),
+    botId: uuid('bot_id')
+      .notNull()
+      .references(() => bots.botId, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('idx_bot_pairing_codes_bot_user').on(table.botId, table.userId, table.createdAt),
+    // The `bot-imessage-cleanup` sweep deletes codes long past expiry.
+    index('idx_bot_pairing_codes_expiry').on(table.expiresAt),
+  ],
+).enableRLS();
+
+/** Per-handle counters shared by every API replica: wrong pairing codes and replies to unknown handles. */
+export const botHandleThrottle = kortixSchema.table(
+  'bot_handle_throttle',
+  {
+    platform: text('platform').notNull(),
+    lineId: text('line_id').notNull(),
+    handle: text('handle').notNull(),
+    /** `pair_fail` or `unknown_reply`. */
+    kind: text('kind').notNull(),
+    windowStartedAt: timestamp('window_started_at', { withTimezone: true }).notNull(),
+    count: integer('count').default(0).notNull(),
+    blockedUntil: timestamp('blocked_until', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.platform, table.lineId, table.handle, table.kind] }),
+    check('bot_handle_throttle_kind_check', sql`${table.kind} in ('pair_fail', 'unknown_reply')`),
+    // The `bot-imessage-cleanup` sweep deletes rows whose window ended long ago.
+    index('idx_bot_handle_throttle_window').on(table.windowStartedAt),
   ],
 ).enableRLS();

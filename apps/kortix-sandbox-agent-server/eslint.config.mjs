@@ -40,6 +40,7 @@ const RUNTIME = ['node:*', 'node:*/**', 'bun:jsc', ...pkg('bun', 'zod', 'tar')]
  */
 export const SERVICES = [
   'chrome',
+  'computer-link',
   'config-provider',
   'drive-sync',
   'egress-shim',
@@ -76,6 +77,8 @@ const SERVICE_EXTERNALS = {
     at('../../packages/api-contract/src/secret-env-value.ts'),
   ],
   'egress-shim': [...pkg('node-forge'), ...API_CONTRACT],
+  // The computer link wire (`@kortix/api-contract/computer-link`).
+  'computer-link': API_CONTRACT,
   // MONITOR_INGEST_MAX_EVENTS and the ingest body.
   monitor: API_CONTRACT,
   // The image-baked paths (`@kortix/api-contract/sandbox-layout`).

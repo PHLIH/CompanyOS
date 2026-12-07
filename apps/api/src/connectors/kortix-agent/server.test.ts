@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { kortixAgentMcpUrl } from './host';
-import { dispatchKortixAgentMcp, setKortixAgentClockForTests, setKortixAgentFlagForTests } from './server';
+import { dispatchKortixAgentMcp, setKortixAgentClockForTests, setKortixAgentFlagForTests, toolResult } from './server';
 import { type AccountState, decodeAccountState, encodeAccountState, setAccountStateStoreForTests } from './state';
 import { hotp, totp } from './totp';
 
@@ -411,4 +411,14 @@ test('an account added as the Agent Authenticator still answers at its old URL',
   expect(((await res.json()) as any).result.structuredContent).toMatchObject({ issuer: 'Example', result: 'added' });
   expect(stored!.service).toBe('vault');
   expect(items()).toHaveLength(1);
+});
+
+test('a file in a result is carried once: structuredContent holds the bytes, the text names where they are', () => {
+  const bytes = Buffer.from('x'.repeat(3000)).toString('base64');
+  const r = toolResult({ name: 'a.pdf', size: 3000, content_base64: bytes }) as { content: Array<{ text: string }>; structuredContent: Record<string, unknown> };
+  expect(r.structuredContent.content_base64).toBe(bytes);
+  expect(r.content[0]!.text).not.toContain(bytes);
+  expect(JSON.parse(r.content[0]!.text)).toEqual({ name: 'a.pdf', size: 3000, content_base64: `${bytes.length} base64 characters in structuredContent.content_base64` });
+  // Any other result is the same in both shapes.
+  expect(toolResult({ ok: true })).toEqual({ content: [{ type: 'text', text: '{"ok":true}' }], structuredContent: { ok: true } });
 });

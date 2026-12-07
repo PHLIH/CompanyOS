@@ -1059,6 +1059,7 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'platinum_browser',
     'library',
     'desktop_toolbar',
+    'untrusted_sessions',
   ];
   expect([...FEATURE_FLAG_KEYS].sort()).toEqual(expected.sort());
   expect(new Set(FEATURE_FLAG_KEYS).size).toBe(FEATURE_FLAG_KEYS.length);

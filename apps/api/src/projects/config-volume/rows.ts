@@ -3,9 +3,11 @@
  * head and its last-valid pointer. (The compiled config cache and the path
  * index keep their own SQL in compiled.ts, record.ts and paths.ts.) A delete
  * of the row (any path, cascades included) queues the volume for deletion
- * through a trigger (migration 20261202162857715_config_volumes).
+ * through a trigger (migration 20261202162857715_config_volumes); the drain
+ * (`worker/jobs/drive.ts`) deletes it. A first use reads that queue
+ * ({@link queuedVolumeDeletion}), so it never takes a queued volume back.
  */
-import { configVolumes } from '@kortix/db';
+import { configVolumes, platinumVolumeDeletions } from '@kortix/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { logger } from '../../lib/logger';
 import { db } from '../../shared/db';
@@ -42,6 +44,21 @@ export async function insertConfigVolumeRow(row: {
     if (errorSqlstate(err) === '23505' && (await findConfigVolumeRow(row.projectId))?.volumeId === row.volumeId) return null;
     throw err;
   }
+}
+
+/** The queued deletion of Platinum volume `volumeId` (`kortix.platinum_volume_deletions`): its region, or null when none is queued. */
+export async function queuedVolumeDeletion(volumeId: string): Promise<{ region: string | null } | null> {
+  const [queued] = await db
+    .select({ region: platinumVolumeDeletions.region })
+    .from(platinumVolumeDeletions)
+    .where(eq(platinumVolumeDeletions.volumeName, volumeId))
+    .limit(1);
+  return queued ?? null;
+}
+
+/** Drop the queued deletion of `volumeId`, once Platinum deleted the volume. */
+export async function dropQueuedVolumeDeletion(volumeId: string): Promise<void> {
+  await db.delete(platinumVolumeDeletions).where(eq(platinumVolumeDeletions.volumeName, volumeId));
 }
 
 /**

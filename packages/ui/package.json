@@ -341,7 +341,6 @@
     "./internal/lib/use-permission": "./src/internal/lib/use-permission.ts",
     "./internal/lib/use-project-can": "./src/internal/lib/use-project-can.ts",
     "./internal/lib/utils/clipboard": "./src/internal/lib/utils/clipboard.ts",
-    "./internal/lib/utils/download": "./src/internal/lib/utils/download.ts",
     "./internal/lib/utils/file-utils": "./src/internal/lib/utils/file-utils.ts",
     "./internal/lib/utils/focus-without-scroll": "./src/internal/lib/utils/focus-without-scroll.ts",
     "./internal/lib/utils/sandbox-proxy": "./src/internal/lib/utils/sandbox-proxy.ts",
@@ -1855,10 +1854,6 @@
       "./internal/lib/utils/clipboard": {
         "types": "./dist/internal/lib/utils/clipboard.d.ts",
         "import": "./dist/internal/lib/utils/clipboard.js"
-      },
-      "./internal/lib/utils/download": {
-        "types": "./dist/internal/lib/utils/download.d.ts",
-        "import": "./dist/internal/lib/utils/download.js"
       },
       "./internal/lib/utils/file-utils": {
         "types": "./dist/internal/lib/utils/file-utils.d.ts",

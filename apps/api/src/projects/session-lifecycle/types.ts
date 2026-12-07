@@ -16,6 +16,7 @@ export type SessionInvocationSource =
   | 'teams'
   | 'discord'
   | 'phone'
+  | 'imessage'
   | 'trigger:webhook'
   | 'trigger:cron'
   | 'trigger:manual'
@@ -204,6 +205,12 @@ export interface ContinueSessionCommand {
   /** Legacy plain-text form. Ignored when `parts` is present. */
   text: string;
   userId?: string | null;
+  /**
+   * Who wrote the message, when a channel delivers it: `untrusted` marks the
+   * session untrusted before the message is queued (projects/session-trust.ts).
+   * Absent: a person in the app, or the session itself.
+   */
+  senderTrust?: 'principal' | 'untrusted';
   /** The full prompt body, when the producer has one (the prompt inbox). Text-only
    *  producers keep sending `text` and get the same single-part body as before. */
   parts?: PromptPartWire[];
@@ -226,6 +233,10 @@ export interface ContinueSessionCommand {
    *  them from this turn on (`bindSessionTurnIdentity`). Set by the prompt
    *  route for a non-agent caller; absent keeps the token's identity. */
   bindTurnIdentity?: boolean;
+  /** `userId` is a person whose answer, decision or note this is: the drain
+   *  re-checks, at delivery, that they may run the agent the delivery runs
+   *  (`assertSenderMayRunAgent`). See `QueuedContinueSessionPayload.checkSenderAgent`. */
+  checkSenderAgent?: boolean;
   /**
    * The person who wrote this prompt (`inboxPromptPersonId`), when one did.
    * The model reads their name above it (`author` on the runtime prompt body,

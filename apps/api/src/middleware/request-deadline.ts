@@ -1,6 +1,5 @@
 import { asLegacyWorkspaceRoute } from '@kortix/shared/workspace-routes';
-import type { Context, Next } from 'hono';
-import { timeout } from 'hono/timeout';
+import type { Context, MiddlewareHandler, Next } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
 // ─── Request deadline guard ────────────────────────────────────────────────
@@ -8,7 +7,7 @@ import { HTTPException } from 'hono/http-exception';
 // Defense-in-depth against the fleet-wide "Request timed out after 30s" class
 // of incident (2026-06-08). The real root cause was DB connection-pool
 // starvation (see packages/db/src/client.ts), but a secondary failure mode is
-// any handler that makes a slow downstream call (Daytona, connector, git host)
+// any handler that makes a slow downstream call (sandbox provider, connector, git host)
 // without its own timeout: it hangs until the frontend's 30s client abort,
 // holding server resources the whole time and surfacing as a confusing,
 // URL-only timeout in Better Stack.
@@ -235,6 +234,24 @@ const DEADLINE_ABORT_VAR = 'requestDeadlineAbort' as const;
 /** When the deadline of a request it bounds answers its 503 (epoch ms). */
 const DEADLINE_AT_VAR = 'requestDeadlineAt' as const;
 
+/** Set when the handler claimed the answer (`claimRequestAnswer`): the deadline no longer answers for it. */
+const DEADLINE_CLAIMED_VAR = 'requestDeadlineClaimed' as const;
+
+/**
+ * Claim the answer of this request for the handler, before it commits work it
+ * must answer for (a held config change, Config Volume Plan P4.4). True: the
+ * deadline has not answered, and from now on it never does; the handler's
+ * answer is the request's. False: the deadline answered already (its 503 went
+ * out), so the handler commits nothing. A request no deadline bounds: true.
+ * Synchronous, so the deadline's timer cannot run between the test and the
+ * claim.
+ */
+export function claimRequestAnswer(c: Context): boolean {
+  if (c.get(DEADLINE_SERVED_VAR) === true) return false;
+  c.set(DEADLINE_CLAIMED_VAR, true);
+  return true;
+}
+
 /**
  * When this request's deadline answers its 503 (epoch ms); null when no
  * deadline bounds the request (exempt, or the guard off). Work that must end
@@ -267,9 +284,40 @@ export const markDeadlineServed = (c: Context): RequestDeadlineHTTPException => 
 export const markCompletionDeadlineServed = (c: Context): RequestDeadlineHTTPException =>
   served(c, new RequestDeadlineHTTPException(Math.max(DEADLINE_MS, COMPLETION_DEADLINE_MS)));
 
+/** The timer a deadline runs on; tests pass a manual one. */
+export interface DeadlineTimer {
+  set(fire: () => void, ms: number): ReturnType<typeof setTimeout>;
+  clear(handle: ReturnType<typeof setTimeout>): void;
+}
+
+const realTimer: DeadlineTimer = { set: (fire, ms) => setTimeout(fire, ms), clear: (handle) => clearTimeout(handle) };
+
+/**
+ * Hono's `timeout` (`hono/timeout`) with one difference: a handler that
+ * claimed its answer (`claimRequestAnswer`) is not answered by the deadline.
+ * Otherwise the timer races the handler and, when it fires first, rejects
+ * with `exception(c)`, which marks the request served.
+ */
+export function deadlineGuard(durationMs: number, exception: (c: Context) => HTTPException, timer: DeadlineTimer = realTimer): MiddlewareHandler {
+  return async function deadline(c, next) {
+    let handle: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      handle = timer.set(() => {
+        if (c.get(DEADLINE_CLAIMED_VAR) === true) return;
+        reject(exception(c));
+      }, durationMs);
+    });
+    try {
+      await Promise.race([next(), expired]);
+    } finally {
+      if (handle !== undefined) timer.clear(handle);
+    }
+  };
+}
+
 // Built once — each duration is constant for the process lifetime.
-const bounded = timeout(Math.max(DEADLINE_MS, 1), markDeadlineServed);
-const completionBounded = timeout(
+const bounded = deadlineGuard(Math.max(DEADLINE_MS, 1), markDeadlineServed);
+const completionBounded = deadlineGuard(
   Math.max(DEADLINE_MS, COMPLETION_DEADLINE_MS),
   markCompletionDeadlineServed,
 );

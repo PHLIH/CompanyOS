@@ -9,8 +9,12 @@
 export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'get /v1/connectors/oauth2/client-metadata.json',
   'post /v1/qualiloop/chat', // External evaluation protocol; verifies X-Agent-Secret, not a bearer token.
-  'get /health',
+  'get /health', // The unversioned /health/live and /health/ready are plain probes, outside the spec.
   'get /v1/health',
+  'get /v1/health/live',
+  'get /v1/health/ready',
+  'get /v1/artifacts/meta/{artifactId}',
+  'get /v1/p/public-share/{token}',
   'get /v1/clients/mobile',
   'get /v1/system/status',
   'get /v1/system/maintenance',
@@ -53,6 +57,9 @@ export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'get /v1/webhooks/slack/oauth/callback',
   'post /v1/webhooks/slack',
   'post /v1/webhooks/slack/interactivity',
+  'get /v1/webhooks/teams/oauth/callback',
+  'post /v1/webhooks/teams/messages',
+  'post /v1/webhooks/teams/{projectId}/messages',
   'post /v1/webhooks/slack/commands',
   'post /v1/webhooks/slack/{projectId}',
   'post /v1/webhooks/slack/{projectId}/commands',
@@ -65,8 +72,8 @@ export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'post /v1/webhooks/discord',
   'post /v1/webhooks/email/resend',
   'post /v1/webhooks/phone/telnyx',
+  'post /v1/webhooks/imessage',
   'post /v1/webhooks/auth/send-email',
-  'post /v1/webhooks/sandbox/daytona',
   'get /v1/access/signup-status',
   'get /v1/access/branding',
   'post /v1/access/check-email',

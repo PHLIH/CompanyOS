@@ -117,6 +117,9 @@ export function registerInstanceAdminsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/',
+      operationId: 'admin.instance_admins.list',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['admin'],
       summary: 'List instance admins',
       description:
@@ -142,6 +145,9 @@ export function registerInstanceAdminsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/candidates',
+      operationId: 'admin.instance_admins.candidates',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['admin'],
       summary: 'Find users to make instance admins',
       description: 'Up to 20 users whose email contains `q` (at least 2 characters), SSO users included.',
@@ -164,6 +170,9 @@ export function registerInstanceAdminsRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{userId}',
+      operationId: 'admin.instance_admins.set',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['admin'],
       summary: 'Make a user an instance admin',
       ...auth,
@@ -219,6 +228,9 @@ export function registerInstanceAdminsRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{userId}',
+      operationId: 'admin.instance_admins.remove',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['admin'],
       summary: "Remove a user's instance admin role",
       ...auth,

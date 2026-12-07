@@ -21,6 +21,7 @@ import {
   remintWireMessageId,
 } from './inbox-placement';
 import { deliverQueuedContinue, deliverSteer } from './queued-continue-delivery';
+import { pinnedSenderOverrides } from './delivery-agent-grant';
 import { PromptDeliveryRefused } from './prompt-delivery-refusal';
 import { drainSessionLifecycleQueue } from './drain';
 import { botSenderPrefix, stampBotPrompt } from '../lib/bots/sender';
@@ -97,6 +98,25 @@ async function stampBotChatSender(row: SessionLifecycleCommandRow, payload: Queu
   }
 }
 
+/**
+ * `pinnedSenderOverrides` for a claimed row: the payload to deliver, with the
+ * approved agent pinned. A refusal fails the row for good, a failed read retries it.
+ */
+async function senderAgentGrant(row: SessionLifecycleCommandRow,
+  payload: QueuedContinueSessionPayload): Promise<QueuedContinueSessionPayload | 'queued' | 'failed'> {
+  try {
+    const own = payload.overrides ?? undefined;
+    const overrides = await pinnedSenderOverrides(row, own);
+    return overrides === own ? payload : { ...payload, ...(overrides ? { overrides } : {}) };
+  } catch (error) {
+    const refused = error instanceof PromptDeliveryRefused;
+    await markCommandFailed(row, error instanceof Error ? error.message : String(error), {
+      retryable: !refused, attempts: row.attempts, sessionId: row.sessionId,
+    });
+    return refused ? 'failed' : 'queued';
+  }
+}
+
 export async function executeQueuedContinue(
   row: SessionLifecycleCommandRow,
 ): Promise<'succeeded' | 'queued' | 'failed'> {
@@ -110,6 +130,12 @@ export async function executeQueuedContinue(
     });
     return 'failed';
   }
+  // A person's prompt runs only while its sender may still run the agent the
+  // delivery will run: checked here, before admission, placement or the open
+  // can wake a box (`delivery-agent-grant.ts`).
+  const grant = await senderAgentGrant(row, payload);
+  if (typeof grant === 'string') return grant;
+  payload = grant;
   // A Bot chat is shared by its members (D6): each person's prompt names its
   // sender, and the stamped body is what both deliveries post and the log keeps.
   ({ payload, text } = await stampBotChatSender(row, payload, text));

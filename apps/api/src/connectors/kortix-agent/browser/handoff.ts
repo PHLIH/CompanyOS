@@ -23,6 +23,9 @@ import { eq, sql } from 'drizzle-orm';
 import { logger } from '../../../lib/logger';
 import type { SERVER_MANAGED_SESSION_METADATA_KEYS } from '../../../projects/surface';
 import { db } from '../../../shared/db';
+import { decryptProjectSecret, encryptProjectSecret } from '../../../projects/surface';
+import { type AccountGate, type CurrentBrowser, currentBrowser, currentBrowserFor, asSessionBrowserError, SessionBrowserError } from './session-context';
+import * as platinum from './platinum';
 
 /** Server-managed: the session routes refuse a client write of it (projects/lib/session-metadata-keys.ts). */
 const REQUEST_KEY = 'browser_request' satisfies (typeof SERVER_MANAGED_SESSION_METADATA_KEYS)[number];
@@ -35,6 +38,8 @@ export interface BrowserRequest {
   reason: string;
   requested_at: string;
   expires_at: string;
+  /** The handoff's own control link, sealed with the project's key: the only link that may act during the handoff. Never returned as stored. */
+  link?: string;
 }
 
 function parseRequest(value: unknown): BrowserRequest | null {
@@ -46,6 +51,7 @@ function parseRequest(value: unknown): BrowserRequest | null {
     reason: r.reason,
     requested_at: typeof r.requested_at === 'string' ? r.requested_at : '',
     expires_at: typeof r.expires_at === 'string' ? r.expires_at : '',
+    ...(typeof r.link === 'string' && r.link ? { link: r.link } : {}),
   };
 }
 
@@ -142,4 +148,221 @@ export async function notifyBrowserRequestEnded(input: {
   } catch (error) {
     logger.warn('[session-browser] could not tell the session its request ended', { session_id: input.sessionId, error: String(error).slice(0, 300) });
   }
+}
+
+/** A person's take-control: the agent's input is held this long at most, or until they release it. */
+const TAKEOVER_SECONDS = 1_800;
+/** Live links for the panel: short, minted per viewer, never stored. */
+const LIVE_LINK_SECONDS = 900;
+
+/** The agent's request while its handoff is the browser's active one; an ended or replaced one is no longer open. */
+export function openRequest(request: BrowserRequest | null, handoff: platinum.Handoff | null) {
+  if (!request || handoff?.status !== 'active' || handoff.id !== request.id) return null;
+  return { id: request.id, reason: request.reason, requested_at: request.requested_at, expires_at: request.expires_at };
+}
+
+async function requireRunningBrowser(projectId: string, sessionId: string, mayUseAccount: AccountGate): Promise<CurrentBrowser & { browserId: string }> {
+  const current = await currentBrowserFor(projectId, sessionId, mayUseAccount);
+  if (!current?.browserId) {
+    throw new SessionBrowserError(409, 'session_browser_none', 'This session has no Agent browser yet. It starts when the agent first opens a page.');
+  }
+  return current as CurrentBrowser & { browserId: string };
+}
+
+/**
+ * A live link for one viewer of the session's browser. `view` to watch;
+ * `control` and `drive` act on the page, so the route gives them only to a
+ * person who may manage the session. Never stored, never logged.
+ */
+export async function sessionBrowserLiveLink(input: { projectId: string; sessionId: string; mode: platinum.LiveMode; mayUseAccount: AccountGate }): Promise<platinum.LiveLink> {
+  const current = await requireRunningBrowser(input.projectId, input.sessionId, input.mayUseAccount);
+  try {
+    return await platinum.mintLiveLink(current.browserId, input.mode, LIVE_LINK_SECONDS);
+  } catch (error) {
+    throw asSessionBrowserError(error);
+  }
+}
+
+/**
+ * A person takes control: a Platinum handoff holds the agent's input (it can
+ * still read the page), and the person gets the handoff's own link on the page
+ * the agent left. During a handoff only that link takes input; its page says
+ * the person has control and offers Done. Ends with {@link releaseSessionBrowser},
+ * Done on that page, or after 30 minutes.
+ */
+export async function takeOverSessionBrowser(input: { projectId: string; sessionId: string; personName: string | null; mayUseAccount: AccountGate }): Promise<{
+  live_url: string;
+  expires_at: string;
+  handoff_id: string | null;
+}> {
+  const current = await requireRunningBrowser(input.projectId, input.sessionId, input.mayUseAccount);
+  try {
+    // The agent asked for a person (request_human): its handoff already holds the agent's input; the person drives within it.
+    const [browser, pending] = await Promise.all([platinum.getBrowser(current.browserId), readBrowserRequest(input.sessionId)]);
+    const asked = openRequest(pending, browser?.handoff ?? null);
+    if (asked && pending?.link) return { live_url: decryptProjectSecret(input.projectId, pending.link), expires_at: asked.expires_at, handoff_id: asked.id };
+    if (asked) {
+      // A request saved before its link was kept: a control link that names the handoff.
+      const seconds = Math.max(60, Math.floor((Date.parse(asked.expires_at) - Date.now()) / 1000) || TAKEOVER_SECONDS);
+      const link = await platinum.mintLiveLink(current.browserId, 'control', Math.min(seconds, TAKEOVER_SECONDS), { handoffId: asked.id });
+      return { live_url: link.url, expires_at: link.expires_at, handoff_id: asked.id };
+    }
+    const handoff = await platinum.startHandoff(current.browserId, {
+      instructions: `${input.personName ?? 'A person'} has control. The agent waits until they release it.`,
+      timeoutSeconds: TAKEOVER_SECONDS,
+      block: 'input',
+    });
+    return { live_url: handoff.url, expires_at: handoff.expires_at, handoff_id: handoff.handoff_id };
+  } catch (error) {
+    throw asSessionBrowserError(error);
+  }
+}
+
+/**
+ * The person gives control back (Done): the handoff ends and the agent's input flows again. When
+ * it was the agent's request, the agent is told at once and resumes on the same tab.
+ */
+export async function releaseSessionBrowser(input: {
+  projectId: string;
+  sessionId: string;
+  handoffId: string | null;
+  mayUseAccount: AccountGate;
+  /** The person who pressed Done. */
+  userId?: string | null;
+}): Promise<{ released: boolean }> {
+  const current = await requireRunningBrowser(input.projectId, input.sessionId, input.mayUseAccount);
+  try {
+    const pending = await readBrowserRequest(input.sessionId);
+    await platinum.completeHandoff(current.browserId, { handoffId: input.handoffId, result: 'done' });
+    if (pending && pending.browser_id === current.browserId && (input.handoffId === null || input.handoffId === pending.id)) {
+      await endBrowserRequest(input.sessionId, pending.id, 'done', input.userId ?? null);
+    }
+    return { released: true };
+  } catch (error) {
+    if (error instanceof platinum.BrowserPlatformError && error.code === 'no_active_handoff') {
+      // The person pressed Done in the frame (the handoff's own page): the agent's request ends here, at once.
+      const pending = await readBrowserRequest(input.sessionId);
+      if (pending && input.handoffId !== null && pending.id === input.handoffId) {
+        await endBrowserRequest(input.sessionId, pending.id, 'done', input.userId ?? null);
+        return { released: true };
+      }
+      return { released: false };
+    }
+    throw asSessionBrowserError(error);
+  }
+}
+
+// ─── the agent asks for a person (request_human) ───────────────────────────
+
+/** The longest the agent's request holds the browser for a person. */
+const REQUEST_SECONDS = TAKEOVER_SECONDS;
+const REQUEST_REASON_MAX = 200;
+
+export interface BrowserRequestAnswer {
+  status: 'waiting';
+  request_id: string;
+  reason: string;
+  expires_at: string;
+  browser: 'session' | 'account';
+  account: string | null;
+}
+
+/**
+ * `request_human`: the agent hands the session's browser (its own, or the Browser account's it
+ * holds) to a person for one step. A Platinum handoff holds the agent's input until the person
+ * presses Done (or 30 minutes); the request is kept on the session (./handoff.ts) and the card
+ * under the call in the transcript opens the Cloud browser panel with control. Asking again
+ * while the same request waits answers it again; while a person already has control, 409.
+ */
+export async function requestHumanHandoff(input: { projectId: string; sessionId: string; reason: unknown }): Promise<BrowserRequestAnswer> {
+  const reason = typeof input.reason === 'string' ? input.reason.replace(/\s+/g, ' ').trim() : '';
+  if (!reason) throw new SessionBrowserError(400, 'request_reason_required', 'Say what the person should do, in one line: {"reason":"Sign in to Example"}.');
+  if (reason.length > REQUEST_REASON_MAX) {
+    throw new SessionBrowserError(400, 'request_reason_too_long', `Keep the reason to one line (at most ${REQUEST_REASON_MAX} characters).`);
+  }
+  const current = await currentBrowser(input.projectId, input.sessionId);
+  if (!current?.browserId) {
+    throw new SessionBrowserError(409, 'session_browser_none', 'This session has no browser open. Open the page first (kortix connectors call kortix-browser open), then ask.');
+  }
+  const browserId = current.browserId;
+  try {
+    const [browser, pending] = await Promise.all([platinum.getBrowser(browserId), readBrowserRequest(input.sessionId)]);
+    if (!browser || !platinum.LIVE_BROWSER_STATUSES.has(browser.status)) {
+      throw new SessionBrowserError(409, 'session_browser_not_running', 'The browser is not running. Open it again, go back to the page, then ask.');
+    }
+    const answer = (request: BrowserRequest): BrowserRequestAnswer => ({
+      status: 'waiting',
+      request_id: request.id,
+      reason: request.reason,
+      expires_at: request.expires_at,
+      browser: current.kind,
+      account: current.account,
+    });
+    const asked = openRequest(pending, browser.handoff ?? null);
+    if (asked && pending) return answer(pending);
+    if (browser.handoff?.status === 'active') {
+      throw new SessionBrowserError(409, 'session_browser_takeover_active', 'The person has control of the browser now. Wait until they give it back, then continue.');
+    }
+    // The handoff's own control link is kept sealed: the person's Take control in the panel opens it.
+    const started = await platinum.startHandoff(browserId, { instructions: reason, timeoutSeconds: REQUEST_SECONDS, block: 'input' });
+    if (!started.handoff_id) throw new SessionBrowserError(502, 'session_browser_platform_error', 'The browser platform started no handoff.');
+    const request: BrowserRequest = {
+      id: started.handoff_id,
+      browser_id: browserId,
+      reason,
+      requested_at: new Date().toISOString(),
+      expires_at: started.expires_at,
+      link: encryptProjectSecret(input.projectId, started.url),
+    };
+    await saveBrowserRequest(input.sessionId, request);
+    return answer(request);
+  } catch (error) {
+    throw asSessionBrowserError(error);
+  }
+}
+
+/** The request ended: whoever clears it tells the agent, once. */
+async function endBrowserRequest(sessionId: string, handoffId: string, outcome: 'done' | 'timeout' | 'browser_stopped', userId: string | null): Promise<void> {
+  const taken = await takeBrowserRequest(sessionId, handoffId);
+  if (taken) await notifyBrowserRequestEnded({ sessionId, handoffId, reason: taken.reason, outcome, actorUserId: userId });
+}
+
+/**
+ * Requests whose handoff ended without Done in the panel (its 30 minutes ran out, the person
+ * pressed Done on Platinum's own page) or whose browser stopped: tell the agent. Only sessions
+ * with an open browser run are read, so the scan stays as small as the open browsers.
+ *
+ * A session whose own box is no longer running (a person stopped it, or it ended) is told
+ * nothing: the request ends silently. A notice would restart the stopped box only to have the
+ * agent reopen a browser nobody waits for.
+ */
+export async function sweepBrowserRequests(): Promise<number> {
+  const rows = (await db.execute(sql`
+    select s.session_id, s.metadata->'browser_request' as request,
+           coalesce(b.status::text in ('active', 'provisioning'), false) as box_live
+      from kortix.project_sessions s
+      left join kortix.session_sandboxes b on b.session_id = s.session_id
+     where s.session_id in (select r.session_id from kortix.browser_account_runs r where r.closed_at is null and r.session_id is not null)
+       and s.metadata ? 'browser_request'
+     limit 100`)) as unknown as Array<{ session_id: string; request: unknown; box_live: boolean }>;
+  let ended = 0;
+  for (const row of rows) {
+    const request = (typeof row.request === 'string' ? JSON.parse(row.request) : row.request) as Partial<BrowserRequest> | null;
+    if (!request || typeof request.id !== 'string' || typeof request.browser_id !== 'string') continue;
+    if (!row.box_live) {
+      if (await takeBrowserRequest(row.session_id, request.id)) {
+        logger.info('[session-browser] request ended with its session, nobody told', { session_id: row.session_id });
+        ended += 1;
+      }
+      continue;
+    }
+    const browser = await platinum.getBrowser(request.browser_id);
+    const live = !!browser && platinum.LIVE_BROWSER_STATUSES.has(browser.status);
+    const handoff = browser?.handoff ?? null;
+    if (live && handoff?.id === request.id && handoff.status === 'active') continue;
+    const outcome = !live ? 'browser_stopped' : handoff?.id === request.id && handoff.status === 'timeout' ? 'timeout' : 'done';
+    await endBrowserRequest(row.session_id, request.id, outcome, null);
+    ended += 1;
+  }
+  return ended;
 }

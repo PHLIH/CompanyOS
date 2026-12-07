@@ -2,12 +2,11 @@ import { isIP } from 'node:net';
 /**
  * Platinum sandbox provider.
  *
- * Provisions Cloud Hypervisor microVMs via the Platinum REST API. Mirrors the
- * Daytona provider's contract one-for-one; the only differences are Platinum's
- * request shapes:
+ * Provisions Cloud Hypervisor microVMs via the Platinum REST API, behind the
+ * `SandboxProvider` contract. Platinum's request shapes:
  *   - create boots from a per-project TEMPLATE (opts.snapshot = a Platinum
  *     template id/name) with `?wait_for_state=running` so create returns a
- *     running sandbox synchronously (provisioning.async = false, like Daytona).
+ *     running sandbox synchronously (provisioning.async = false).
  *   - every port is reached through Platinum's edge via a PRIVATE expose: the
  *     edge requires the HMAC preview token, which the proxy carries in the
  *     `x-pt-preview-token` header (see resolveIngress). The agent port is also
@@ -61,6 +60,7 @@ import { currentInstanceId } from '../../projects/instance-scope';
 import { isOpencodePort } from '../../shared/opencode-ports';
 import { logger } from '../../lib/logger';
 import { platinumFetch, platinumJson, platinumJsonResponse, type PlatinumHttpError } from '../../shared/platinum';
+import { listPlatinumSandboxesInState, platinumListOrigins } from '../../shared/platinum-list';
 import { isPlatinumNotRunningVerdict } from '../../shared/platinum-not-running';
 import { sandboxFrontendBaseUrl } from '../sandbox-frontend-url';
 import { serviceKeyForExternalId } from '../service-key';
@@ -191,14 +191,6 @@ interface PlatinumSandbox {
   via?: string;
 }
 
-/** `GET /v1/sandboxes?paginated=true` — Platinum's list envelope. */
-interface PlatinumSandboxPage {
-  rows?: PlatinumSandbox[];
-  total?: number;
-  has_more?: boolean;
-  /** Present on a merged multi-region list: the peers asked and the ones that did not answer. */
-  regions?: { asked?: string[]; unavailable?: Array<{ region: string; error?: string }> };
-}
 /**
  * A box created before `auto_resume: false` shipped (see create) still lets any
  * stray request wake it. The stop that parks it closes that, once, so no
@@ -1033,23 +1025,22 @@ export class PlatinumProvider implements SandboxProvider {
 
     // Return as soon as the VM is running and the agent port is exposed — do NOT
     // block on the in-guest runtime (repo clone + runtime start). That readiness
-    // is polled by the frontend (the SDK's `useRuntimeReady` gate) EXACTLY as it
-    // is for Daytona, whose create()
-    // also returns a not-yet-usable box and defers readiness to the FE.
+    // is polled by the frontend (the SDK's `useRuntimeReady` gate): create()
+    // returns a not-yet-usable box and defers readiness to the FE.
     //
     // Why this matters: the old code polled /kortix/health for runtimeReady up
     // to 75s here. Under a restored-VM virtio-net RX stall the clone can hang,
     // so that poll burned the full 75s and surfaced as the dreaded provision
     // timeout. Returning at vm-running makes the 75s timeout IMPOSSIBLE (we never
     // poll) and — since a Platinum restore resumes in ~50ms — create() returns in
-    // ~1s, FASTER than Daytona's cloud-start. The daemon's clone-retry +
+    // ~1s. The daemon's clone-retry +
     // transfer-stall-timeout (kortix-sandbox-agent-server) recover any transient
     // clone stall in the background while the FE waits, so the session still
     // becomes usable without any create-path hang.
     console.log(
       `[platinum-timing] ${externalId} ` +
         `vm-running=${_vmMs}ms expose=${inlineExposed ? 'inline' : `${_exposeMs}ms`} via=${sandbox.via ?? 'unknown'} ` +
-        `edge=${exposedUrl ? 'ready' : 'lazy'} total=${Date.now() - _t0}ms (runtime-ready deferred to FE poll, like daytona)` +
+        `edge=${exposedUrl ? 'ready' : 'lazy'} total=${Date.now() - _t0}ms (runtime-ready deferred to FE poll)` +
         (sandbox.replayed ? ' [S1: Idempotency-Key replay — adopted an already-committed box]' : ''),
     );
 
@@ -1430,26 +1421,27 @@ export class PlatinumProvider implements SandboxProvider {
   > {
     const owner = await sandboxOwnershipMarker();
     const out: Array<{ externalId: string; createdAt: Date | null }> = [];
-    const limit = 200; // Platinum's maximum page size.
-    // `state=running` keeps the scan to the running set (tens of rows). An
-    // unfiltered list holds every archived box too (10k+ in the shared org),
-    // sorts newest first, and hid any running box past the page cap.
-    // `regions=all` merges every region; a merged scan above row 10000 is
-    // refused (`pagination_limit`), which the running set never reaches.
-    // Bounded page count as well as page size: a paginator that never reports
-    // `has_more: false` must not spin this sweep forever.
-    for (let offset = 0, page = 0; page < 50; offset += limit, page++) {
-      const body = await platinumJson<PlatinumSandboxPage>(
-        `/v1/sandboxes?paginated=true&limit=${limit}&offset=${offset}&state=running&regions=all`,
-      );
-      const unavailable = body.regions?.unavailable ?? [];
-      if (unavailable.length) {
-        logger.warn(
-          `[platinum] running-box scan missed regions: ${unavailable.map((r) => r.region).join(',')}`,
-        );
-      }
-      const rows = body.rows ?? [];
-      for (const sandbox of rows) {
+    // `state=running` keeps the scan to the running set (a handful of boxes; the
+    // org's stopped and archived boxes are thousands). Each region is listed on
+    // its own control plane (`regions=local`) with no total: a merged list made
+    // the home control plane re-read every earlier page from each peer, and
+    // `paginated=true` counted the whole org for every page
+    // (shared/platinum-list.ts). Bounded page count as well as page size.
+    const listings = await Promise.allSettled(
+      platinumListOrigins().map(async (region) => ({
+        region: region.name,
+        rows: await listPlatinumSandboxesInState<PlatinumSandbox>({ state: 'running', origin: region.origin, maxPages: 50 }),
+      })),
+    );
+    const failed = listings.filter((listing): listing is PromiseRejectedResult => listing.status === 'rejected');
+    // Every region failing is the provider failing (the reaper escalates it); one is a missed region.
+    if (failed.length === listings.length) throw failed[0]!.reason;
+    if (failed.length) {
+      logger.warn(`[platinum] running-box scan missed ${failed.length} region(s): ${failed.map((f) => String(f.reason)).join('; ').slice(0, 300)}`);
+    }
+    for (const listing of listings) {
+      if (listing.status !== 'fulfilled') continue;
+      for (const sandbox of listing.value.rows) {
         if (!sandbox.id) continue;
         const metadata = sandbox.metadata ?? {};
         if (metadata['kortix.managed'] !== owner) continue;
@@ -1466,7 +1458,6 @@ export class PlatinumProvider implements SandboxProvider {
           createdAt: createdAt && !Number.isNaN(createdAt.getTime()) ? createdAt : null,
         });
       }
-      if (!body.has_more || rows.length === 0) break;
     }
     return out;
   }
@@ -1488,7 +1479,7 @@ export class PlatinumProvider implements SandboxProvider {
       // until the provider confirms a terminal state.
       if (state === 'stopped' || state.includes('archiv')) return 'stopped';
       if (state === 'deleted' || state === 'failed-start' || state === 'lost') return 'removed';
-      // Terminal, not transitional. Same audit as Daytona's `error`: a dead box
+      // Terminal, not transitional. A dead box
       // reported as `unknown` is a box `decideReconcile` never acts on, and
       // compute billing then accrues wall-clock against it indefinitely.
       if (state === 'error' || state === 'failed') return 'terminal';
@@ -1678,8 +1669,8 @@ export class PlatinumProvider implements SandboxProvider {
   async resolveEndpoint(externalId: string): Promise<ResolvedEndpoint> {
     // Expose the agent port through Platinum's edge, privately: the preview
     // token travels in the header resolveIngress returns, and the daemon also
-    // checks the KORTIX serviceKey bearer below (the same two layers as
-    // Daytona's preview token + serviceKey).
+    // checks the KORTIX serviceKey bearer below (two layers: preview token +
+    // serviceKey).
     // POST /:id/expose takes a SINGLE {port,public} and returns a single
     // {url,port,...} — the array {expose:[...]} shape is only valid on the
     // create route's inline expose. Sending the array here 400s.

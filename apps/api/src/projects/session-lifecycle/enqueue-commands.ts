@@ -64,11 +64,15 @@ export interface EnqueueContinueSessionCommandInput {
   /** `actorUserId` is the person who sent this prompt — see
    *  `QueuedContinueSessionPayload.bindTurnIdentity`. */
   bindTurnIdentity?: boolean;
+  /** See `QueuedContinueSessionPayload.checkSenderAgent`. */
+  checkSenderAgent?: boolean;
   authorSessionId?: string | null;
   noReply?: boolean;
   directFollowUp?: boolean;
   /** See `QueuedContinueSessionPayload.resumesTurn`. */
   resumesTurn?: string;
+  /** See `QueuedContinueSessionPayload.bootClaimUntil`. The row is due then too. */
+  bootClaimUntil?: Date;
 }
 
 /** Build one durable callback row. Exported for transaction-bound outbox writes. */
@@ -91,10 +95,12 @@ export function buildContinueSessionCommandValues(input: EnqueueContinueSessionC
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.overrides ? { overrides: input.overrides } : {}),
     ...(input.bindTurnIdentity ? { bindTurnIdentity: true } : {}),
+    ...(input.checkSenderAgent ? { checkSenderAgent: true } : {}),
     ...(input.authorSessionId ? { authorSessionId: input.authorSessionId } : {}),
     ...(input.noReply ? { noReply: true } : {}),
     ...(input.directFollowUp ? { directFollowUp: true } : {}),
     ...(input.resumesTurn ? { resumesTurn: input.resumesTurn } : {}),
+    ...(input.bootClaimUntil ? { bootClaimUntil: input.bootClaimUntil.toISOString() } : {}),
   };
   return {
     commandType: 'continue_session',
@@ -107,7 +113,7 @@ export function buildContinueSessionCommandValues(input: EnqueueContinueSessionC
     idempotencyKey: input.idempotencyKey ?? null,
     payload: payload as unknown as Record<string, unknown>,
     result: { ...(input.held ? { held: true } : {}), ...(input.capacityRouting ? { trigger_capacity_routing: input.capacityRouting } : {}) },
-    availableAt: input.availableAt ?? now,
+    availableAt: input.bootClaimUntil ?? input.availableAt ?? now,
     updatedAt: now,
   };
 }

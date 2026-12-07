@@ -22,7 +22,7 @@ import {
   isHumanCaller,
   mayPublishTurn,
 } from '../../connectors/share';
-import { callerHasManagerStanding, loadSessionForSharing, loadVisibleSession, sessionIsTombstoned } from './access';
+import { callerHasManagerStanding, loadSessionForSharing, loadVisibleSession, readableSession, sessionIsTombstoned } from './access';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 
 type LoadedProject = Parameters<typeof loadVisibleSession>[0];
@@ -59,8 +59,8 @@ export async function guardSession(
   need: SessionNeed,
 ): Promise<{ ok: true; session: VisibleSession } | SessionAccessDenial> {
   const binding = callerKortixSessionId(c);
-  const session = await loadVisibleSession(loaded, sessionId, binding, binding);
-  if (!session || sessionIsTombstoned(session.row)) return NOT_FOUND;
+  const session = await readableSession(loaded, sessionId, binding);
+  if (!session) return NOT_FOUND;
   if (need === 'lifecycle' && !session.canManageLifecycle && binding !== sessionId) {
     return {
       ok: false,

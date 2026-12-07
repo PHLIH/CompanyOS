@@ -159,3 +159,17 @@ variable "gateway_task_count" {
   type        = number
   default     = 2
 }
+
+variable "api_listener_ssl_policy" {
+  description = "Dev EU API listener qualification only. Roll back to ELBSecurityPolicy-TLS13-1-2-2021-06; gateway and other environments retain the module default."
+  type        = string
+  default     = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+
+  validation {
+    condition = contains([
+      "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09",
+      "ELBSecurityPolicy-TLS13-1-2-2021-06",
+    ], var.api_listener_ssl_policy)
+    error_message = "Select the qualified candidate or the prior rollback policy."
+  }
+}

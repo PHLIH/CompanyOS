@@ -160,6 +160,9 @@ const ignoredPathParts = [
   // keys when /launch is announced (the #8023 rollout step).
   '/src/app/[locale]/presentations/film/',
   '/src/features/marketing/launch/',
+  // Stories remain English while campaign copy changes. Translate this folder
+  // when the copy locks; every other marketing path remains audited.
+  '/src/features/marketing/stories/',
   '/src/app/[locale]/(public)/(marketing)/launch/',
   // Unannounced Loopmaxxing landing behind KORTIX_PUBLIC_LOOPMAXXING_ENABLED
   // (#12644): the copy is still being cut for the launch. Remove these entries
@@ -1107,6 +1110,8 @@ function scanFile(file) {
         (file === path.join(srcDir, 'features/marketing/how-it-work/step/step-computer.tsx') &&
           catalogRoot === 'TOOL_CALLS' &&
           node.text === 'bun test apps/api/src/billing') ||
+        (file === path.join(uiSrcDir, 'artifacts/artifact-downloads.ts') &&
+          catalogRoot === 'FORMAT_OF') ||
         (file === path.join(uiSrcDir, 'internal/lib/attachment-mime.ts') &&
           catalogRoot === 'MIME_BY_EXTENSION') ||
         (file === path.join(uiSrcDir, 'internal/lib/web-notifications.ts') &&

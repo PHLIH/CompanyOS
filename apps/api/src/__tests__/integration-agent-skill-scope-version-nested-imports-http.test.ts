@@ -1,9 +1,9 @@
 /**
  * Integration test (the app over HTTP, real Postgres, a real local git
  * upstream): a read at a commit where a file that an imported file imports is
- * gone hides the files of the agents and skills that file declared, at the
- * paths the newest earlier commit whose imports resolve names. That commit
- * keeps the same manifest file and the same imported file as the broken one.
+ * gone fails closed. A member the scope applies to reads no file there but the
+ * root manifest, though the commit before it resolves and keeps the same
+ * manifest file and the same imported file.
  *
  * The fixture (`helpers/agent-skill-scope-commits.ts`) declares the head
  * paths. Each commit holds the old layout (`prompts/writer.md`,
@@ -11,7 +11,8 @@
  * `shared/team.yaml`, which only imports `shared/base.yaml`:
  * - `resolved`: `shared/base.yaml` declares `writer` and `notes` at the old paths;
  * - `baseGone`: the same two files, and the commit does not hold `shared/base.yaml`.
- * At `baseGone`, OUT reads neither old path; IN and the owner read both.
+ * At `resolved`, OUT reads neither old path; at `baseGone`, OUT and IN read
+ * only `kortix.yaml`. The owner reads every file.
  */
 import { afterAll, beforeAll, describe, test } from 'bun:test';
 import { OLD_FILES, scopedCommits, type ScopedCommits } from './helpers/agent-skill-scope-commits';
@@ -35,8 +36,12 @@ afterAll(async () => {
 });
 
 describe('a commit whose nested import does not resolve', () => {
-  test("a file an imported file imports, which the commit no longer holds: the agent's prompt file and the skill folder it declared are hidden", async () => {
-    await w.expectHidden('baseGone', 'prompts/writer.md');
-    await w.expectHidden('baseGone', 'lib/skills/notes/SKILL.md');
+  test('the commit before it resolves: the files its nested import declares are hidden there', async () => {
+    await w.expectHidden('resolved', 'prompts/writer.md');
+    await w.expectHidden('resolved', 'lib/skills/notes/SKILL.md');
+  });
+
+  test('a file an imported file imports, which the commit no longer holds: a member the scope applies to reads only the root manifest there', async () => {
+    await w.expectNoFile('baseGone');
   });
 });

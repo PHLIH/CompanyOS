@@ -796,6 +796,28 @@ if (first?.capabilities.pause) {
 - Deprecated: `WorkspaceGoal.heartbeat` is always `null`;
   `CreateWorkspaceGoalInput.sessionId` is sent as the goal id.
 
+## Any API operation by id
+
+Every Kortix API operation has a stable id (`secrets.set`, `sessions.list`),
+the same ids the CLI, MCP and the `kortix` connector use. `callOperation`
+reaches any of them without a hand-written client function:
+
+```ts
+import { callOperation, listOperations } from '@kortix/sdk'
+
+await callOperation('secrets.set', { workspaceId, body: { name: 'API_KEY', value } })
+const { sessions } = await callOperation<{ sessions: unknown[] }>('sessions.list', { workspaceId, limit: 20 })
+listOperations().filter((op) => op.exposure === 'agent')   // id, method, path, parameters, IAM action
+```
+
+- Path parameters fill the path, `body` is the JSON body, every other
+  argument is a query parameter.
+- A workspace rule can hold an agent's call for a person: it resolves to
+  `{ status: 'pending_approval', execution_id, runs_on_approval: true }`.
+  Kortix runs it once after approval; do not call it again.
+- Any other non-2xx answer throws `ApiError`.
+- On the client: `kortix.call(id, args)` and `kortix.operations()`.
+
 ## The facade surface
 
 `createKortix(config)` returns one client. The table below is illustrative, not
@@ -815,7 +837,7 @@ exhaustive — see `API-MAP.md` for the full per-domain surface:
 | `kortix.mobileClientPolicy()` | the operator's mobile release policy, `GET /v1/clients/mobile`, **no token needed** (read before login): resolves `{ minimum_version, store_url_ios, store_url_android }`, each a string or `null`; a non-200 answer throws `ApiError`. A mobile host compares its app version to `minimum_version` with `compareSemver(a, b)` (`-1 \| 0 \| 1`, or `null` when either side does not parse; ignores a leading `v` and `-pre`/`+build` suffixes) and fails open on `null`. Also exported standalone as `getMobileClientPolicy` and the `MobileClientPolicy` type. The operator sets `MOBILE_MIN_VERSION`, `MOBILE_STORE_URL_IOS`, `MOBILE_STORE_URL_ANDROID` on the API |
 | `kortix.validateToken()` | pasted-API-key validation helper — `GET /me`, never throws, resolves `{valid, identity?, error?}` |
 | `kortix.connectors` | Connector data plane for an agent-minted session token: `catalog` · `tools` · `search` · `describe` · `call` (`{ account }`) · `accounts` · `uploadAttachment` |
-| `kortix.project(id)` | id-bound handle: `.apps` (stable App URLs, access, artifacts, deployments, logs, rollback, start/stop, machines (`machines.list/start/stop/restart/destroy`, `scale`, `exec`), volumes (`volumes.list/create/update/destroy/snapshots/snapshot/restore/fork`), and `token`) · `.secrets` · `.access` · `.connectors` (data plane + configuration + Connections) · `.policies` · `.triggers` (cron / webhook / app; `.fire(slug, { payload, dryRun })`; run history `.runs(slug)` / `.projectRuns({ status })`; `.replay(slug, runId)`) · `.files` · `.git` · `.changeRequests` (incl. `requestChanges`) · `.sessions` · `.tokens` (project-scoped CLI PATs — the `KORTIX_TOKEN` shape) · `.setupLinks.{requestSecret,requestConnector}` (agent-minted secret-entry / connector links) · `.validateManifest` · `.gitToken` · `.setDefaultAgent(name)` · `.session(sid)` (+ more namespaces: `.skills`, `.review`, `.approvals`, `.gateway` (incl. `.routing` and `.playground`), `.channels`, `.modelDefaults`, `.sandbox`) |
+| `kortix.project(id)` | id-bound handle: `.apps` (stable App URLs, access, artifacts, deployments, logs, rollback, start/stop, machines (`machines.list/start/stop/restart/destroy`, `scale`, `exec`), volumes (`volumes.list/create/update/destroy/snapshots/snapshot/restore/fork`), and `token`) · `.secrets` · `.access` · `.connectors` (data plane + configuration + Connections) · `.policies` · `.triggers` (cron / webhook / app; `.fire(slug, { payload, dryRun })`; run history `.runs(slug)` / `.projectRuns({ status })`; `.replay(slug, runId)`) · `.files` · `.git` · `.changeRequests` (incl. `requestChanges`) · `.config` (config versions: `save`, `versions`, `version`, `restore`, `revert`) · `.sessions` · `.tokens` (project-scoped CLI PATs — the `KORTIX_TOKEN` shape) · `.setupLinks.{requestSecret,requestConnector}` (agent-minted secret-entry / connector links) · `.validateManifest` · `.gitToken` · `.setDefaultAgent(name)` · `.session(sid)` (+ more namespaces: `.skills`, `.review`, `.approvals`, `.gateway` (incl. `.routing` and `.playground`), `.channels`, `.modelDefaults`, `.sandbox`) |
 | `kortix.session(pid, sid)` | id-bound handle: lifecycle (`get`/`update`/`delete`/`restore`/`start`/`restart`/`stop`/`reloadConfig`/`reloadConfigStream`/`setSharing`/`participants`/`setPinned`/`setArchived`/`presence`/`previews`/`commit`/`publicShares`/`ensureReady`) · finalized `cost()` · `send`/`abort`/`rewind`/`restoreRewind` (needs `session.rewind`)/`setModel`/`setAgent` · `transcript()` · `.files` · runtime URL helpers (`health`/`previewUrl`/`proxyUrl`) · the session verbs (`messages`/`pending`/`answerPermission`/`answerQuestion`/`compact`) · `stream()` · the deprecated `.runtime` |
 | `kortix.runtime()` | the runtime REST compatibility client of the process-wide active sandbox. It throws on a scoped client. Use the session verbs on `kortix.session(pid, sid)` instead |
 
@@ -1240,6 +1262,55 @@ The root barrel reads catalog helpers from `@kortix/llm-catalog/lite`, which
 never includes the ~7.6 MB models.dev snapshot, so a bundler that does not
 tree-shake (Metro) stays small.
 
+## Session terminal
+
+`attachTerminal` attaches a local terminal to a terminal in the session's
+sandbox and keeps the attach through a lost connection. It reconnects at the
+exact byte, so no output is lost or shown twice. It keeps the local terminal
+in the modes the remote program set (mouse, alternate screen, bracketed
+paste) and restores them when the attach ends. The socket, the timers and
+the sinks are injected: the function runs in a browser, Bun, Node and React
+Native.
+
+```ts
+import {
+  TERMINAL_RESUME_CAPABILITY, attachTerminal, createKortixPty, getKortixPtyWebSocketUrl,
+} from '@kortix/sdk';
+
+const session = kortix.session(projectId, sessionId);
+const { runtimeUrl } = await session.ensureReady();
+const { health } = await session.health();
+const pty = await createKortixPty(runtimeUrl, { title: 'Session terminal' });
+
+const terminal = attachTerminal({
+  ptyId: pty.id,
+  connectUrl: async ({ query, wake }) => {
+    const url = await getKortixPtyWebSocketUrl(pty.id, runtimeUrl, { wake });
+    return query ? `${url}${url.includes('?') ? '&' : '?'}${query}` : url;
+  },
+  openSocket: (url) => new WebSocket(url),
+  size: () => ({ cols: 120, rows: 40 }),
+  write: (bytes) => screen.write(bytes),        // output for your terminal emulator
+  resume: health?.capabilities?.includes(TERMINAL_RESUME_CAPABILITY) ?? false,
+  onStatus: (status) => showStatus(status.state), // live, reconnecting, asleep, waking, unresponsive
+  timers: { now: () => Date.now(), setTimeout, clearTimeout },
+  windowId: crypto.randomUUID().replaceAll('-', ''),
+});
+
+screen.onData((bytes) => terminal.input(bytes)); // keys, as bytes
+screen.onResize((cols, rows) => terminal.resize(cols, rows));
+const end = await terminal.done;                 // exit (with the code), detached or failed
+```
+
+`terminal.detach()` leaves and keeps the remote shell running. Pass `probe` to
+report a stopped sandbox as `asleep`: the next key wakes it and is not typed.
+Pass `from: { epoch: pty.epoch, offset: 0 }` for a terminal you just created:
+the attach then reads its output from the first byte, also when its command
+ended before the client connected.
+With `resume: false` the attach speaks the previous protocol: it reconnects,
+but the daemon replays its last output instead of resuming, and the host
+resizes with `updateKortixPty`.
+
 ## Errors
 
 One typed hierarchy, produced by **every** HTTP layer — `backendApi`, the
@@ -1576,7 +1647,9 @@ view again ends the watch. Without `onNotify`, no watch runs. See
 response of the REST client (`backendApi`), also one made with `showErrors: false`.
 The session runtime proxy and the event stream do not call it. A browser also receives the
 `kortix:sso-required` or `kortix:mfa-required` window event. React Native has no
-DOM events, so `apps/mobile` uses the hook.
+DOM events, so `apps/mobile` uses the hook. A platform-admin route refuses a
+browser session that did not pass TOTP with 403 `admin_mfa_required`. That code
+raises only the `kortix:mfa-required` window event, never `onAccessRemedy`.
 
 `clientSource` is deprecated and inert. The audit log records what the API
 authenticated (`credential_kind`: browser session, personal access token,
@@ -1981,6 +2054,62 @@ an unavailable origin creates a root with `metadata.origin_session_id`.
 same-project parent. This groups the new session without inheriting the parent's
 sharing or automation identity. A session-bound credential retains its own
 server-derived parent regardless of that field.
+
+### Config versions
+
+Every change to a workspace's config (`kortix.yaml`, `agents/`, `skills/`,
+prompts, `workflows/`, `tools/`) is one version with an author and a message.
+These calls work on a workspace whose config is on its config volume. A
+workspace that keeps its config in git answers 409 `config_volume_off`.
+
+```ts
+const config = kortix.workspace(workspaceId).config;
+const { versions, head, next_cursor } = await config.versions({ limit: 20 }); // newest first
+const detail = await config.version(versions[0].id); // files and the diff against its parent
+const saved = await config.save({
+  files: [{ path: 'kortix.yaml', content: nextYaml }], // whole files, only the ones you changed
+  removes: [],
+  base: head, // the version you read
+  message: 'Rename the support agent',
+});
+if (saved.status === 'held') console.log(saved.message); // an agent's change waits as change request #N
+await config.restore({ version: versions[3].id, paths: ['kortix.yaml'] }); // omit paths: every path
+await config.revert(versions[0].id, { message: 'Undo the rename' });
+```
+
+- Functions: `saveConfigChange`, `listConfigVersions`, `getConfigVersion`,
+  `restoreConfigVersion`, `revertConfigVersion`. Each takes the workspace id first.
+- Writes answer `ConfigChangeResult`, a union you narrow on `status`:
+  `ConfigChangeApplied` (`status: 'applied'`, the head `version`, and
+  `noop: true` when nothing changed) or `ConfigChangeHeld` (HTTP 202,
+  `status: 'held'`, `held: true`, `change_request` and `message`, no
+  `version`): an agent session's change that needs a person, nothing saved.
+  Restore and revert can be held too. A person merges or closes it with the change request
+  calls (`useChangeRequests`).
+- A refusal rejects with `ApiError`: `.status`, `.code`, and the body in
+  `.details` (`ConfigRefusal`). 409 `config_conflict` names the
+  changed paths in `files`: read again and resend on the new `head`. 422
+  `MANIFEST_INVALID` has `issues`. 422 `config_secret_detected` has
+  `findings` (a person resends with `allow_secrets: true`). 400
+  `config_change_too_large` is over 500 paths or 25 MiB. 503 `config_busy`
+  and `request_deadline` saved nothing: retry. 409 `config_volume_off` (a
+  workspace that keeps its config in git) reaches no `onError` handler.
+- React: `useConfigVersions(workspaceId, { limit })` pages the list
+  (`fetchNextPage`) and returns `save`, `restore` and `revert` mutations.
+  An applied change refreshes every read of the workspace, a `noop`
+  nothing, a held change the change requests only. A failed write
+  refreshes every read too (a 503 may have landed) and is never retried;
+  a write without a workspace id rejects and sends nothing. A merge in
+  `useChangeRequests` refreshes every read of the workspace.
+  `useConfigVersion(workspaceId, versionId)` reads one version.
+- The git export: every version becomes a commit in the workspace's
+  repository. `getConfigExport` (or `config.export()`) reads what it did
+  last (`status`, `code`, `up_to_date`, `branch`) and whether it is
+  `paused`; `runConfigExport` (`config.exportNow()`) answers `due` (it runs
+  within about 20 s) or `up_to_date`, and 409 `config_export_paused` while
+  paused; `setConfigExportPaused` (`config.setExportPaused(paused)`) is a
+  person's setting. React: `useConfigExport(workspaceId)` with `run` and
+  `setPaused`.
 
 ### Durable session model controls
 

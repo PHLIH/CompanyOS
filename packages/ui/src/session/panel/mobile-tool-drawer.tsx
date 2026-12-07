@@ -50,7 +50,7 @@ const TOOL_META: Record<QuickView, { label: string; Icon: Icon }> = {
   audit: { label: 'Audit', Icon: ScrollIcon },
   reminders: { label: 'Loops', Icon: AlarmIcon },
   desktop: { label: 'Desktop', Icon: MonitorIcon },
-  'cloud-browser': { label: 'Cloud browser', Icon: BrowserIcon },
+  'cloud-browser': { label: 'Agent browser', Icon: BrowserIcon },
 };
 
 export function MobileToolDrawer({

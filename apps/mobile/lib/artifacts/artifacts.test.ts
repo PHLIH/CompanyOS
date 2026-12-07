@@ -6,6 +6,7 @@ import {
   artifactInProject,
   artifactKind,
   artifactMatchesKind,
+  artifactDownloadUrl,
   artifactPreviewUrl,
   artifactShareUrl,
   artifactsEmptyState,
@@ -174,5 +175,18 @@ describe('artifactPreviewUrl', () => {
     expect(artifactPreviewUrl({ ...page, kind: 'pdf' })).toBeNull();
     expect(artifactPreviewUrl({ ...page, view_url: 'https://evil.test/index.html' })).toBeNull();
     expect(artifactPreviewUrl({ ...page, view_url: '' })).toBeNull();
+  });
+  test('a file artifact (a deck, a sheet) keeps the glyph: a row frames no office file', () => {
+    expect(artifactPreviewUrl({ ...page, type: 'file', kind: 'slides', entry: 'Pitch.pptx' })).toBeNull();
+  });
+});
+
+describe('artifactDownloadUrl', () => {
+  test('a file artifact downloads its entry as an attachment', () => {
+    expect(artifactDownloadUrl({ type: 'file', entry: 'Q4 deck.pptx', view_url: VIEW })).toBe(`${PREFIX}Q4%20deck.pptx?download=1`);
+  });
+  test('a doc or a page has no single file to download here', () => {
+    expect(artifactDownloadUrl({ type: 'html', entry: 'index.html', view_url: VIEW })).toBeNull();
+    expect(artifactDownloadUrl({ type: 'file', entry: 'Pitch.pptx', view_url: 'https://evil.test/x' })).toBeNull();
   });
 });

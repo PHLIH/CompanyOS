@@ -15,7 +15,9 @@ import { ProjectPageHeader } from '../../internal/layout/project-page-header';
 import { SidebarToggle } from '../../internal/layout/sidebar-toggle';
 import { relativeTime } from '../../internal/lib/relative-time';
 import { uiRoutes } from '../../lib/routes';
+import { cn } from '../../lib/utils';
 import { Button } from '../../primitives/button';
+import { CountBadge } from '../../primitives/count-badge';
 import { EmptyArt } from '../../primitives/empty-art';
 import { EmptyState } from '../../primitives/empty-state';
 import { ErrorState } from '../../primitives/error-state';
@@ -24,9 +26,9 @@ import Loading from '../../primitives/loading';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '../../primitives/resizable';
 import { useOptionalSidebar } from '../../primitives/sidebar';
 import { UiLink as Link, useUiRouter } from '../../providers/ui-provider';
-import { BotRailActions, BotSidebarList, sortBots } from './bot-sidebar-list';
+import { BotRailActions, BotSidebarList, sortBots, useBotOpenIntent } from './bot-sidebar-list';
 import { botMarkSlug, BotRowState } from './bot-status';
-import { BotView } from './bot-view';
+import { BotLoadingShell, BotView } from './bot-view';
 import { BOT_TEMPLATE_SHORTCUTS, findBotTemplate, type BotTemplate } from './bot-templates';
 import { CreateBotDialog } from './create-bot-dialog';
 
@@ -74,7 +76,18 @@ export function BotsPage({ projectId, botId = null }: { projectId: string; botId
     setCreating(true);
   };
 
-  if (flag.isLoading) return null;
+  // While the flag loads, the page's own shell: the header and the one spinner, never a blank page.
+  if (flag.isLoading) {
+    return (
+      <div className="bg-background flex h-svh max-h-svh min-h-0 flex-1 flex-col overflow-clip">
+        {botId ? (
+          <BotLoadingShell />
+        ) : (
+          <BotsHome projectId={projectId} bots={[]} loading error={false} onRetry={() => {}} onCreate={() => {}} />
+        )}
+      </div>
+    );
+  }
   if (!flag.enabled) {
     return <FeatureGateScreen featureKey="kortix_bot" featureName={t('title')} description={t('description')} />;
   }
@@ -189,6 +202,8 @@ function BotsHome({
 }) {
   const t = useTranslations('botPage');
   const hasBots = !loading && !error && bots.length > 0;
+  // While the list loads, Search and New bot hold their place (hidden), so View templates does not move when they appear.
+  const showActions = hasBots || loading;
   const templatesHref = uiRoutes().botTemplates?.(projectId) ?? null;
   const [query, setQuery] = useState('');
 
@@ -222,7 +237,7 @@ function BotsHome({
           description={t('home.emptyDescription')}
           action={
             <Button size="sm" className="gap-1.5" onClick={() => onCreate()}>
-              <PlusIcon className="size-3.5 shrink-0" />
+              <PlusIcon />
               {t('newBot')}
             </Button>
           }
@@ -245,9 +260,9 @@ function BotsHome({
           const headingId = `bot-home-group-${group}`;
           return (
             <section key={group} aria-labelledby={headingId} className="space-y-2">
-              <h2 id={headingId} className="text-foreground text-sm font-medium">
-                {t(`home.groups.${group}`)}{' '}
-                <span className="text-muted-foreground font-normal tabular-nums">{groupBots.length}</span>
+              <h2 id={headingId} className="text-foreground flex items-center gap-1.5 text-sm font-medium">
+                {t(`home.groups.${group}`)}
+                <CountBadge count={groupBots.length} />
               </h2>
               <div className={GRID_CLASSNAME}>
                 {groupBots.map((bot) => (
@@ -264,15 +279,17 @@ function BotsHome({
   return (
     <>
       <ProjectPageHeader title={t('title')}>
-        {hasBots ? (
-          <ExpandableSearch
-            value={query}
-            onValueChange={setQuery}
-            label={t('home.search')}
-            size="sm"
-            buttonVariant="outline"
-            className="w-40 sm:w-56"
-          />
+        {showActions ? (
+          <div aria-hidden={!hasBots || undefined} className={cn('contents', !hasBots && 'invisible')}>
+            <ExpandableSearch
+              value={query}
+              onValueChange={setQuery}
+              label={t('home.search')}
+              size="sm"
+              buttonVariant="outline"
+              className="w-40 sm:w-56"
+            />
+          </div>
         ) : null}
         {templatesHref ? (
           <Button asChild variant="outline" size="sm">
@@ -282,11 +299,13 @@ function BotsHome({
           </Button>
         ) : null}
         {/* The empty state carries its own New bot: one call to action per screen. */}
-        {hasBots ? (
-          <Button size="sm" className="gap-1.5" onClick={() => onCreate()}>
-            <PlusIcon className="size-3.5 shrink-0" />
-            {t('newBot')}
-          </Button>
+        {showActions ? (
+          <div aria-hidden={!hasBots || undefined} className={cn('contents', !hasBots && 'invisible')}>
+            <Button size="sm" className="gap-1.5" disabled={!hasBots} onClick={() => onCreate()}>
+              <PlusIcon />
+              {t('newBot')}
+            </Button>
+          </div>
         ) : null}
       </ProjectPageHeader>
       {/* The Apps gallery's column: capped at 7xl, the same gutter, so the grid
@@ -304,12 +323,15 @@ function BotsHome({
  */
 function BotHomeCard({ projectId, bot }: { projectId: string; bot: Bot }) {
   const locale = useLocale();
+  // Hover or focus starts the Bot's reads (never its chat's POST).
+  const intent = useBotOpenIntent(projectId, bot.bot_id);
   const href = uiRoutes().bots?.(projectId, bot.bot_id);
   if (!href) return null;
   return (
     <AgentCoverCard
       slug={botMarkSlug(bot)}
       href={href}
+      onIntent={intent.onFocus}
       title={bot.name}
       description={bot.description}
       meta={

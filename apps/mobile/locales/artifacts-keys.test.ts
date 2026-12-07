@@ -32,6 +32,8 @@ const KEYS = [
   'artifacts.cancel',
   'artifacts.shareLink',
   'artifacts.openInBrowser',
+  'artifacts.download',
+  'artifacts.fileNoPreview',
   'artifacts.reload',
   'artifacts.notFoundTitle',
   'artifacts.notFoundHint',
@@ -54,8 +56,8 @@ const KEYS = [
   'artifacts.askAgentLoadError',
   'artifacts.askAgentLoading',
 ];
-// "HTML" is the same word in every locale.
-const SAME_IN_EVERY_LOCALE = ['artifacts.type.html'];
+// "HTML" is the same word in every locale; Italian says "File" as English does.
+const SAME_IN_EVERY_LOCALE = ['artifacts.type.html', 'artifacts.type.file'];
 
 async function instanceFor(locale: string) {
   const i18n = i18next.createInstance();

@@ -213,6 +213,7 @@ export const WORKSPACE_KEY_CLASSES = {
     'chrome_grants',
     // A config volume's compiled config per version (Config Volume Plan P3.3, 2026-12-02).
     'config_compiled',
+    'config_git_exports',
     'config_release_failures',
     'config_release_heads',
     'config_releases',

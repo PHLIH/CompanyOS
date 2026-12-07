@@ -30,6 +30,8 @@
     "verifyAgain": "Поново провери GitHub",
     "verify": "Провери приступ GitHub-у",
     "noInstallation": "За власника овог репозиторијума није доступна инсталација апликације Kortix. Додајте репозиторијум у инсталацију апликације на GitHub-у, па проверите поново.",
+    "enterRepositoryUrl": "Унесите URL репозиторијума да изаберете његову инсталацију апликације.",
+    "installApp": "Инсталирај Kortix апликацију на GitHub-у",
     "installation": "Инсталација GitHub апликације",
     "selectInstallation": "Изабери инсталацију",
     "manifestRequirement": "Нови репозиторијум мора да садржи {manifest} на подразумеваној грани. Прво зауставите активне сесије и затворите отворене захтеве за измену.",
@@ -361,7 +363,7 @@
       "repositoryLabel": "Repozitorijum",
       "loadingOptions": "Učitavanje opcija repozitorijuma…",
       "managedUnavailable": "Repozitorijumi kojima upravlja Kortix nisu dostupni na ovoj instanci. Administrator platforme to podešava u administratorskoj konzoli.",
-      "githubAfterCreate": "Da biste koristili svoj GitHub za sledeće radne prostore, povežite ga u Podešavanja radnog prostora › Git kada ovaj bude napravljen.",
+      "githubAfterCreate": "Да бисте користили свој GitHub, отворите Подешавања радног простора › Git › Мигрирај репозиторијум када овај радни простор буде направљен.",
       "installationUnreachable": "Ova GitHub veza više ne radi. Povežite je ponovo da biste izlistali repozitorijume.",
       "reconnect": "Ponovo poveži u Git podešavanjima",
       "managedImportLabel": "Uvezi postojeći upravljani repozitorijum",
@@ -1100,10 +1102,6 @@
         "description": "Ово уклања шаблон из радног простора. Не утиче на сесије које га већ користе.",
         "confirm": "Избриши"
       },
-      "provider": {
-        "legacy": "Застарело",
-        "legacyNote": "Daytona је застарели резервни провајдер. Његово уклањање је заказано. Постојеће Daytona сесије за сада и даље раде, али Daytona не добија нове функције ни гаранцију подршке. Користите Platinum."
-      },
       "loadFailed": "Није могуће учитати шаблоне песковника:",
       "retry": "Покушај поново",
       "descriptionStart": "Свака сесија почиње из шаблона песковника — припремљене машине са вашим репозиторијумом који је већ преузет у",
@@ -1406,6 +1404,10 @@
           "name": "Automatsko spajanje zahteva za izmenu",
           "description": "Zahtev za izmenu agenta koji ima dozvolu `project.config.automerge` spaja se sam umesto da čeka pregled. Kortix ga uključuje, jedan radni prostor po jedan."
         },
+        "untrusted_sessions": {
+          "name": "Неповерљиве сесије",
+          "description": "Сесија која је прочитала поруку некога ван радног простора (имејл, Telegram или Discord поруку, корисника ћаскања без Kortix идентитета) пита особу пре сваког уписа и не досеже тајне, кључеве, чланове ни наплату. Порука може покушати да отме агента. Искључено: сесије се и даље означавају, ништа се не задржава."
+        },
         "change_request_lifecycle": {
           "name": "Životni ciklus zahteva za izmenu",
           "description": "Kortix odbija zahtev za izmenu agenta kada njegov kortix.yaml nije ispravan ili je njegova grana u konfliktu sa osnovnom granom. Sesija agenta zadržava jedan otvoren zahtev za izmenu: ponovno otvaranje ga ažurira, a Kortix ga zatvara posle 7 dana bez aktivnosti. Kortix ga uključuje, jedan radni prostor po jedan."
@@ -1423,8 +1425,8 @@
           "description": "Platne kartice za agente: osoba daje agentu karticu sa beleškom o tome šta sme da kupi, kao kad je pošalje kolegi, a agent njome plaća na naplati. U izradi: kartica se čuva cela, uključujući CVC."
         },
         "platinum_browser": {
-          "name": "Platinum pregledač",
-          "description": "Agenti pregledaju veb u Platinum pregledaču koji možeš da pratiš uživo i preuzmeš, i mogu da koriste tvoje sačuvane naloge na sajtovima bez uvida u lozinke."
+          "name": "Pregledač agenta",
+          "description": "Agenti pregledaju veb u pregledaču agenta, koji možeš da pratiš uživo i preuzmeš, i mogu da koriste tvoje sačuvane naloge na sajtovima bez uvida u lozinke."
         },
         "phone_channel": {
           "name": "Telefonski kanal",
@@ -3430,6 +3432,11 @@
         "title": "Ovaj link je nepotpun",
         "description": "Zatražite novi imejl sa stranice za prijavu."
       }
+    },
+    "routeErrors": {
+      "crossSite": "Zahtev sa drugog sajta je odbijen",
+      "invalidRequest": "Nevažeći zahtev",
+      "missingSession": "Nema sesije nakon verifikacije"
     }
   },
   "onboarding": {
@@ -11058,7 +11065,6 @@
       "text05cc7bb328c6": "git commit -am \"Describe your change\"",
       "text05da7af7e394": "Опозив суђења није успео",
       "text05dcf5ae7043": "Излазни SHA-256",
-      "text888237b5222c": "Сесије никада не деле систем датотека, табелу процеса или мрежни namespace. На Platinum-у, сопственом compute-у компаније Kortix и референтном провајдеру, граница је Cloud Hypervisor microVM. Daytona остаје застарела резервна опција, а рећи ћемо вам који користите.",
       "text05e7bb1645cd": "Повратни ток",
       "text05fa2e3b0a10": "Број странице",
       "text05fb96e3f84d": "Страница подешавања апликације са изабраном картицом Sign On",
@@ -11689,7 +11695,6 @@
       "text192173c3beda": "наплаћено преко ваших сопствених кључева провајдера",
       "text19229283a276": "kortix окидачи",
       "text1931491100e0": "Word документ",
-      "text9c282c968d5e": "Сандбокс рачунарски ресурси раде на Platinum-у. Daytona остаје застарела резервна опција, а њено уклањање је заказано. Потпуно изоловане топологије дефинишемо заједно с вама, уместо да их сами подешавате.",
       "text19466f874498": "Погледајте како trigger-и раде",
       "text194e9fe656a1": "Заглавља",
       "text1955194aaa79": "Послати user се појављује под Members (као позив на чекању до прве пријаве).",
@@ -15276,7 +15281,6 @@
       "text83536ce31c42": "gmail.send_email",
       "text8353713597b6": "Прво проблем",
       "text83622a3d7d8e": "У чије име веза делује",
-      "text4752074ca727": "На Platinum-у, сопственом compute-у компаније Kortix и референтном провајдеру, сандбокс је Cloud Hypervisor microVM. Daytona остаје застарела резервна опција, а њено уклањање је заказано. Рећи ћемо вам који користите, уместо да их мешамо.",
       "text836cd8e8a791": "Упутства и скрипте које овај агент може учитати у сесију. Кликните на вештину да бисте је прочитали.",
       "text837988d39c32": "Сесија у којој се покреће окидач.",
       "text838198290fbc": "Доделите app: Users → отворите user-а → „Applications“ → „+“ → додајте „Kortix“ (или доделите app Role-у да би сви у тој Role били provision-овани).",
@@ -20049,7 +20053,6 @@
       "text2f117e01e356": "Покренута годишња ротација кредита",
       "text83ab3fb9b2a2": "Ограничена брзина догађаја ревизије сесије",
       "text689b17c24936": "Претплата поново активирана",
-      "text9cb53a5e9417": "Примљен догађај животног циклуса Daytona sandbox-а",
       "text16fc1646649f": "Примљен догађај животног циклуса Platinum sandbox-а",
       "text195566b17137": "Примљен Slack догађај",
       "text3d6839e05f1c": "Примљена Slack интеракција",
@@ -22524,13 +22527,18 @@
       },
       "channels": {
         "name": "Канали",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord, имејл и телефон и даље раде. Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД.",
-        "open": "Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, имејл, телефон и iMessage и даље раде. Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД. Kortix Bot преко iMessage-а такође ради у САД.",
+        "open": "Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД. Kortix Bot преко iMessage-а такође ради у САД."
       },
       "web_search": {
         "name": "Претрага веба",
         "depends": "Агенти и даље претражују веб и читају странице, преко Tavily, Serper и Firecrawl сервиса у САД.",
         "open": "То раде Tavily, Serper и Firecrawl, у САД."
+      },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "Agenti i dalje koriste plaćene alate za podatke iz Toolbox-a, preko Treg-a i dobavljača svakog alata u Sjedinjenim Državama.",
+        "open": "Treg i dobavljač svakog alata pokreću njegove plaćene alate za podatke, u Sjedinjenim Državama."
       },
       "push_notifications": {
         "name": "Push обавештења",
@@ -22538,7 +22546,7 @@
         "open": "Обавештења за Kortix мобилну апликацију. Обавештења сваке апликације стижу до iPhone уређаја преко Apple-а и до Android телефона преко Google-а. Наша тамо стижу преко Expo-а, у САД. Обавештења у прегледачу су шифрована: само ваш прегледач може да их прочита."
       },
       "browser_accounts": {
-        "name": "Browser конектор",
+        "name": "Pregledač agenta",
         "in_eu": "Налози прегледача приступају својим сајтовима само из земаља ЕУ. Друге земље се одбијају.",
         "open": "Сваки налог прегледача приступа свом сајту из земље изабране за њега."
       }
@@ -22917,6 +22925,8 @@
     "toolsChanged": "Izmenjeno",
     "statusNeedsAccount": "Потребан налог",
     "toolsLockedByProject": "Правило радног простора већ одлучује о овом алату. Промените га у правилима одобравања.",
+    "toolsDecisionAlwaysAsks": "увек пита",
+    "toolsAlwaysAsks": "Агенту је за ово увек потребно одобрење особе. Можете га блокирати, али не и дозволити.",
     "toolsProjectLockedBody": "Правила радног простора се прва примењују на сваки конектор, па се ови алати овде не могу мењати.",
     "toolsOpenRules": "Отвори Правила",
     "scopeConnectors": "Конектори",
@@ -23106,7 +23116,7 @@
     "browserAccountsNotConnected": "Није повезан",
     "browserAccountsUsage": "{minutes} мин · {megabytes} MB проксија",
     "browserAccountsAddTitle": "Додај налог прегледача",
-    "browserAccountsAddDescription": "Профил прегледача у облаку који остаје пријављен на један сајт. Пријавиш се једном; агенти користе сајт као овај налог.",
+    "browserAccountsAddDescription": "Профил прегледача агента који остаје пријављен на један сајт. Пријавиш се једном; агенти користе сајт као овај налог.",
     "browserAccountsSignInTitle": "Пријави се на {site}",
     "browserAccountsSignInDescription": "Пријави се на {site} налогом који агенти треба да користе, са кодом ако га сајт тражи. Затим притисни Готово.",
     "browserAccountsSite": "Страница за пријаву",
@@ -23484,7 +23494,7 @@
     "needsReconnectHint": "Овај рачунар је искључен из Kortix-а. Повежите га поново да бисте га користили.",
     "actionFailed": "Нешто није у реду. Покушајте поново.",
     "alsoShareWith": "Подели и са радним простором {project}",
-    "approvedEverywhere": "Ваш рачунар је повезан. Можете да га користите у сваком радном простору, у својим приватним сесијама. Можете да затворите ову картицу.",
+    "approvedEverywhere": "Твој рачунар је повезан. Твоје приватне сесије у сваком радном простору сада могу да отворе његове фајлове. Можеш да затвориш ову картицу.",
     "approvedShared": "Ваш рачунар је повезан и подељен са радним простором {project}. Можете да затворите ову картицу.",
     "access": {
       "title": "Приступ",
@@ -23520,11 +23530,11 @@
     "capabilitiesHint": "Uključi ili isključi bilo koji u svakom trenutku. Sledeći zahtev to poštuje.",
     "capability": {
       "filesystem": "Датотеке",
-      "filesystemDescription": "Ваша почетна фасцикла",
+      "filesystemDescription": "Свака путања на овом рачунару ради у твојим приватним сесијама. Никад кључеви ни пријаве.",
       "shell": "Терминал",
       "shellDescription": "Покретање команди",
       "desktop": "Екран и тастатура",
-      "desktopDescription": "Преглед и коришћење апликација",
+      "desktopDescription": "Гледај и користи своје апликације, плус оставу и линкове из терминала сесије.",
       "allowed": "Дозвољено",
       "notAllowed": "Није дозвољено",
       "needsSetup": "Потребно подешавање",
@@ -23568,7 +23578,13 @@
       "confirmTitle": "Уклонити све старије везе?",
       "confirmDescription": "Kortix их уклања заједно са налозима из свих радних простора. Рачунар који још користи неку може поново да се повеже."
     },
-    "capabilitiesSaved": "Pristup ažuriran"
+    "capabilitiesSaved": "Pristup ažuriran",
+    "ready": {
+      "title": "{name} је повезан",
+      "description": "Твоје приватне сесије сада могу да отворе фајлове на {name}.",
+      "tryIt": "Пробај у приватној сесији",
+      "pasteHint": "Налепи путању са {name} у приватну сесију. Отвара се онаква каква је."
+    }
   },
   "messageFrom": {
     "from": "Od",
@@ -25902,7 +25918,8 @@
     "title": "Артефакти",
     "type": {
       "doc": "Документ",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Datoteka"
     },
     "scope": {
       "all": "Сви",
@@ -25931,7 +25948,6 @@
     "actions": "Радње",
     "actionsFor": "Радње за {name}",
     "openNewTab": "Отвори у новом језичку",
-    "downloadOriginal": "Преузми оригинал",
     "downloadFailed": "„{title}“ није могао да се преузме. Покушај поново.",
     "pin": "Закачи",
     "unpin": "Откачи",
@@ -26062,7 +26078,19 @@
     "linkCopyFailed": "Веза није могла да се копира. Изаберите је у пољу и копирајте.",
     "shareDropsPeople": "{count, plural, one {Чувањем се уклања # особа коју сте додали. Само Приватно чува листу особа.} few {Чувањем се уклањају # особе које сте додали. Само Приватно чува листу особа.} other {Чувањем се уклања # особа које сте додали. Само Приватно чува листу особа.}}",
     "askAgentHistoryError": "Ранији разговори нису могли да се учитају.",
-    "embedUnavailable": "Ова веза нема преглед, па остаје веза."
+    "embedUnavailable": "Ова веза нема преглед, па остаје веза.",
+    "download": "Preuzmi",
+    "downloadAs": {
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (.pdf)",
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)",
+      "docx": "Word (.docx)",
+      "md": "Markdown (.md)",
+      "html": "HTML stranica (.html)"
+    },
+    "downloadZip": "Sve datoteke (.zip)",
+    "downloadPreparing": "Priprema preuzimanja…"
   },
   "emailConnect": {
     "homeTitle": "Gde je sanduče",
@@ -27230,7 +27258,7 @@
     "escape": "Esc"
   },
   "sessionCloudBrowser": {
-    "title": "Pregledač u oblaku",
+    "title": "Pregledač agenta",
     "account": "Nalog: {name}",
     "residential": "Rezidencijalna, {country}",
     "customProxy": "Sopstveni proksi",
@@ -27240,35 +27268,49 @@
     "returnControl": "Vrati kontrolu",
     "takeOver": "Preuzmi kontrolu",
     "openTab": "Otvori u novoj kartici",
-    "none": "Još nema pregledača u oblaku.",
+    "none": "Još nema pregledača agenta.",
     "noneHint": "Pokreće se kada agent otvori stranicu.",
-    "starting": "Pokreće se pregledač u oblaku…",
-    "startingIn": "Pokreće se pregledač u oblaku… (~{seconds} s)",
+    "starting": "Pokreće se pregledač agenta…",
+    "startingIn": "Pokreće se pregledač agenta… (~{seconds} s)",
     "startingHint": "Hladno pokretanje može trajati do jednog minuta.",
-    "stopped": "Pregledač u oblaku je zaustavljen.",
+    "stopped": "Pregledač agenta je zaustavljen.",
     "stoppedHint": "Bio je neaktivan ili je zatvoren. Ponovo se pokreće kada agent otvori stranicu.",
     "requested": "Čeka tebe: {reason}",
     "done": "Gotovo",
     "captchaAuto": "Captcha: automatski · rešeno {solved}",
-    "captchaAsk": "Captcha: bićeš pitan"
+    "captchaAsk": "Captcha: bićeš pitan",
+    "captchaSolving": "Rešava se captcha…",
+    "captchaSolved": "Captcha je rešena",
+    "captchaFailed": "Captcha traži tebe",
+    "onPage": "Na {host}"
+  },
+  "browserLive": {
+    "title": "Uživo",
+    "artifact": "Artefakt",
+    "port": "Port {port}",
+    "desktop": "Desktop agenta",
+    "notRunning": "Nije pokrenut",
+    "browserIdle": "Pokreće se kada agent otvori stranicu",
+    "browserStopped": "Zaustavljen",
+    "watching": "Uživo"
   },
   "browserRequest": {
-    "waiting": "Kortix te treba u pregledaču",
-    "finished": "Vraćeno Kortixu",
+    "waiting": "Na tebi je red",
+    "finished": "Gotovo: nazad Kortixu",
     "fallbackReason": "Korak koji samo ti možeš da uradiš",
     "subtitleWaiting": "Preuzmi kontrolu, uradi ovaj korak, pa pritisni Gotovo.",
-    "subtitleHolding": "Ti imaš kontrolu. Pritisni Gotovo u panelu pregledača kada završiš.",
+    "subtitleHolding": "Ti imaš kontrolu. Pritisni Gotovo u panelu Pregledač agenta kada završiš.",
     "subtitleDone": "Kortix nastavlja na istoj stranici.",
     "takeOver": "Preuzmi kontrolu",
     "preparing": "Priprema…"
   },
   "browserDefaults": {
-    "title": "Pregledač u oblaku",
-    "description": "Kakav je pregledač u oblaku svake sesije: mreža, prikaz, otisak i vremenska ograničenja. Sesija koja koristi nalog pregledača preuzima podešavanja tog naloga. Izmene važe za pregledače pokrenute nakon čuvanja.",
+    "title": "Pregledač agenta",
+    "description": "Kakav je pregledač agenta svake sesije: mreža, prikaz, otisak i vremenska ograničenja. Sesija koja koristi nalog pregledača preuzima podešavanja tog naloga. Izmene važe za pregledače pokrenute nakon čuvanja.",
     "headlessHint": "Sesija koju niko ne prati (okidač, raspored, kanal) uvek radi bez prikaza. Ista veličina i cena.",
     "save": "Sačuvaj",
     "saving": "Čuvanje…",
-    "saved": "Podrazumevana podešavanja pregledača u oblaku su sačuvana"
+    "saved": "Podrazumevana podešavanja pregledača agenta su sačuvana"
   },
   "voiceCall": {
     "title": "Гласовни позив",
@@ -27862,6 +27904,7 @@
         "general": "Opšte",
         "branding": "Брендирање",
         "git": "Git",
+        "versions": "Верзије",
         "sandbox": "Сандбокс",
         "featureFlags": "Експерименталне функције",
         "apiKeys": "API кључеви",
@@ -28109,7 +28152,12 @@
     "doneFailedDescription": "Ponovo pokreni prijavu iz Kortixa. Ako opet ne uspe, pošalji kod ispod podršci.",
     "doneErrorCode": "Kod greške: {code}",
     "doneOpenKortix": "Otvori Kortix",
-    "doneFallbackApp": "aplikacija"
+    "doneFallbackApp": "aplikacija",
+    "launchTitle": "Otvaranje prijave",
+    "launchForbiddenTitle": "Ova prijava pripada drugoj osobi",
+    "launchForbiddenDescription": "Prijavi se u Kortix kao osoba koja ju je pokrenula ili pokreni novu prijavu iz Kortixa.",
+    "launchFailedTitle": "Prijava nije mogla da počne",
+    "launchFailedDescription": "Ponovo pokreni prijavu iz Kortixa."
   },
   "evals": {
     "title": "Evals",
@@ -28788,32 +28836,32 @@
       "pitchDeck": {
         "title": "Prezentacija za investitore",
         "description": "Problem, proizvod, rast i zahtev, u deset slajdova",
-        "prompt": "Napravi prezentaciju koja predstavlja našu kompaniju u deset slajdova: problem, naš proizvod, kako radi, rast, tržište, tim i zahtev. Koristi stvarne činjenice iz Files gde postoje. Objavi je kao artefakt."
+        "prompt": "Napravi prezentaciju koja predstavlja našu kompaniju u deset slajdova: problem, naš proizvod, kako radi, rast, tržište, tim i zahtev. Koristi stvarne činjenice iz Files gde postoje. Predaj je u Biblioteku kao PowerPoint datoteku sa PDF kopijom."
       },
       "quarterlyReview": {
         "title": "Kvartalni pregled",
         "description": "Rezultati u odnosu na ciljeve, sa grafikonima i planom za sledeći kvartal",
-        "prompt": "Napravi prezentaciju za naš kvartalni pregled: rezultate po svakom cilju sa grafikonom, šta je prošlo dobro, šta nije i plan za sledeći kvartal. Koristi stvarne brojeve iz Files ili naših povezanih alata. Objavi je kao artefakt."
+        "prompt": "Napravi prezentaciju za naš kvartalni pregled: rezultate po svakom cilju sa grafikonom, šta je prošlo dobro, šta nije i plan za sledeći kvartal. Koristi stvarne brojeve iz Files ili naših povezanih alata. Predaj je u Biblioteku kao PowerPoint datoteku sa PDF kopijom."
       },
       "productLaunch": {
         "title": "Lansiranje proizvoda",
         "description": "Šta izlazi, za koga je i kako to najavljujemo",
-        "prompt": "Napravi prezentaciju za lansiranje proizvoda: šta izlazi, za koga je, koji problem rešava, plan demonstracije, cenu i plan najave. Objavi je kao artefakt."
+        "prompt": "Napravi prezentaciju za lansiranje proizvoda: šta izlazi, za koga je, koji problem rešava, plan demonstracije, cenu i plan najave. Predaj je u Biblioteku kao PowerPoint datoteku sa PDF kopijom."
       },
       "budget": {
         "title": "Budžet",
         "description": "Planirani i stvarni troškovi po kategoriji, sa zbirovima",
-        "prompt": "Napravi tabelu za naš budžet: jedan red po kategoriji sa planiranim troškom, stvarnim troškom i razlikom, kolone po mesecima i red sa zbirovima. Objavi je kao artefakt."
+        "prompt": "Napravi tabelu za naš budžet: jedan red po kategoriji sa planiranim troškom, stvarnim troškom i razlikom, kolone po mesecima i red sa zbirovima. Predaj je u Biblioteku kao Excel datoteku."
       },
       "salesPipeline": {
         "title": "Prodajni levak",
         "description": "Poslovi po fazi sa vrednošću, nosiocem i sledećim korakom",
-        "prompt": "Napravi tabelu za naš prodajni levak: jedan red po poslu sa kompanijom, fazom, vrednošću, nosiocem, sledećim korakom i datumom zatvaranja, sortirano po fazi. Koristi poslove iz našeg povezanog CRM-a ako postoji. Objavi je kao artefakt."
+        "prompt": "Napravi tabelu za naš prodajni levak: jedan red po poslu sa kompanijom, fazom, vrednošću, nosiocem, sledećim korakom i datumom zatvaranja, sortirano po fazi. Koristi poslove iz našeg povezanog CRM-a ako postoji. Predaj je u Biblioteku kao Excel datoteku."
       },
       "contentCalendar": {
         "title": "Kalendar sadržaja",
         "description": "Objave po datumu, kanalu i nosiocu za mesec",
-        "prompt": "Napravi tabelu za kalendar sadržaja za sledeći mesec: jedan red po objavi sa datumom, kanalom, temom, nosiocem i statusom. Objavi je kao artefakt."
+        "prompt": "Napravi tabelu za kalendar sadržaja za sledeći mesec: jedan red po objavi sa datumom, kanalom, temom, nosiocem i statusom. Predaj je u Biblioteku kao Excel datoteku."
       },
       "projectBrief": {
         "title": "Opis projekta",
@@ -29010,8 +29058,8 @@
       "intro": {
         "hello": "Zdravo, ja sam {name}.",
         "ask": "Na čemu da radim prvo?",
-        "putToWork": "Zaposli ovog bota",
-        "ownTitle": "Napiši svoj…",
+        "putToWork": "Zaposli {name}",
+        "ownTitle": "Napiši svoj",
         "ownHint": "Napiši šta ti treba u polje za poruku"
       },
       "examples": {
@@ -29033,7 +29081,8 @@
       "unarchive": "Vrati iz arhive",
       "unarchiveFailed": "Bot nije mogao da se vrati iz arhive",
       "rememberThis": "Запамти ово",
-      "remembered": "Сачувано у меморији",
+      "rememberedShared": "Сачувано у заједничкој меморији. Сви који користе {name} то виде.",
+      "rememberedMine": "Сачувано у вашој меморији. Само ви то видите.",
       "rememberFailed": "Није могуће сачувати у меморији",
       "sendFailed": "Poruka nije poslata",
       "reply": "Одговори",
@@ -29050,7 +29099,6 @@
       "discard": "Odbaci",
       "save": "Sačuvaj",
       "saveFailed": "Bot nije sačuvan",
-      "editDetails": "Измени детаље",
       "browser": "Pregledač",
       "files": "Datoteke",
       "terminal": "Terminal"
@@ -29064,7 +29112,6 @@
     },
     "inbox": {
       "emptyTitle": "Ништа вас не чека",
-      "emptyDescription": "{name} pita ovde kada mu treba odluka.",
       "loadFailed": "Zahtevi nisu učitani",
       "kind": {
         "decision": "Одлука",
@@ -29072,7 +29119,7 @@
         "permission": "Дозвола",
         "report": "Извештај"
       },
-      "recommended": "Preporučeno: {option}",
+      "recommended": "{option} (preporučeno)",
       "openLink": "Отвори везу",
       "answerLabel": "Ваш одговор",
       "markRead": "Означи као прочитано",
@@ -29094,7 +29141,6 @@
       "memoryMine": "Samo ti",
       "channels": "Канали",
       "addChannel": "Додај у канал",
-      "noChannels": "Још није ни у једном каналу.",
       "noChannelsToAdd": "Нема других канала",
       "channelsLoadFailed": "Није могуће учитати канале.",
       "remove": "Уклони",
@@ -29103,6 +29149,7 @@
       "channelRemoved": "Уклоњен из #{channel}",
       "channelAddFailed": "Није могуће додати бота у #{channel}",
       "channelRemoveFailed": "Није могуће уклонити бота из #{channel}",
+      "undo": "Opozovi",
       "archiveLabel": "Архивирај бота",
       "archiveButton": "Архивирај…",
       "archive": "Архивирај",
@@ -29137,17 +29184,53 @@
       "bot": "Bot",
       "people": "Osobe",
       "invitePeople": "Pozovi osobe",
+      "editPeople": "Uredi osobe",
       "inviteDescription": "Ćaskaju sa {name} u istom četu i vide svaku poruku.",
       "peopleEveryone": "Svi u radnom prostoru",
+      "everyoneOffTitle": "Isključiti pristup za sve?",
+      "everyoneOffDescription": "Pristup zadržavaju samo pozvane osobe.",
+      "everyoneOffConfirm": "Isključi",
       "peopleOwner": "Vlasnik",
       "peopleMember": "Član",
       "peopleGroup": "Grupa",
       "peopleLoadFailed": "Nije moguće učitati osobe.",
       "peopleRemoveFailed": "Nije moguće ukloniti {name}",
+      "peopleRemoved": "{name} je uklonjen",
       "peopleSaveFailed": "Nije moguće sačuvati osobe",
       "peopleSaved": "Osobe sačuvane",
-      "peopleSave": "Sačuvaj",
-      "peopleCancel": "Otkaži"
+      "peopleAdd": "Dodaj {count}",
+      "peopleSaveChanges": "Sačuvaj izmene",
+      "peopleCancel": "Otkaži",
+      "imessageThisDevice": "Podesite na ovom uređaju",
+      "imessageThisDeviceHint": "Otvara Poruke sa već upisanim kodom. Pošaljite poruku da biste se povezali.",
+      "imessageOpenMessages": "Otvori Poruke",
+      "imessageIphone": "Podesite na svom iPhone-u",
+      "imessageIphoneHint": "Skenirajte QR kod kamerom iPhone-a, pa pošaljite poruku.",
+      "imessageShowQr": "Prikaži QR kod",
+      "imessageHideQr": "Sakrij QR kod",
+      "imessageQrLabel": "QR kod koji otvara Poruke za povezivanje sa botom {name}",
+      "imessageManual": "Pošaljite „{text}“. Sa novog broja dovoljan je samo kod.",
+      "imessageNewCode": "Dobij novi kod",
+      "imessagePairFailed": "Nije moguće napraviti kod.",
+      "imessageNumbers": "Povezani brojevi",
+      "imessageNumbersEmpty": "Brojevi koje povežete pojaviće se ovde.",
+      "imessageNumbersLoadFailed": "Nije moguće učitati povezane brojeve.",
+      "imessageConnectedOn": "Povezano {date}",
+      "imessageLastText": "Poslednja poruka {date}",
+      "imessageDisconnect": "Prekini vezu",
+      "imessageDisconnectLabel": "Prekini vezu za {handle}",
+      "imessageRemoved": "Veza za {handle} je prekinuta",
+      "imessageRemoveFailed": "Nije moguće prekinuti vezu za {handle}",
+      "imessageUnavailable": "iMessage nije dostupan u ovom radnom prostoru.",
+      "imessageConnect": "Poveži telefon",
+      "imessageCode": "Kod",
+      "imessageTextTo": "Pošaljite na",
+      "imessageCopyMessage": "Kopiraj poruku",
+      "imessageCopyLine": "Kopiraj broj",
+      "imessageExpiresIn": "Ističe za {minutes} min",
+      "imessageConnected": "{handle} je povezan. Pišite {name} bilo kada.",
+      "imessageDisconnectTitle": "Prekinuti vezu sa {handle}?",
+      "imessageDisconnectDescription": "{name} prestaje da odgovara na poruke sa ovog broja."
     },
     "startFromTemplate": "Или почните од шаблона",
     "rail": {
@@ -29157,7 +29240,7 @@
       "search": "Pretraži botove",
       "noMatch": "Nijedan bot se ne poklapa",
       "empty": "Još nema botova",
-      "loadFailed": "Botovi se nisu učitali",
+      "loadFailed": "Није могуће учитати ботове",
       "archived": "Arhivirani",
       "allBots": "Svi botovi",
       "moreOptions": "Još opcija",
@@ -29167,7 +29250,7 @@
       "emptyTitle": "Tvoj prvi bot",
       "emptyDescription": "Bot radi u pozadini i donosi ti rezultat.",
       "templates": "Počni od šablona",
-      "loadFailed": "Botovi se nisu učitali",
+      "loadFailed": "Није могуће учитати ботове",
       "loadFailedDescription": "Botovi nastavljaju da rade u pozadini.",
       "groups": {
         "needsYou": "Čeka te",
@@ -29181,7 +29264,7 @@
       "settings": "Podešavanja",
       "needsYou": "Treba te",
       "archived": "Arhivirano",
-      "editDetails": "Измени детаље"
+      "textFromPhone": "Piši sa telefona"
     },
     "work": {
       "emptyTitle": "Još nema posla",
@@ -29221,9 +29304,6 @@
       "descriptionLabel": "Опис",
       "descriptionPlaceholder": "Šta ovaj bot radi, u jednom redu",
       "nameRequired": "Ime je obavezno",
-      "title": "Измени детаље",
-      "cancel": "Откажи",
-      "save": "Sačuvaj",
       "failed": "Bot nije sačuvan"
     },
     "media": {
@@ -29251,13 +29331,14 @@
       "channelsEmptyDescription": "Dodaj {name} u kanal da bi tamo radio sa njegovim članovima.",
       "everyoneHint": "Svi u ovom radnom prostoru mogu da koriste {name} i pišu u njegovom četu.",
       "agentRowHint": "Njegova podešavanja određuju koje aplikacije ovaj bot može da koristi.",
-      "memoryEmptyTitle": "Memorija je još prazna",
       "memoryEmptyShared": "{name} ovde čuva ono što nauči dok radi.",
       "memoryEmptyMine": "Ovde se prikazuje šta {name} pamti o tebi.",
       "memoryPages": "Stranice memorije",
       "memoryUpdated": "Ažurirano {time}",
       "discardTitle": "Odbaciti izmene?",
-      "discardDescription": "Tvoje izmene uputstava nisu sačuvane."
+      "discardDescription": "Tvoje izmene uputstava nisu sačuvane.",
+      "navImessage": "iMessage",
+      "imessageSubtitle": "Pišite botu {name} sa telefona. Odgovori stižu u istu prepisku."
     },
     "meter": {
       "title": "Veličina razgovora",
@@ -29282,20 +29363,20 @@
       "all": "Сви",
       "featured": "Издвојено",
       "allTemplates": "Сви шаблони",
-      "create": "Направи",
+      "create": "Користи шаблон",
       "createFrom": "Направи бот од шаблона {name}"
     },
     "tasks": {
-      "working": "U toku · {time}",
-      "done": "Gotovo · {time}",
-      "failed": "Neuspešno · {time}",
-      "viewWork": "Pogledaj rad",
-      "bar": "{count, plural, one {Radi na # zadatku} few {Radi na # zadatka} other {Radi na # zadataka}}",
-      "more": "{count, plural, one {+# još} few {+# još} other {+# još}}",
-      "allFiles": "{count, plural, other {Prikaži svih # datoteka}}",
-      "fewerFiles": "Prikaži manje",
       "app": "Aplikacija uživo",
-      "appPort": "Radi na portu {port}"
+      "appPort": "Radi na portu {port}",
+      "subagents": "{count, plural, one {# подагент ради} few {# подагента раде} other {# подагената ради}}",
+      "stepsLabel": "План, урађено {done} од {total} корака",
+      "step": {
+        "done": "Урађено",
+        "now": "У току",
+        "todo": "Треба урадити",
+        "stopped": "Заустављено овде"
+      }
     }
   },
   "gitHosting": {
@@ -29338,6 +29419,99 @@
     "connectRowTitle": "Poveži postojeći repozitorijum",
     "connectRowDescription": "Usmeri ovaj radni prostor na GitHub repozitorijum koji već imaš. Potrebna mu je datoteka manifesta u korenu.",
     "connectAction": "Poveži"
+  },
+  "configExport": {
+    "title": "Git извоз",
+    "description": "Свака сачувана верзија конфигурације постаје један commit у овом репозиторијуму.",
+    "statusLabel": "Статус",
+    "status": {
+      "upToDate": "Ажурно",
+      "queued": "На чекању",
+      "paused": "Паузирано",
+      "retrying": "Нови покушај",
+      "failed": "Неуспешно",
+      "noRepository": "Нема репозиторијума",
+      "noVersions": "Нема верзија",
+      "archived": "Архивирано"
+    },
+    "detail": {
+      "upToDate": "Најновија верзија је commit <code>{commit}</code> на <code>{branch}</code>.",
+      "upToDateNoCommit": "Свака сачувана верзија је извезена.",
+      "pathSkipped": "Путање које git не може да сачува су изостављене.",
+      "queued": "Најновија верзија се извози при следећем покретању.",
+      "paused": "Нове верзије се чувају, али се не извозе.",
+      "retryingAt": "{reason} Следећи покушај је у {time}.",
+      "retrying": "{reason} Нови покушај следи при следећем покретању.",
+      "noRepository": "Повежи репозиторијум за извоз верзија.",
+      "noVersions": "Ништа се не извози док се не сачува прва измена.",
+      "archived": "Архивирани workspace ништа не извози."
+    },
+    "reason": {
+      "auth": "Репозиторијум је одбио Kortix приступне податке.",
+      "rejected": "Репозиторијум је одбио commit.",
+      "tooLarge": "Најновија верзија је превелика за извоз.",
+      "other": "Извоз се зауставио због грешке."
+    },
+    "runLabel": "Извези најновију верзију",
+    "runDescription": "Одмах покреће следећи извоз.",
+    "runAction": "Извези сада",
+    "runQueued": "Извоз заказан",
+    "runNothing": "Нема шта да се извезе",
+    "runFailed": "Извоз није могао да се покрене",
+    "pauseLabel": "Извози нове верзије",
+    "pauseDescription": "Када је искључено, верзије се и даље чувају, а репозиторијум остаје повезан.",
+    "pausedToast": "Извоз паузиран",
+    "resumedToast": "Извоз настављен",
+    "pauseFailed": "Извоз није могао да се паузира",
+    "resumeFailed": "Извоз није могао да се настави"
+  },
+  "configVersions": {
+    "title": "Верзије",
+    "description": "Свака измена конфигурације: ко ју је направио, зашто и које датотеке је променила.",
+    "gitTitle": "Овде нема верзија",
+    "gitDescription": "Овај workspace држи конфигурацију у git-у. Њена историја су commit-ови репозиторијума.",
+    "errorTitle": "Верзије нису могле да се учитају",
+    "errorDescription": "Агенти и даље читају тренутну конфигурацију.",
+    "tryAgain": "Покушај поново",
+    "heldTitle": "Чека особу",
+    "heldDescription": "Измене агента које особа мора да одобри.",
+    "heldReview": "Прегледај",
+    "heldAutomerge": "Агент не сме сам да примени измене конфигурације.",
+    "historyTitle": "Све верзије",
+    "showMore": "Прикажи још",
+    "current": "Тренутна",
+    "noMessage": "Нема поруке",
+    "loadingTitle": "Верзија",
+    "detailErrorTitle": "Ова верзија није могла да се учита",
+    "detailErrorDescription": "Сама верзија је непромењена.",
+    "filesChanged": "{count, plural, one {# датотека промењена} few {# датотеке промењене} other {# датотека промењено}}",
+    "status": {
+      "added": "Додато",
+      "removed": "Уклоњено",
+      "changed": "Промењено"
+    },
+    "restoreFile": "Врати датотеку",
+    "restoreFileNamed": "Врати {path}",
+    "noPreviewBinary": "Нема прегледа: бинарна датотека.",
+    "noPreviewLarge": "Нема прегледа: измена је превелика.",
+    "close": "Затвори",
+    "revertVersion": "Поништи верзију",
+    "restoreVersion": "Врати верзију",
+    "revertTitle": "Поништити ову верзију?",
+    "revertDescription": "Њене измене се поништавају на тренутној конфигурацији, као једна нова верзија. Свака верзија остаје на листи.",
+    "revertConfirm": "Поништи",
+    "restoreFileTitle": "Вратити ову датотеку?",
+    "restoreFileDescription": "{path} се враћа на ову верзију, као једна нова верзија. Свака верзија остаје на листи.",
+    "restoreTitle": "Вратити ову верзију?",
+    "restoreDescription": "Конфигурација се враћа на ову верзију, као једна нова верзија. Свака верзија остаје на листи.",
+    "restoreConfirm": "Врати",
+    "heldToast": "Чека особу",
+    "noopToast": "Ништа се није променило",
+    "revertedToast": "Верзија поништена",
+    "fileRestoredToast": "Датотека враћена",
+    "restoredToast": "Верзија враћена",
+    "revertFailed": "Верзија није могла да се поништи",
+    "restoreFailed": "Верзија није могла да се врати"
   },
   "connectorEvents": {
     "intro": "Događaji koje ovaj konektor emituje. Okidač može da pokrene agenta ili aplikaciju na bilo kom od njih.",

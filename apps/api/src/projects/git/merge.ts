@@ -20,6 +20,7 @@ import {
   blobIdsOfChanges,
   DIFF_BLOB_FETCH_MAX_BYTES,
   ensureDiffBlobs,
+  excludePathspec,
   parseGitFileChanges,
   parseRawDiff,
   type RawChange,
@@ -184,10 +185,18 @@ export async function resolveBranchAheadState(
   return resolve();
 }
 
+/**
+ * The files a diff leaves out, decided once the diff's commits are known: a
+ * changed file it denies, under its new or its old name, is left out of
+ * `files`, of the counts and of the patch. Null leaves out nothing.
+ */
+export type DiffHideAt = (commits: { base: string; head: string; mergeBase: string | null }) => Promise<{ isDenied: (path: string) => boolean } | null>;
+
 async function computeDiffByRange(
   project: GitBackedProject,
   baseRevish: string,
   headRevish: string,
+  hideAt?: DiffHideAt,
 ): Promise<BranchDiffSummary> {
   const repoPath = await refreshMirror(project, true);
 
@@ -222,9 +231,9 @@ async function computeDiffByRange(
   // instead of silently empty — the review page then shows an explicit per-file
   // state (KRTX-2010).
   const noOutput = { stdout: '', stderr: '' };
-  const readPatch = () =>
+  const readPatch = (excludes: string[] = []) =>
     runGitBuffer(
-      ['diff', '--no-color', '-M', range],
+      ['diff', '--no-color', '-M', range, ...(excludes.length > 0 ? ['--', ...excludes] : [])],
       repoPath,
       false,
       null,
@@ -236,13 +245,39 @@ async function computeDiffByRange(
     )
       .then((r) => ({ stdout: r.stdout.toString(), truncated: false }))
       .catch(() => ({ stdout: '', truncated: true }));
-  const [nameStatus, numstat, patchResult] = await Promise.all([
-    runGit(['diff', '--name-status', '-z', renames, range], repoPath, false).catch(() => noOutput),
-    withContent ? runGit(['diff', '--numstat', '-M', range], repoPath, false).catch(() => noOutput) : noOutput,
-    withContent ? readPatch() : { stdout: '', truncated: true },
-  ]);
+  const fileList = () =>
+    Promise.all([
+      runGit(['diff', '--name-status', '-z', renames, range], repoPath, false).catch(() => noOutput),
+      withContent ? runGit(['diff', '--numstat', '-M', range], repoPath, false).catch(() => noOutput) : noOutput,
+    ]);
+  const hide = hideAt ? await hideAt({ base: baseSha, head: headSha, mergeBase }) : null;
+  let changes: ReturnType<typeof parseGitFileChanges>;
+  let patchResult: { stdout: string; truncated: boolean };
+  if (!hide) {
+    const [[nameStatus, numstat], patch] = await Promise.all([fileList(), withContent ? readPatch() : { stdout: '', truncated: true }]);
+    changes = parseGitFileChanges(nameStatus.stdout, numstat.stdout);
+    patchResult = patch;
+  } else {
+    // The file list first: each name of a hidden file becomes an exclude
+    // pathspec of the patch, as a commit's diff hides one (`getCommitDiff`).
+    const [nameStatus, numstat] = await fileList();
+    const all = parseGitFileChanges(nameStatus.stdout, numstat.stdout);
+    const hidden = all.files.filter((f) => hide.isDenied(f.path) || (f.old_path !== null && hide.isDenied(f.old_path)));
+    const files = all.files.filter((f) => !hidden.includes(f));
+    changes = {
+      files,
+      additions: files.reduce((sum, f) => sum + f.additions, 0),
+      deletions: files.reduce((sum, f) => sum + f.deletions, 0),
+    };
+    const excludes = [...new Set(hidden.flatMap((f) => (f.old_path ? [f.old_path, f.path] : [f.path])))].map(excludePathspec);
+    patchResult = !withContent
+      ? { stdout: '', truncated: true }
+      : files.length === 0
+        ? { stdout: '', truncated: false }
+        : await readPatch(excludes);
+  }
 
-  const { files, additions, deletions } = parseGitFileChanges(nameStatus.stdout, numstat.stdout);
+  const { files, additions, deletions } = changes;
   return {
     files,
     files_changed: files.length,
@@ -265,10 +300,11 @@ export async function getBranchDiff(
   project: GitBackedProject,
   baseRef: string,
   headRef: string,
+  hideAt?: DiffHideAt,
 ): Promise<BranchDiffSummary> {
   validateRef(baseRef);
   validateRef(headRef);
-  return computeDiffByRange(project, `refs/heads/${baseRef}`, `refs/heads/${headRef}`);
+  return computeDiffByRange(project, `refs/heads/${baseRef}`, `refs/heads/${headRef}`, hideAt);
 }
 
 /**
@@ -281,10 +317,11 @@ export async function getDiffBetweenShas(
   project: GitBackedProject,
   baseSha: string,
   headSha: string,
+  hideAt?: DiffHideAt,
 ): Promise<BranchDiffSummary> {
   validateSha(baseSha);
   validateSha(headSha);
-  return computeDiffByRange(project, baseSha, headSha);
+  return computeDiffByRange(project, baseSha, headSha, hideAt);
 }
 
 /**
