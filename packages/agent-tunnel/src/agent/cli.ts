@@ -3,7 +3,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { hostname } from 'os';
 import { join } from 'path';
 
-import { PAIR_AGAIN_COMMAND, TunnelAgent } from './agent';
+import { TunnelAgent, pairAgainCommand } from './agent';
+import { agentCommand } from './invocation';
 import {
   accessAfterPairing,
   accessFilePath,
@@ -188,7 +189,7 @@ function chooseBackgroundMode(flags: Flags): boolean {
 }
 
 function printServiceControls(): void {
-  const npx = 'npx @kortix/agent-tunnel@latest';
+  const npx = agentCommand();
   console.log(`  ${c.dim}Runs in the background: starts at login, restarts after failures, keeps running after this terminal closes.${c.reset}`);
   if (installedAppRunner()) {
     console.log(`  ${c.dim}It runs on the Kortix app on this Mac: same connection, same macOS permissions. Control it from Your computer in the app.${c.reset}`);
@@ -489,7 +490,7 @@ function commandStatus(flags: Flags): void {
 
   if (approved.size === 0) {
     console.log(`  ${glyph.warn} ${c.dim}No capabilities approved — this tunnel cannot act.${c.reset}`);
-    console.log(`  ${c.dim}Pair again with${c.reset} ${c.white}${PAIR_AGAIN_COMMAND}${c.reset}`);
+    console.log(`  ${c.dim}Pair again with${c.reset} ${c.white}${pairAgainCommand()}${c.reset}`);
     blankLine();
   }
   console.log(`  ${c.dim}Recent logs:${c.reset} ${c.white}agent-tunnel logs${c.reset}`);
@@ -632,7 +633,7 @@ function printAccess(view: AccessView, flags: Flags): void {
     console.log(JSON.stringify(view, null, 2));
     return;
   }
-  const npx = 'npx @kortix/agent-tunnel@latest';
+  const npx = agentCommand();
   blankLine();
   field('access', describeAccess(view));
   field('keep awake', view.keepAwakeSupported ? (view.keepAwake ? `${c.white}on${c.reset}` : `${c.white}off${c.reset}`) : `${c.dim}not available on this system${c.reset}`);
@@ -747,7 +748,7 @@ function showHelp(): void {
   blankLine();
   console.log(`  ${c.dim}Secure bridge between AI agents & local machines${c.reset}`);
   blankLine();
-  console.log(`  ${c.bold}Usage${c.reset}   ${c.dim}npx --yes @kortix/agent-tunnel@latest <command> [options]${c.reset}`);
+  console.log(`  ${c.bold}Usage${c.reset}   ${c.dim}${agentCommand()} <command> [options]${c.reset}`);
   blankLine();
 
   console.log(`${c.gray}  ── Commands ────────────────────────────────────────${c.reset}`);

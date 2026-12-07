@@ -251,6 +251,9 @@ const COMMAND_HANDLERS: Record<string, RootCommandHandler> = {
 };
 
 async function main(rawArgv: string[]): Promise<number> {
+  // A compiled binary names itself for the processes it starts: the TUI runs
+  // the computer agent through it (`kortix __computer-agent`).
+  if (/^(\/\$bunfs\/|B:[\\/]~BUN)/.test(process.argv[1] ?? '')) process.env.KORTIX_BIN = process.execPath;
   let argv = rawArgv;
   const separator = argv.indexOf('--');
   const options = separator < 0 ? argv : argv.slice(0, separator);
@@ -280,6 +283,21 @@ async function main(rawArgv: string[]): Promise<number> {
   // before it ever reached the subcommand parser.
   if (argv[0] === '--version' || argv[0] === '-v') {
     printVersion();
+    return 0;
+  }
+  // The computer agent (`@kortix/agent-tunnel`) runs inside this binary, so a
+  // computer connects with no desktop app and no Node: `kortix computer`, the
+  // TUI's /computer and the background service all run it this way.
+  if (argv[0] === '__computer-agent') {
+    const { runEmbeddedAgent } = await import('@kortix/agent-tunnel/embed');
+    await runEmbeddedAgent(argv.slice(1), {
+      command: process.execPath,
+      args: ['__computer-agent'],
+      version: VERSION,
+      name: 'kortix computer',
+    });
+    // The agent owns the process from here: a command exits when it is done,
+    // and the service keeps running.
     return 0;
   }
   // The dev channel updates itself (dev-update.ts): the hidden worker command,

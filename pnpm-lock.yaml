@@ -435,6 +435,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@kortix/agent-tunnel':
+        specifier: workspace:*
+        version: link:../../packages/agent-tunnel
       '@kortix/llm-catalog':
         specifier: workspace:*
         version: link:../../packages/llm-catalog

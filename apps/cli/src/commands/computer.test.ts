@@ -498,3 +498,35 @@ describe('the tray actions as subcommands', () => {
     expect(f.calls).toEqual([]);
   });
 });
+
+describe('the agent inside the kortix binary', () => {
+  test('with KORTIX_BIN and no desktop app, kortix runs its own agent: no npx', async () => {
+    const f = fake({ env: { PATH: '/usr/bin', KORTIX_BIN: '/home/synthetic/.kortix/kortix' } });
+    expect(agentRunner(f.deps).prefix).toEqual(['/home/synthetic/.kortix/kortix', '__computer-agent']);
+    await runComputerAction(f.deps, { kind: 'access', mode: 'ask' });
+    expect(f.calls[0]?.cmd).toEqual(['/home/synthetic/.kortix/kortix', '__computer-agent', 'access', 'ask', '--json']);
+  });
+
+  test('the desktop app\'s agent still comes first', () => {
+    const f = fake({ platform: 'darwin', paths: [MAC_EXEC, MAC_SCRIPT], env: { KORTIX_BIN: '/usr/local/bin/kortix' } });
+    expect(agentRunner(f.deps).kind).toBe('desktop');
+  });
+});
+
+describe('the agent\'s own hints run as printed', () => {
+  test('access takes the agent\'s flags; anything else fails with exit 2', async () => {
+    const f = fake({ onPath: '/usr/local/bin/agent-tunnel' });
+    expect(await runComputer(['access', '--allow-for', '60'], f.deps)).toBe(0);
+    expect(await runComputer(['access', 'ask'], f.deps)).toBe(0);
+    expect(await runComputer(['access', '--deny'], f.deps)).toBe(0);
+    expect(await runComputer(['access', '--allow-for', 'soon'], f.deps)).toBe(2);
+    expect(await runComputer(['access', 'maybe'], f.deps)).toBe(2);
+    expect(f.calls.map((call) => call.cmd.slice(1).join(' '))).toEqual(['access --allow-for 60', 'access ask', 'access --deny']);
+  });
+
+  test('connect --reauth reaches the agent', async () => {
+    const f = fake({ onPath: '/usr/local/bin/agent-tunnel', auth: AUTH });
+    expect(await runComputer(['connect', '--reauth'], f.deps)).toBe(0);
+    expect(f.calls[0]?.cmd.slice(-1)).toEqual(['--reauth']);
+  });
+});

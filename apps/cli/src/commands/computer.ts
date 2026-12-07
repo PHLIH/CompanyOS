@@ -33,8 +33,11 @@ one click.
 Subcommands:
   status                     Show whether this computer is connected, and your
                              computers on the active host
-  connect                    Connect this computer to the active host
-  access <ask|always|off>    Set when Kortix may use this computer
+  connect [--reauth]         Connect this computer to the active host
+                             (--reauth: pair again when Kortix no longer
+                             accepts it)
+  access <ask|always|off>    Set when Kortix may use this computer. Also takes
+                             --allow-for <minutes>, --revoke, --deny
   allow [minutes]            Allow it now, for 1–1440 minutes (default 1440):
                              answers a session waiting on "Ask each time"
   deny                       Refuse calls for 10 minutes
@@ -144,8 +147,12 @@ export function defaultDeps(): ComputerDeps {
 
 /** How to run the computer agent's CLI on this machine. */
 export interface AgentRunner {
-  /** `desktop`: the agent the Kortix desktop app bundles. `path`: `agent-tunnel` on PATH. `npx`: from npm. */
-  kind: 'desktop' | 'path' | 'npx';
+  /**
+   * `desktop`: the agent the Kortix desktop app bundles. `kortix`: the agent
+   * inside the kortix binary (`kortix __computer-agent`). `path`:
+   * `agent-tunnel` on PATH. `npx`: from npm.
+   */
+  kind: 'desktop' | 'kortix' | 'path' | 'npx';
   /** The argv before the agent's own arguments. */
   prefix: string[];
   env: NodeJS.ProcessEnv;
@@ -185,10 +192,24 @@ export function desktopAgent(deps: Pick<ComputerDeps, 'env' | 'home' | 'platform
   return null;
 }
 
-/** The agent to run for a change: the desktop app's, then `agent-tunnel` on PATH, then npm. */
+/**
+ * The agent inside the kortix binary. A compiled `kortix` sets `KORTIX_BIN` to
+ * itself (`index.ts`), and the TUI it starts inherits it. A source run has none.
+ */
+export function kortixAgent(deps: Pick<ComputerDeps, 'env'>): AgentRunner | null {
+  const bin = deps.env.KORTIX_BIN?.trim();
+  return bin ? { kind: 'kortix', prefix: [bin, '__computer-agent'], env: { ...deps.env } } : null;
+}
+
+/**
+ * The agent to run for a change: the desktop app's (one runtime, which macOS
+ * grants once), then the one inside kortix, then `agent-tunnel` on PATH, then npm.
+ */
 export function agentRunner(deps: Pick<ComputerDeps, 'env' | 'home' | 'platform' | 'exists' | 'which'>): AgentRunner {
   const desktop = desktopAgent(deps);
   if (desktop) return desktop;
+  const embedded = kortixAgent(deps);
+  if (embedded) return embedded;
   const onPath = deps.which('agent-tunnel');
   if (onPath) return { kind: 'path', prefix: [onPath], env: { ...deps.env } };
   const npx = deps.platform === 'win32' ? 'npx.cmd' : 'npx';
@@ -305,7 +326,7 @@ export function readAgentFiles(deps: Pick<ComputerDeps, 'readFile'>, home: strin
 
 export async function readLocalComputer(deps: ComputerDeps, hostApi: string | null): Promise<LocalComputer> {
   const home = agentHome(deps);
-  const desktop = desktopAgent(deps);
+  const desktop = desktopAgent(deps) ?? kortixAgent(deps);
   const onPath = desktop ? null : deps.which('agent-tunnel');
   const runner: AgentRunner | null = desktop ?? (onPath ? { kind: 'path', prefix: [onPath], env: { ...deps.env } } : null);
   const files = readAgentFiles(deps, home);
@@ -609,12 +630,14 @@ export function readAccessRequest(
 export async function connectThisComputer(
   deps: ComputerDeps,
   apiBase: string,
-  opts: { json?: boolean; say?: (text: string) => void } = {},
+  /** `reauth`: pair again although a credential is saved (Kortix stopped accepting it). */
+  opts: { json?: boolean; reauth?: boolean; say?: (text: string) => void } = {},
 ): Promise<{ code: number; error: string | null }> {
   if (deps.inSession) return { code: 2, error: IN_SESSION };
   const runner = agentRunner(deps);
   opts.say?.(CONNECT_INTRO);
-  const result = await deps.run(connectArgv(runner, apiBase, opts.json === true), {
+  const argv = [...connectArgv(runner, apiBase, opts.json === true), ...(opts.reauth ? ['--reauth'] : [])];
+  const result = await deps.run(argv, {
     env: runner.env,
     inherit: true,
   });
@@ -676,14 +699,24 @@ export async function runComputer(argv: string[], deps: ComputerDeps = defaultDe
     return fail(sub ? `Unknown subcommand "${sub}". Run \`kortix computer --help\`.` : 'Pass a subcommand. Run `kortix computer --help`.');
   }
 
-  let mode: AccessMode | null = null;
+  // `access` takes the agent's own words, so every hint the agent prints runs
+  // as printed: a mode, `--allow-for <minutes>`, `--revoke`, `--deny`.
+  let accessArgs: string[] = [];
   if (sub === 'access') {
-    const value = rest.shift();
-    if (!value || !(ACCESS_MODES as readonly string[]).includes(value)) {
-      return fail('Pass ask, always or off. Example: kortix computer access ask');
+    accessArgs = rest.splice(0);
+    const valid = accessArgs.every((arg, index) =>
+      (ACCESS_MODES as readonly string[]).includes(arg) && index === 0
+        ? true
+        : arg === '--revoke' || arg === '--deny' || arg === '--allow-for'
+          ? true
+          : accessArgs[index - 1] === '--allow-for' && /^\d+$/.test(arg),
+    );
+    if (accessArgs.length === 0 || !valid) {
+      return fail('Pass ask, always or off. Or pass --allow-for <minutes>, --revoke or --deny. Example: kortix computer access ask');
     }
-    mode = value as AccessMode;
   }
+  let reauth = false;
+  if (sub === 'connect') reauth = takeFlagBool(rest, ['--reauth']);
   if (rest.length > 0) return fail(`Unexpected argument "${rest[0]}". Run \`kortix computer --help\`.`);
   if (deps.inSession) return fail(IN_SESSION);
 
@@ -692,6 +725,7 @@ export async function runComputer(argv: string[], deps: ComputerDeps = defaultDe
     if (!auth?.api_base) return fail('Not logged in. Run `kortix login`, then `kortix computer connect`.');
     const result = await connectThisComputer(deps, auth.api_base, {
       json,
+      reauth,
       ...(json ? {} : { say: (text: string) => void process.stdout.write(text) }),
     });
     return result.error ? fail(result.error) : result.code;
@@ -700,7 +734,7 @@ export async function runComputer(argv: string[], deps: ComputerDeps = defaultDe
   const runner = agentRunner(deps);
   let cmd: string[];
   if (sub === 'access') {
-    cmd = [...runner.prefix, 'access', mode!, ...(json ? ['--json'] : [])];
+    cmd = [...runner.prefix, 'access', ...accessArgs, ...(json ? ['--json'] : [])];
   } else {
     cmd = [...runner.prefix, 'logout', ...(json ? ['--json'] : [])];
   }
