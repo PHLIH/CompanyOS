@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChatCircleIcon as ChatCircle, XIcon as X } from '@phosphor-icons/react';
+import type { ChangeRequestReplyAnchor } from '@kortix/sdk';
 import { useTranslations } from '../../i18n';
 import { Button } from '../../primitives/button';
 import Loading from '../../primitives/loading';
@@ -57,9 +58,28 @@ export function useOutputComments() {
   );
   const remove = useCallback((id: string) => setComments((list) => list.filter((c) => c.id !== id)), []);
   const clear = useCallback(() => setComments([]), []);
-  return { comments, add, update, remove, clear, focusId, setFocusId };
+  /** Puts drafts back (a send that failed), ahead of any added since. */
+  const restore = useCallback(
+    (drafts: OutputComment[]) =>
+      setComments((list) =>
+        [...drafts, ...list.filter((c) => !drafts.some((d) => d.id === c.id))].slice(0, MAX_COMMENTS),
+      ),
+    [],
+  );
+  return { comments, add, update, remove, clear, restore, focusId, setFocusId };
 }
 export type OutputCommentsState = ReturnType<typeof useOutputComments>;
+
+/**
+ * The drafts as one reply's anchors: notes only (an empty draft is not sent),
+ * at most 20, each note cut to the API's 500 characters.
+ */
+export function commentAnchors(comments: readonly OutputComment[]): ChangeRequestReplyAnchor[] {
+  return comments
+    .filter((c) => c.note.trim())
+    .slice(0, MAX_COMMENTS)
+    .map((c) => ({ path: c.path, ...c.anchor, note: c.note.trim().slice(0, 500) }));
+}
 
 /** The anchor as the rail reads it: "Page 3", "Slide 2", "Week 1, cell B4", "Line 8". */
 export function anchorLabel(
@@ -150,7 +170,10 @@ export function CommentPins({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => setTick((n) => n + 1));
     };
-    content.addEventListener('scroll', redraw, { capture: true, passive: true });
+    content.addEventListener('scroll', redraw, {
+      capture: true,
+      passive: true,
+    });
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(redraw);
     observer?.observe(content);
     return () => {
@@ -200,9 +223,10 @@ export function CommentModeButton({ active, onToggle }: { active: boolean; onTog
       aria-pressed={active}
       data-testid="comment-mode"
       onClick={onToggle}
-      className={cn('gap-1.5 active:scale-[0.96]', active && 'bg-active text-foreground')}
+      // On: the mode is a state, so it takes the state hue until it is turned off.
+      className={cn(active && 'bg-kortix-blue/15 text-kortix-blue hover:bg-kortix-blue/15')}
     >
-      <ChatCircle className="size-3.5 shrink-0" />
+      <ChatCircle />
       {t('mode')}
     </Button>
   );
@@ -231,7 +255,11 @@ export function CommentRail({
   }, [focusId, setFocusId]);
   const translate = (key: string, values?: Record<string, string | number>) => t(key as never, values as never);
   return (
-    <aside data-testid="comment-rail" aria-label={t('title')} className="bg-background flex w-80 shrink-0 flex-col border-l">
+    <aside
+      data-testid="comment-rail"
+      aria-label={t('title')}
+      className="bg-background flex w-80 shrink-0 flex-col border-l"
+    >
       <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
         <h2 className="text-foreground text-sm font-medium">{t('title')}</h2>
         {comments.length > 0 ? (
@@ -293,19 +321,22 @@ export function CommentRail({
           </ol>
         )}
       </div>
-      <div className="shrink-0 border-t p-3">
-        <Button
-          type="button"
-          className="w-full"
-          size="sm"
-          data-testid="comments-send"
-          disabled={ready.length === 0 || sending}
-          onClick={onSend}
-        >
-          {sending ? <Loading className="size-3.5 shrink-0" /> : null}
-          {t('send', { count: ready.length })}
-        </Button>
-      </div>
+      {/* Progressive: Send appears once there is something to send. */}
+      {comments.length > 0 ? (
+        <div className="shrink-0 border-t p-3">
+          <Button
+            type="button"
+            className="w-full"
+            size="sm"
+            data-testid="comments-send"
+            disabled={ready.length === 0 || sending}
+            onClick={onSend}
+          >
+            {sending ? <Loading className="size-3.5 shrink-0" /> : null}
+            {t('send', { count: ready.length })}
+          </Button>
+        </div>
+      ) : null}
     </aside>
   );
 }

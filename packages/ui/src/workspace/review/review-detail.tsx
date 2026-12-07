@@ -75,9 +75,9 @@ import { riskBlockerLine, riskReasonLines } from './risk-copy';
 import { changeRequestMergeFacts, mergeNote } from './undo-copy';
 import { readMergeError } from './merge-failure';
 import { DismissReasonPopover } from './dismiss-reason-popover';
-import { useOutputComments } from './output-comments';
+import { commentAnchors, useOutputComments } from './output-comments';
 import { ReviewChoices } from './review-choices';
-import { ReviewComposer } from './review-composer';
+import { KeyCap, ReviewComposer } from './review-composer';
 import { RiskMenu, type SettableRisk } from './risk-menu';
 import { canReplyOn, changeChoices, isMergeChoice, riskRefusalKey } from './review-v2';
 import {
@@ -128,6 +128,8 @@ export interface PaneHandle {
   compose: (mode: ChangeRequestReplyMode) => void;
   dismiss: () => void;
   choose: (index: number) => void;
+  /** The pane's Merge, as its button would. False when Merge cannot run now. */
+  merge: () => boolean;
 }
 
 /** A muted bordered panel — the friendly content surface. */
@@ -471,7 +473,6 @@ function LazyChangeFiles({
 interface ChangeTalk {
   choices: { label: string; recommended: boolean }[];
   onChoose: (index: number) => void;
-  busyChoice: number | null;
   /** Comments on outputs can be sent: the change has a session to reply to. */
   canComment: boolean;
   sendComments: (anchors: ChangeRequestReplyAnchor[]) => Promise<unknown>;
@@ -495,20 +496,17 @@ function ChangeBody({
   const [sendingComments, setSendingComments] = useState(false);
   const sendComments = () => {
     if (!talk) return;
-    const anchors = comments.comments
-      .filter((c) => c.note.trim())
-      .slice(0, 20)
-      .map((c) => ({ path: c.path, ...c.anchor, note: c.note.trim().slice(0, 500) }));
+    const anchors = commentAnchors(comments.comments);
     if (anchors.length === 0) return;
+    // Optimistic: the drafts leave the rail now and come back if the send fails.
+    const drafts = comments.comments;
+    comments.clear();
     setSendingComments(true);
     talk
       .sendComments(anchors)
       .then(
-        () => {
-          comments.clear();
-          successToast(tComments('sent', { count: anchors.length }));
-        },
-        () => undefined,
+        () => successToast(tComments('sent', { count: anchors.length })),
+        () => comments.restore(drafts),
       )
       .finally(() => setSendingComments(false));
   };
@@ -567,7 +565,7 @@ function ChangeBody({
       ) : null}
 
       {talk && talk.choices.length > 0 ? (
-        <ReviewChoices choices={talk.choices} onChoose={talk.onChoose} busyIndex={talk.busyChoice} />
+        <ReviewChoices choices={talk.choices} onChoose={talk.onChoose} />
       ) : null}
 
       {requested.length > 0 && (
@@ -666,7 +664,7 @@ function ChangeBody({
           {verification.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               {verification.map((v) => (
-                <Badge key={v.label} variant={VERIFICATION_BADGE[v.tone]} size="sm">
+                <Badge key={v.label} variant={VERIFICATION_BADGE[v.tone]}>
                   {v.label}
                 </Badge>
               ))}
@@ -1165,7 +1163,6 @@ function ActionBar({
   actions,
   onBack,
   conflicts,
-  checkingConflicts,
   nothingToMerge,
   composing,
   setComposing,
@@ -1177,7 +1174,6 @@ function ActionBar({
   actions: ReviewActions;
   onBack: () => void;
   conflicts: string[];
-  checkingConflicts: boolean;
   /** The change is already in its base: a merge would be refused. */
   nothingToMerge: boolean;
   composing: boolean;
@@ -1271,15 +1267,20 @@ function ActionBar({
         <Button
           size="sm"
           // Ready to merge reads as success. Only high risk keeps the brake.
-          variant={item.risk === 'high' ? 'danger' : checkingConflicts ? 'warning' : 'success'}
-          disabled={checkingConflicts || nothingToMerge}
+          // The conflict check does not hold Merge: the server checks again and
+          // a conflict comes back as "Solve with agent" (latency, not safety).
+          variant={item.risk === 'high' ? 'danger' : 'success'}
+          disabled={nothingToMerge}
+          aria-keyshortcuts={item.kind === 'change' ? 'M' : undefined}
           onClick={() => {
             actions.resolve(item.id, 'approved', `${item.primaryAction} · done`);
             onBack();
           }}
         >
-          {checkingConflicts ? <Loading className="size-3.5 shrink-0" /> : null}
-          {checkingConflicts ? tI18nComplete.raw('textec963ffc911b') : item.primaryAction}
+          {item.primaryAction}
+          {item.kind === 'change' ? (
+            <KeyCap className="bg-background/20 text-current">M</KeyCap>
+          ) : null}
         </Button>
       )}
     </div>
@@ -1362,6 +1363,7 @@ function ChangeOverflowMenu({
     <DismissReasonPopover
       open={dismiss.open}
       onOpenChange={dismiss.setOpen}
+      returnFocus={() => document.querySelector<HTMLElement>('[data-testid="change-overflow"]')?.focus()}
       onDismiss={(input) => {
         dismiss.setOpen(false);
         actions.dismissChange?.(item, input);
@@ -1503,12 +1505,10 @@ function ChangeProperties({
   item,
   mergeLine,
   onSetRisk,
-  riskBusy = false,
 }: {
   item: Extract<ReviewItem, { kind: 'change' }>;
   mergeLine: string | null;
   onSetRisk?: (level: SettableRisk) => void;
-  riskBusy?: boolean;
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
@@ -1549,7 +1549,7 @@ function ChangeProperties({
         )}
         {label}
       </span>
-      <RiskMenu item={item} onSetRisk={onSetRisk} busy={riskBusy} />
+      <RiskMenu item={item} onSetRisk={onSetRisk} />
       {fullTime ? (
         <Hint label={fullTime} side="bottom" align="start" sideOffset={6} alignOffset={0}>
           <time
@@ -1746,18 +1746,19 @@ export function ReviewDetail({
   const [noSession, setNoSession] = useState(false);
   const [sent, setSent] = useState(false);
   const [composerRequest, setComposerRequest] = useState<{ mode: ChangeRequestReplyMode; seq: number } | null>(null);
-  const [busyChoice, setBusyChoice] = useState<number | null>(null);
-  const [riskBusy, setRiskBusy] = useState(false);
+  // The level picked in the risk menu, shown before the server answers.
+  const [pendingRisk, setPendingRisk] = useState<SettableRisk | null>(null);
   const [dismissOpen, setDismissOpen] = useState(false);
   const replyAvailable = Boolean(change && actions.reply && canReplyOn(item) && !noSession);
   const canAskChanges = Boolean(change && actions.allows(item, 'changes'));
   const choices = changeChoices(item);
-  const checkingConflicts = Boolean(crId) && mergePreview.isLoading;
   const nothingToMerge = Boolean(crId) && mergePreview.data?.is_up_to_date === true;
 
   const sendReply = useCallback(
     async (mode: ChangeRequestReplyMode, text: string, anchors?: ChangeRequestReplyAnchor[]) => {
       if (!change || !actions.reply) throw new Error('No reply path');
+      // Optimistic: the sent line shows on the click frame.
+      setSent(true);
       try {
         await actions.reply(change, {
           mode,
@@ -1767,6 +1768,7 @@ export function ReviewDetail({
         });
         setSent(true);
       } catch (error) {
+        setSent(false);
         const { code } = readMergeError(error);
         if (code === 'CR_NO_SESSION') {
           setNoSession(true);
@@ -1783,7 +1785,7 @@ export function ReviewDetail({
   );
 
   const merge = () => {
-    if (!actions.allows(item, 'approve') || checkingConflicts || nothingToMerge || conflicts.length > 0) return false;
+    if (!actions.allows(item, 'approve') || nothingToMerge || conflicts.length > 0) return false;
     actions.resolve(item.id, 'approved', `${item.primaryAction} · done`);
     onResolved();
     return true;
@@ -1791,16 +1793,13 @@ export function ReviewDetail({
 
   const choose = (index: number) => {
     const choice = choices[index];
-    if (!choice || busyChoice !== null) return;
+    if (!choice) return;
     if (isMergeChoice(choice.label)) {
       if (!merge()) infoToast(tV2('choices.cannotMerge'));
       return;
     }
     if (replyAvailable && canAskChanges) {
-      setBusyChoice(index);
-      void sendReply('changes', choice.label)
-        .catch(() => undefined)
-        .finally(() => setBusyChoice(null));
+      void sendReply('changes', choice.label).catch(() => undefined);
       return;
     }
     if (!canAskChanges) return;
@@ -1812,20 +1811,29 @@ export function ReviewDetail({
   const setRisk =
     change && actions.setRisk && change.status === 'needs_you' && actions.allows(change, 'approve')
       ? (level: SettableRisk) => {
-          setRiskBusy(true);
-          void Promise.resolve(actions.setRisk?.(change, level))
-            .then(
-              () => successToast(tV2('risk.set', { level: tV2(`risk.level.${level}`) })),
-              (error: unknown) => {
-                const { code, data } = readMergeError(error);
-                if (code === 'CR_RISK_OVERRIDE_REFUSED') infoToast(tV2(riskRefusalKey(data.reason)));
-                else if (code === 'CR_HEAD_MOVED') infoToast(tV2('riskRefused.headMoved'));
-                else errorToast(tV2('riskRefused.generic'));
-              },
-            )
-            .finally(() => setRiskBusy(false));
+          // Optimistic: the chip shows the new level now; a refusal puts the old one back.
+          setPendingRisk(level);
+          void Promise.resolve(actions.setRisk?.(change, level)).then(
+            // The refetched item carries the level from here on.
+            () => setPendingRisk(null),
+            (error: unknown) => {
+              setPendingRisk(null);
+              const { code, data } = readMergeError(error);
+              if (code === 'CR_RISK_OVERRIDE_REFUSED') infoToast(tV2(riskRefusalKey(data.reason)));
+              else if (code === 'CR_HEAD_MOVED') infoToast(tV2('riskRefused.headMoved'));
+              else errorToast(tV2('riskRefused.generic'));
+            },
+          );
         }
       : undefined;
+  const shownChange: typeof change =
+    change && pendingRisk
+      ? {
+          ...change,
+          risk: pendingRisk,
+          detail: { ...change.detail, riskOverride: { ...change.detail.riskOverride, level: pendingRisk } },
+        }
+      : change;
 
   // The inbox's keys, called from its keydown handler.
   const requestSeq = useRef(0);
@@ -1837,13 +1845,13 @@ export function ReviewDetail({
     },
     dismiss: () => setDismissOpen(true),
     choose,
+    merge,
   }));
 
   const talk: ChangeTalk | undefined = change
     ? {
         choices,
         onChoose: choose,
-        busyChoice,
         canComment: replyAvailable && canAskChanges,
         sendComments: (anchors) =>
           sendReply('changes', tV2('comments.requestText', { count: anchors.length }), anchors),
@@ -1880,7 +1888,7 @@ export function ReviewDetail({
             <span className="text-muted-foreground truncate text-sm">
               {reviewKindLabel(item.kind, tI18nComplete)}
             </span>
-            <Badge variant={STATUS_META[item.status].badge} size="sm" className="shrink-0">
+            <Badge variant={STATUS_META[item.status].badge}>
               {reviewStatusLabel(item.status, tI18nComplete)}
             </Badge>
           </div>
@@ -1891,7 +1899,6 @@ export function ReviewDetail({
             actions={actions}
             onBack={onResolved}
             conflicts={conflicts}
-            checkingConflicts={checkingConflicts}
             nothingToMerge={nothingToMerge}
             composing={composing}
             setComposing={setComposing}
@@ -1917,7 +1924,7 @@ export function ReviewDetail({
               {change.detail.outcomeSummary && change.detail.outcomeSummary !== change.title ? (
                 <p className="text-muted-foreground text-sm text-pretty">{change.title}</p>
               ) : null}
-              <ChangeProperties item={change} mergeLine={merged} onSetRisk={setRisk} riskBusy={riskBusy} />
+              <ChangeProperties item={shownChange ?? change} mergeLine={merged} onSetRisk={setRisk} />
             </>
           ) : (
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">

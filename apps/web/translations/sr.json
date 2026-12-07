@@ -22189,13 +22189,7 @@
         "label": "Ниво ризика",
         "setBy": "Поставио/ла {name}",
         "setByPerson": "Поставила особа",
-        "computed": "Kortix га је оценио као {level}.",
-        "set": "Ризик постављен на {level}",
-        "level": {
-          "low": "низак",
-          "medium": "средњи",
-          "high": "висок"
-        }
+        "computed": "Kortix га је оценио као {level}."
       },
       "riskRefused": {
         "notRated": "Kortix још није оценио ову промену. Покушај поново за тренутак.",
@@ -22213,8 +22207,6 @@
           "not_wanted": "Није потребно"
         },
         "note": "Додај белешку (опционо)",
-        "enterWithReason": "Enter одбацује са овим разлогом",
-        "enterWithoutReason": "Enter одбацује без разлога",
         "confirm": "Одбаци"
       },
       "comments": {
@@ -22233,6 +22225,15 @@
         "cell": "Ћелија {cell}",
         "line": "Ред {n}",
         "file": "Цела датотека"
+      },
+      "help": {
+        "openChange": "У отвореној измени",
+        "merge": "Спој",
+        "ask": "Питај",
+        "changes": "Затражи измене",
+        "dismiss": "Одбаци",
+        "choose": "Изабери опцију",
+        "close": "Затвори"
       }
     },
     "reviewOutcome": {

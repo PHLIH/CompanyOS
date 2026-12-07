@@ -22189,13 +22189,7 @@
         "label": "风险级别",
         "setBy": "由 {name} 设置",
         "setByPerson": "由某人设置",
-        "computed": "Kortix 评为{level}风险。",
-        "set": "风险已设为{level}",
-        "level": {
-          "low": "低",
-          "medium": "中",
-          "high": "高"
-        }
+        "computed": "Kortix 评为{level}风险。"
       },
       "riskRefused": {
         "notRated": "Kortix 尚未评估此变更。请稍后重试。",
@@ -22213,8 +22207,6 @@
           "not_wanted": "不需要"
         },
         "note": "添加备注（可选）",
-        "enterWithReason": "按 Enter 以此原因忽略",
-        "enterWithoutReason": "按 Enter 不附原因忽略",
         "confirm": "忽略"
       },
       "comments": {
@@ -22233,6 +22225,15 @@
         "cell": "单元格 {cell}",
         "line": "第 {n} 行",
         "file": "整个文件"
+      },
+      "help": {
+        "openChange": "在打开的变更中",
+        "merge": "合并",
+        "ask": "提问",
+        "changes": "请求修改",
+        "dismiss": "忽略",
+        "choose": "选择一个选项",
+        "close": "关闭"
       }
     },
     "reviewOutcome": {

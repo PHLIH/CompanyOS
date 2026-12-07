@@ -20,6 +20,7 @@ import { useChangeRequestRecovery } from '../../../files/project/hooks/use-chang
 import {
   invalidateAfterChangeRequestWrite,
   useMergeChangeRequest,
+  usePrefetchChangeRequest,
   useReopenChangeRequest,
   useRequestChangesOnChangeRequest,
 } from '../../../files/project/hooks/use-change-requests';
@@ -129,13 +130,13 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
   const rows = useMemo(() => reviewItemsOf(data), [data]);
   // Every page's low-risk total, from the first page's answer (Needs you only).
   const lowRiskReadyTotal = segment === 'needs_you' ? data?.pages[0]?.low_risk_ready_total : undefined;
-  // The receipt: what auto-merge merged in the last 24 hours. Done is sorted
-  // by decision time, newest first, so its first page holds them.
-  const automation = useFeatureFlag(projectId, 'review_automation').enabled;
+  // The receipt: what auto-merge merged in the last 24 hours
+  // (`merged_automatically`). Done is sorted by decision time, newest first,
+  // so its first page holds them. Kept while it refetches.
   const doneRecent = useQuery({
     queryKey: [...qk.project.reviewItemsScope(projectId), 'auto-merged-recent'],
     queryFn: () => listReviewItems(projectId, { segment: 'done', limit: 100 }),
-    enabled: Boolean(projectId) && automation,
+    enabled: Boolean(projectId),
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
@@ -221,6 +222,8 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
   }, [warmKey, router]);
 
   const refreshInbox = () => invalidateReviewInbox(qc, projectId);
+  // Hover or focus on a row: the pane's change, diff and merge check load before the click.
+  const prefetchChange = usePrefetchChangeRequest();
 
   function recoverChange(
     item: Extract<(typeof items)[number], { kind: 'change' }>,
@@ -522,6 +525,10 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
       lowRiskReadyTotal={lowRiskReadyTotal}
       listLowRiskReady={listLowRiskReady}
       autoMergedToday={autoMergedToday}
+      onPrefetch={(item) => {
+        const crId = crChangeRequestId(item.id);
+        if (crId) prefetchChange(crId, { mergePreview: item.status === 'needs_you' });
+      }}
       onReply={async (id, input) => {
         const crId = crChangeRequestId(id);
         if (!crId) throw new Error('Not a change request');

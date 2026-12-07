@@ -2207,7 +2207,7 @@
       "message": "Il workspace è cambiato dopo l’avvio di questa sessione. Aggiornala per continuare a lavorare sull’ultima versione.",
       "update": "Aggiorna all’ultima versione",
       "updating": "Aggiornamento…",
-      "dismiss": "Ignora",
+      "dismiss": "Scarta",
       "updateHint": "Chiede all’agente di aggiornare questa sessione",
       "updateSent": "Aggiornamento avviato in questa sessione",
       "updateFailed": "Impossibile inviare il prompt di aggiornamento."
@@ -3798,7 +3798,7 @@
       "promptPush": "Ricevi notifiche quando Kortix è chiuso",
       "promptBackground": "Ricevi notifiche quando Kortix è in background",
       "turnOn": "Attiva",
-      "dismiss": "Ignora",
+      "dismiss": "Scarta",
       "settings": "Impostazioni delle notifiche",
       "emailOptIn": "L'email è disattivata per la maggior parte dei tipi finché non la attivi."
     },
@@ -21898,7 +21898,7 @@
       "send": "Invia risposta",
       "approve": "Approva",
       "deny": "Nega",
-      "dismiss": "Ignora",
+      "dismiss": "Scarta",
       "undo": "Annulla",
       "allowSession": "Consenti {tool} per la sessione",
       "typeAnswer": "Oppure scrivi la tua risposta",
@@ -21926,7 +21926,7 @@
     "reviewBulk": {
       "approve": "Approva",
       "deny": "Nega",
-      "dismiss": "Ignora",
+      "dismiss": "Scarta",
       "selectRow": "Seleziona {title}",
       "limitNote": "Fino a {count} alla volta",
       "approving": "Approvazione di {count}…",
@@ -22082,7 +22082,7 @@
       "close": "Chiudi",
       "approve": "Approva",
       "deny": "Nega",
-      "dismiss": "Ignora",
+      "dismiss": "Scarta",
       "yes": "Sì",
       "no": "No",
       "skip": "Salta",
@@ -22149,7 +22149,7 @@
         "reconnect": "Riconnetti",
         "repositorySettings": "Apri le impostazioni del repository",
         "tryAgain": "Riprova",
-        "dismiss": "Ignora",
+        "dismiss": "Scarta",
         "open": "Apri"
       }
     },
@@ -22189,13 +22189,7 @@
         "label": "Livello di rischio",
         "setBy": "Impostato da {name}",
         "setByPerson": "Impostato da una persona",
-        "computed": "Kortix lo ha valutato {level}.",
-        "set": "Rischio impostato su {level}",
-        "level": {
-          "low": "basso",
-          "medium": "medio",
-          "high": "alto"
-        }
+        "computed": "Kortix lo ha valutato {level}."
       },
       "riskRefused": {
         "notRated": "Kortix non ha ancora valutato questa modifica. Riprova tra poco.",
@@ -22213,8 +22207,6 @@
           "not_wanted": "Non voluta"
         },
         "note": "Aggiungi una nota (facoltativa)",
-        "enterWithReason": "Invio scarta con questo motivo",
-        "enterWithoutReason": "Invio scarta senza motivo",
         "confirm": "Scarta"
       },
       "comments": {
@@ -22233,6 +22225,15 @@
         "cell": "Cella {cell}",
         "line": "Riga {n}",
         "file": "Intero file"
+      },
+      "help": {
+        "openChange": "In una modifica aperta",
+        "merge": "Unisci",
+        "ask": "Chiedi",
+        "changes": "Chiedi modifiche",
+        "dismiss": "Scarta",
+        "choose": "Scegli un'opzione",
+        "close": "Chiudi"
       }
     },
     "reviewOutcome": {
@@ -22243,7 +22244,7 @@
       "review": "Rivedi",
       "moreActions": "Altre azioni",
       "openSession": "Apri sessione",
-      "dismiss": "Ignora",
+      "dismiss": "Scarta",
       "dismissHint": "Chiudi senza unire. Puoi riaprirla.",
       "status": {
         "open": "Aperta",

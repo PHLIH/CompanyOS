@@ -22189,13 +22189,7 @@
         "label": "リスクレベル",
         "setBy": "{name} が設定",
         "setByPerson": "人が設定",
-        "computed": "Kortix の評価は{level}です。",
-        "set": "リスクを{level}に設定しました",
-        "level": {
-          "low": "低",
-          "medium": "中",
-          "high": "高"
-        }
+        "computed": "Kortix の評価は{level}です。"
       },
       "riskRefused": {
         "notRated": "Kortix はまだこの変更を評価していません。少し待ってからもう一度お試しください。",
@@ -22213,8 +22207,6 @@
           "not_wanted": "不要"
         },
         "note": "メモを追加（任意）",
-        "enterWithReason": "Enter でこの理由で却下",
-        "enterWithoutReason": "Enter で理由なしに却下",
         "confirm": "却下"
       },
       "comments": {
@@ -22233,6 +22225,15 @@
         "cell": "セル {cell}",
         "line": "{n} 行目",
         "file": "ファイル全体"
+      },
+      "help": {
+        "openChange": "開いている変更で",
+        "merge": "マージ",
+        "ask": "質問",
+        "changes": "変更を依頼",
+        "dismiss": "却下",
+        "choose": "選択肢を選ぶ",
+        "close": "閉じる"
       }
     },
     "reviewOutcome": {

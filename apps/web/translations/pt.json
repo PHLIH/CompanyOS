@@ -22189,13 +22189,7 @@
         "label": "Nível de risco",
         "setBy": "Definido por {name}",
         "setByPerson": "Definido por uma pessoa",
-        "computed": "O Kortix o classificou como {level}.",
-        "set": "Risco definido como {level}",
-        "level": {
-          "low": "baixo",
-          "medium": "médio",
-          "high": "alto"
-        }
+        "computed": "O Kortix o classificou como {level}."
       },
       "riskRefused": {
         "notRated": "O Kortix ainda não classificou esta alteração. Tente novamente em instantes.",
@@ -22213,8 +22207,6 @@
           "not_wanted": "Não desejada"
         },
         "note": "Adicionar uma nota (opcional)",
-        "enterWithReason": "Enter descarta com este motivo",
-        "enterWithoutReason": "Enter descarta sem motivo",
         "confirm": "Descartar"
       },
       "comments": {
@@ -22233,6 +22225,15 @@
         "cell": "Célula {cell}",
         "line": "Linha {n}",
         "file": "Arquivo inteiro"
+      },
+      "help": {
+        "openChange": "Numa alteração aberta",
+        "merge": "Mesclar",
+        "ask": "Perguntar",
+        "changes": "Pedir alterações",
+        "dismiss": "Descartar",
+        "choose": "Escolher uma opção",
+        "close": "Fechar"
       }
     },
     "reviewOutcome": {

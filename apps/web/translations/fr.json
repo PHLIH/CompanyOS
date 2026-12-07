@@ -2207,7 +2207,7 @@
       "message": "L’espace de travail a changé depuis le début de cette session. Mettez-la à jour pour continuer sur la dernière version.",
       "update": "Mettre à jour",
       "updating": "Mise à jour…",
-      "dismiss": "Ignorer",
+      "dismiss": "Rejeter",
       "updateHint": "Demande à l’agent de mettre à jour cette session",
       "updateSent": "Mise à jour lancée dans cette session",
       "updateFailed": "Impossible d’envoyer le prompt de mise à jour."
@@ -3798,7 +3798,7 @@
       "promptPush": "Être notifié quand Kortix est fermé",
       "promptBackground": "Être notifié quand Kortix est en arrière-plan",
       "turnOn": "Activer",
-      "dismiss": "Ignorer",
+      "dismiss": "Rejeter",
       "settings": "Paramètres de notification",
       "emailOptIn": "L'e-mail est désactivé pour la plupart des types jusqu'à ce que vous l'activiez."
     },
@@ -21898,7 +21898,7 @@
       "send": "Envoyer la réponse",
       "approve": "Approuver",
       "deny": "Refuser",
-      "dismiss": "Ignorer",
+      "dismiss": "Rejeter",
       "undo": "Annuler",
       "allowSession": "Autoriser {tool} pour la session",
       "typeAnswer": "Ou saisissez votre réponse",
@@ -21926,7 +21926,7 @@
     "reviewBulk": {
       "approve": "Approuver",
       "deny": "Refuser",
-      "dismiss": "Ignorer",
+      "dismiss": "Rejeter",
       "selectRow": "Sélectionner {title}",
       "limitNote": "Jusqu'à {count} à la fois",
       "approving": "Approbation de {count}…",
@@ -22082,7 +22082,7 @@
       "close": "Fermer",
       "approve": "Approuver",
       "deny": "Refuser",
-      "dismiss": "Ignorer",
+      "dismiss": "Rejeter",
       "yes": "Oui",
       "no": "Non",
       "skip": "Passer",
@@ -22149,7 +22149,7 @@
         "reconnect": "Reconnecter",
         "repositorySettings": "Ouvrir les réglages du dépôt",
         "tryAgain": "Réessayer",
-        "dismiss": "Ignorer",
+        "dismiss": "Rejeter",
         "open": "Ouvrir"
       }
     },
@@ -22189,13 +22189,7 @@
         "label": "Niveau de risque",
         "setBy": "Défini par {name}",
         "setByPerson": "Défini par une personne",
-        "computed": "Kortix l’a évalué {level}.",
-        "set": "Risque défini sur {level}",
-        "level": {
-          "low": "faible",
-          "medium": "moyen",
-          "high": "élevé"
-        }
+        "computed": "Kortix l’a évalué {level}."
       },
       "riskRefused": {
         "notRated": "Kortix n’a pas encore évalué cette modification. Réessayez dans un instant.",
@@ -22213,8 +22207,6 @@
           "not_wanted": "Pas voulue"
         },
         "note": "Ajouter une note (facultatif)",
-        "enterWithReason": "Entrée rejette avec ce motif",
-        "enterWithoutReason": "Entrée rejette sans motif",
         "confirm": "Rejeter"
       },
       "comments": {
@@ -22233,6 +22225,15 @@
         "cell": "Cellule {cell}",
         "line": "Ligne {n}",
         "file": "Fichier entier"
+      },
+      "help": {
+        "openChange": "Dans une modification ouverte",
+        "merge": "Fusionner",
+        "ask": "Demander",
+        "changes": "Demander des modifications",
+        "dismiss": "Rejeter",
+        "choose": "Choisir une option",
+        "close": "Fermer"
       }
     },
     "reviewOutcome": {
@@ -22243,7 +22244,7 @@
       "review": "Examiner",
       "moreActions": "Plus d’actions",
       "openSession": "Ouvrir la session",
-      "dismiss": "Ignorer",
+      "dismiss": "Rejeter",
       "dismissHint": "Fermer sans fusionner. Vous pourrez le rouvrir.",
       "status": {
         "open": "Ouvert",

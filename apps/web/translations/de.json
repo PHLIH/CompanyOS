@@ -22189,13 +22189,7 @@
         "label": "Risikostufe",
         "setBy": "Festgelegt von {name}",
         "setByPerson": "Von einer Person festgelegt",
-        "computed": "Kortix hat es als {level} eingestuft.",
-        "set": "Risiko auf {level} gesetzt",
-        "level": {
-          "low": "niedrig",
-          "medium": "mittel",
-          "high": "hoch"
-        }
+        "computed": "Kortix hat es als {level} eingestuft."
       },
       "riskRefused": {
         "notRated": "Kortix hat diese Änderung noch nicht bewertet. Versuche es gleich erneut.",
@@ -22213,8 +22207,6 @@
           "not_wanted": "Nicht gewünscht"
         },
         "note": "Notiz hinzufügen (optional)",
-        "enterWithReason": "Enter verwirft mit diesem Grund",
-        "enterWithoutReason": "Enter verwirft ohne Grund",
         "confirm": "Verwerfen"
       },
       "comments": {
@@ -22233,6 +22225,15 @@
         "cell": "Zelle {cell}",
         "line": "Zeile {n}",
         "file": "Ganze Datei"
+      },
+      "help": {
+        "openChange": "In einer offenen Änderung",
+        "merge": "Zusammenführen",
+        "ask": "Fragen",
+        "changes": "Änderungen anfordern",
+        "dismiss": "Verwerfen",
+        "choose": "Option wählen",
+        "close": "Schließen"
       }
     },
     "reviewOutcome": {

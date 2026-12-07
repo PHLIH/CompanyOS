@@ -152,7 +152,7 @@ export function usePrefetchChangeRequest() {
   const qc = useQueryClient();
   const ctx = useProjectContext();
   const projectId = ctx?.projectId ?? '';
-  return (crId: string) => {
+  return (crId: string, options?: { mergePreview?: boolean }) => {
     if (!projectId || !crId) return;
     void qc.prefetchQuery({
       queryKey: changeRequestKeys.detail(projectId, crId),
@@ -164,6 +164,14 @@ export function usePrefetchChangeRequest() {
       queryFn: () => fetchChangeRequestDiff(projectId, crId),
       staleTime: 10_000,
     });
+    // Review's Merge waits on this check: an open change asks for it too.
+    if (options?.mergePreview) {
+      void qc.prefetchQuery({
+        queryKey: changeRequestKeys.preview(projectId, crId),
+        queryFn: () => fetchChangeRequestMergePreview(projectId, crId),
+        staleTime: 10_000,
+      });
+    }
   };
 }
 

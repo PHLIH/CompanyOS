@@ -13,7 +13,6 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../primitives/dropdown-menu';
@@ -59,8 +58,7 @@ export function RiskMenu({
           {badge}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuLabel>{t('label')}</DropdownMenuLabel>
+      <DropdownMenuContent align="start">
         {LEVELS.map((level) => (
           <DropdownMenuCheckboxItem
             key={level}

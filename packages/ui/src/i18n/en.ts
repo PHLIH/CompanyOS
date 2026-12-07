@@ -7021,13 +7021,7 @@ const catalog = {
         "label": "Risk level",
         "setBy": "Set by {name}",
         "setByPerson": "Set by a person",
-        "computed": "Kortix rated it {level}.",
-        "set": "Risk set to {level}",
-        "level": {
-          "low": "low",
-          "medium": "medium",
-          "high": "high"
-        }
+        "computed": "Kortix rated it {level}."
       },
       "riskRefused": {
         "notRated": "Kortix has not rated this change yet. Try again in a moment.",
@@ -7045,8 +7039,6 @@ const catalog = {
           "not_wanted": "Not wanted"
         },
         "note": "Add a note (optional)",
-        "enterWithReason": "Enter dismisses with this reason",
-        "enterWithoutReason": "Enter dismisses without a reason",
         "confirm": "Dismiss"
       },
       "comments": {
@@ -7065,6 +7057,15 @@ const catalog = {
         "cell": "Cell {cell}",
         "line": "Line {n}",
         "file": "Whole file"
+      },
+      "help": {
+        "openChange": "In an open change",
+        "merge": "Merge",
+        "ask": "Ask",
+        "changes": "Ask for changes",
+        "dismiss": "Dismiss",
+        "choose": "Pick a choice",
+        "close": "Close"
       }
     },
     "reviewOutcome": {

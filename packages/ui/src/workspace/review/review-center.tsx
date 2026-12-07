@@ -277,6 +277,7 @@ function ItemRow({
   onAskChanges,
   onDismiss,
   onOpenSession,
+  onIntent,
   note,
   mergeNote,
   selection,
@@ -299,6 +300,8 @@ function ItemRow({
   onAskChanges?: () => void;
   onDismiss?: () => void;
   onOpenSession?: () => void;
+  /** Hover or focus: the person may open it next, so its pane data loads now. */
+  onIntent?: () => void;
   /** A one-line note that replaces the row's facts (a Merge all that skipped it). */
   note?: string;
   /** A merged change's line: "Merge undone", "Merged as part of #8", "Merged automatically · …". */
@@ -511,7 +514,10 @@ function ItemRow({
   return (
     <li
       data-idx={idx}
+      data-item-id={item.id}
       aria-current={active || undefined}
+      onPointerEnter={onIntent}
+      onFocus={onIntent}
       className={cn(
         'group',
         rowClass,
@@ -547,6 +553,16 @@ function ListSkeleton({ rows = 4 }: { rows?: number }) {
 
 function KeyboardHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const tHelp = useTranslations('hardcodedUi.reviewV2.help');
+  // The keys of an open change: its pane's actions.
+  const paneKeys = [
+    { keys: ['m'], label: tHelp('merge') },
+    { keys: ['a'], label: tHelp('ask') },
+    { keys: ['e'], label: tHelp('changes') },
+    { keys: ['d'], label: tHelp('dismiss') },
+    { keys: ['1', '2', '3'], label: tHelp('choose') },
+    { keys: ['Esc'], label: tHelp('close') },
+  ];
   const localized = localizeUiCatalog(SHORTCUTS, tI18nComplete, PRODUCT_CATALOG_TRANSLATION_KEYS);
   // `x` after `d`. Its label is the shared "Select" message, which the
   // generated catalog map does not list.
@@ -569,6 +585,21 @@ function KeyboardHelp({ open, onClose }: { open: boolean; onClose: () => void })
                 <span className="flex shrink-0 items-center gap-1">
                   {s.keys.map((k) => (
                     <Kbd key={k}>{k}</Kbd>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-foreground mt-6 mb-2 text-sm font-medium">{tHelp('openChange')}</p>
+          <ul className="space-y-2">
+            {paneKeys.map((s) => (
+              <li key={s.label} className="flex items-center justify-between gap-4">
+                <span className="text-muted-foreground text-sm">{s.label}</span>
+                <span className="flex shrink-0 items-center gap-1">
+                  {s.keys.map((k) => (
+                    <Kbd key={k} className={k.length > 1 ? 'w-auto' : undefined}>
+                      {k}
+                    </Kbd>
                   ))}
                 </span>
               </li>
@@ -685,6 +716,7 @@ export function ReviewCenter({
   autoMergedToday = 0,
   onReply,
   onSetRisk,
+  onPrefetch,
   onDismissChange,
 }: {
   /** Connected mode: every open low-risk change ready to merge, on every page (`low_risk_ready_total`). */
@@ -697,6 +729,8 @@ export function ReviewCenter({
   onReply?: (id: string, input: ChangeRequestReplyInput) => Promise<unknown>;
   /** Set a change's risk level. Rejects with the API error. */
   onSetRisk?: (id: string, level: SettableRisk) => Promise<unknown>;
+  /** A row the person hovers or focuses: load what its pane reads before the click. */
+  onPrefetch?: (item: ReviewItem) => void;
   /** Dismiss a change with a reason; the host offers Undo. */
   onDismissChange?: (id: string, input: ChangeRequestDismissInput) => Promise<unknown>;
   /** The `review_swipe` flag: Needs you may show as the swipe deck. Off, it is the list. */
@@ -815,7 +849,13 @@ export function ReviewCenter({
   const search = useUiSearchParams();
   const router = useUiRouter();
   const pathname = useUiPathname();
-  const idParam = search?.get('id') ?? null;
+  const urlId = search?.get('id') ?? null;
+  // The id a click or a key just chose, shown before the URL catches up (a
+  // soft navigation takes 100-400 ms): the pane opens on the input frame.
+  // Any change of the URL, the one asked for or another (Back), ends it.
+  const [chosen, setChosen] = useState<{ id: string | null; from: string | null } | null>(null);
+  if (chosen && chosen.from !== urlId) setChosen(null);
+  const idParam = chosen ? chosen.id : urlId;
   const [focusedIdx, setFocusedIdx] = useState(0);
   // Only show the focused-row highlight while the user is actually navigating by
   // keyboard — otherwise the first row looks arbitrarily tinted on load.
@@ -860,6 +900,7 @@ export function ReviewCenter({
   const listLoaded = !connected || isFetched === true;
   const setSelectedId = useCallback(
     (id: string | null, how?: 'push' | 'replace') => {
+      setChosen({ id, from: urlId });
       const params = new URLSearchParams(search?.toString() ?? '');
       if (id) params.set('id', id);
       else params.delete('id');
@@ -874,7 +915,7 @@ export function ReviewCenter({
         router.replace(href, { scroll: false });
       }
     },
-    [idParam, pathname, router, search],
+    [idParam, urlId, pathname, router, search],
   );
   const labelFor = useMemo(() => (id: string) => sessionLabels?.[id], [sessionLabels]);
   // The Low risk section leads Needs you: low-risk changes that merge cleanly
@@ -1422,7 +1463,7 @@ export function ReviewCenter({
         if (typing) return (el as HTMLElement).blur();
         // A modal closes itself on Escape and marks it handled: only the top
         // layer closes (a file preview opened from the item, then the item).
-        if (selectedId && !e.defaultPrevented) return setSelectedId(null);
+        if (selectedId && !e.defaultPrevented) return back();
         // An Esc that a dialog or menu already handled is theirs, not the selection's.
         if (selectMode && !bulkProgress && !e.defaultPrevented && !hasOpenFloatingLayer()) {
           exitSelectMode();
@@ -1461,6 +1502,11 @@ export function ReviewCenter({
         if (e.key === 'e' && replies && verdictAllowed(paneItem, 'changes')) {
           e.preventDefault();
           paneRef.current?.compose('changes');
+          return;
+        }
+        if (e.key === 'm' && paneItem.status === 'needs_you' && verdictAllowed(paneItem, 'approve')) {
+          e.preventDefault();
+          paneRef.current?.merge();
           return;
         }
         if (e.key === 'd' && onDismissChange && paneItem.status === 'needs_you' && verdictAllowed(paneItem, 'dismiss')) {
@@ -1562,6 +1608,7 @@ export function ReviewCenter({
       fresh={freshIds.has(item.id)}
       sessionLabel={!inGroup && item.sessionId ? labelFor(item.sessionId) : undefined}
       onOpen={() => setSelectedId(item.id)}
+      onIntent={onPrefetch ? () => onPrefetch(item) : undefined}
       onAskChanges={verdictAllowed(item, 'changes') ? () => quickAskChanges(item) : undefined}
       onDismiss={verdictAllowed(item, 'dismiss') ? () => dismissIds([item.id]) : undefined}
       onOpenSession={
@@ -1667,7 +1714,7 @@ export function ReviewCenter({
                 </span>
                 {args ? <span className="text-muted-foreground truncate text-xs leading-4">{args}</span> : null}
               </span>
-              <Badge variant={risk.variant} size="xs" className="shrink-0">
+              <Badge variant={risk.variant}>
                 {tBulk(risk.key)}
               </Badge>
             </li>
@@ -1718,7 +1765,17 @@ export function ReviewCenter({
     setGrouped(false);
     setAutoMergedOnly(false);
   };
-  const back = () => setSelectedId(null);
+  // Closing the pane hands focus back to the row it was opened from.
+  const back = () => {
+    const closed = selectedId;
+    setSelectedId(null);
+    if (!closed) return;
+    requestAnimationFrame(() =>
+      listRef.current
+        ?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(closed)}"] [data-row-open]`)
+        ?.focus({ preventScroll: true }),
+    );
+  };
 
   const matchingAsksFor = (session: string) => segment === 'needs_you' && kindFilter === 'all'
     ? sessionAsks.filter((ask) =>
@@ -2062,13 +2119,13 @@ export function ReviewCenter({
                   </Button>
                 </DropdownMenuTrigger>
               </Hint>
-              <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuContent align="end">
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>
                     <Shapes />
                     {tI18nComplete.raw('textbaaddf70fb5d')}
                   </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-52">
+                  <DropdownMenuSubContent>
                     <DropdownMenuRadioGroup
                       value={kindFilter}
                       onValueChange={(v) => setKindFilter(v as ReviewKind | 'all')}
@@ -2093,7 +2150,7 @@ export function ReviewCenter({
                     <RiskGlyph level="medium" className="size-4" />
                     {tRisk('filter')}
                   </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-52">
+                  <DropdownMenuSubContent>
                     <DropdownMenuRadioGroup
                       value={riskFilter}
                       onValueChange={(v) => setRiskFilter(v as ReviewRisk | 'all')}

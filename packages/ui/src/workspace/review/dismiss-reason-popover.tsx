@@ -8,7 +8,8 @@
  * the rule suggestions.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { CheckIcon as Check } from '@phosphor-icons/react';
 import type { ChangeRequestDismissInput } from '@kortix/sdk';
 import { useTranslations } from '../../i18n';
 import { Button } from '../../primitives/button';
@@ -23,13 +24,29 @@ export interface DismissReasonPopoverProps {
   onDismiss: (input: ChangeRequestDismissInput) => void;
   /** The element the popover opens from (the pane's ⋯ button). */
   children: React.ReactNode;
+  /** Where focus goes when the popover closes without a dismiss (Esc, a click outside). */
+  returnFocus?: () => void;
 }
 
-export function DismissReasonPopover({ open, onOpenChange, onDismiss, children }: DismissReasonPopoverProps) {
+export function DismissReasonPopover({
+  open,
+  onOpenChange,
+  onDismiss,
+  children,
+  returnFocus,
+}: DismissReasonPopoverProps) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverAnchor asChild>{children}</PopoverAnchor>
-      <PopoverContent align="end" className="w-80 p-3">
+      <PopoverContent
+        align="end"
+        className="w-80"
+        onCloseAutoFocus={(event) => {
+          if (!returnFocus) return;
+          event.preventDefault();
+          returnFocus();
+        }}
+      >
         {open ? <DismissReasonForm onDismiss={onDismiss} /> : null}
       </PopoverContent>
     </Popover>
@@ -41,15 +58,20 @@ export function DismissReasonForm({ onDismiss }: { onDismiss: (input: ChangeRequ
   const t = useTranslations('hardcodedUi.reviewV2.dismiss');
   const [reason, setReason] = useState<DismissReason | null>(null);
   const [note, setNote] = useState('');
+  const noteRef = useRef<HTMLInputElement>(null);
   const submit = () => {
     const trimmed = note.trim().slice(0, 500);
-    onDismiss({ ...(reason ? { reason } : {}), ...(trimmed ? { note: trimmed } : {}) });
+    onDismiss({
+      ...(reason ? { reason } : {}),
+      ...(trimmed ? { note: trimmed } : {}),
+    });
   };
   return (
     <div
       data-testid="dismiss-reasons"
       className="space-y-3"
       onKeyDown={(e) => {
+        // The popover closes on Esc; marked handled so the pane stays open.
         if (e.key === 'Escape') e.preventDefault();
         if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
         // Enter on a chip toggles that chip; anywhere else it dismisses.
@@ -65,31 +87,34 @@ export function DismissReasonForm({ onDismiss }: { onDismiss: (input: ChangeRequ
             key={value}
             type="button"
             size="xs"
-            variant={reason === value ? 'default' : 'secondary'}
+            variant="secondary"
             aria-pressed={reason === value}
             data-reason={value}
-            onClick={() => setReason((current) => (current === value ? null : value))}
+            onClick={(e) => {
+              setReason((current) => (current === value ? null : value));
+              // A pointer pick hands the keyboard back to the note, where Enter dismisses.
+              if (e.detail > 0) noteRef.current?.focus();
+            }}
+            className={reason === value ? 'text-foreground' : 'text-muted-foreground'}
           >
+            {reason === value ? <Check weight="bold" aria-hidden /> : null}
             {t(`reason.${value}`)}
           </Button>
         ))}
       </div>
       <Input
+        ref={noteRef}
         autoFocus
         value={note}
         maxLength={500}
         onChange={(e) => setNote(e.target.value)}
         placeholder={t('note')}
         aria-label={t('note')}
-        className="h-8 text-sm"
       />
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <KeyCap>↵</KeyCap>
-          {reason ? t('enterWithReason') : t('enterWithoutReason')}
-        </span>
-        <Button type="button" size="sm" variant="secondary" data-testid="dismiss-confirm" onClick={submit}>
+      <div className="flex justify-end">
+        <Button type="button" data-testid="dismiss-confirm" aria-keyshortcuts="Enter" onClick={submit}>
           {t('confirm')}
+          <KeyCap className="bg-background/20 text-current">↵</KeyCap>
         </Button>
       </div>
     </div>
