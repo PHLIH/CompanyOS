@@ -241,3 +241,53 @@ test('a short paste goes into the input as text', async () => {
     setup.renderer.destroy();
   }
 });
+
+test('@ lists the session files that match; Tab inserts @path; Esc closes the list and keeps the text', async () => {
+  const sent: string[] = [];
+  const queries: string[] = [];
+  const searchFiles = async (query: string) => {
+    queries.push(query);
+    return ['src/app.ts', 'src/api.ts'].filter((path) => path.includes(query));
+  };
+  const setup = await testRender(
+    <PromptInput
+      focused
+      width={60}
+      placeholder="p"
+      context={CONTEXT}
+      busy={false}
+      searchFiles={searchFiles}
+      onSubmit={(text) => sent.push(text)}
+      onCommand={() => {}}
+    />,
+    { width: 72, height: 24 },
+  );
+  const wait = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 150))));
+  try {
+    await setup.flush();
+    await act(async () => setup.mockInput.typeText('explain @src/a'));
+    await wait();
+    await setup.flush();
+    expect(setup.captureCharFrame()).toContain('src/api.ts');
+    expect(queries.at(-1)).toBe('src/a');
+    await act(async () => setup.mockInput.pressArrow('down'));
+    await act(async () => setup.mockInput.pressTab());
+    await setup.flush();
+    await act(async () => setup.mockInput.typeText('please'));
+    await act(async () => setup.mockInput.pressEnter());
+    await setup.flush();
+    expect(sent).toEqual(['explain @src/api.ts please']);
+
+    await act(async () => setup.mockInput.typeText('see @src'));
+    await wait();
+    await act(async () => {
+      setup.mockInput.pressEscape();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    await setup.flush();
+    expect(setup.captureCharFrame()).not.toContain('src/app.ts');
+    expect(setup.captureCharFrame()).toContain('see @src');
+  } finally {
+    setup.renderer.destroy();
+  }
+});

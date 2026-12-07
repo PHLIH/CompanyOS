@@ -50,7 +50,8 @@ import { theme } from '../../../theme.ts';
 import type { LocalAttachments } from './use-local-attachments.ts';
 import { ESC_IDLE, type EscCounter, countEscape, escStopHint } from './esc-stop.ts';
 import { isLinefeedNewline, matchesComposerBinding } from './keys.ts';
-import { SlashMenu, entryLabel, slashMenuHeight } from './slash-menu.tsx';
+import { MentionMenu, SlashMenu, entryLabel, mentionMenuHeight, slashMenuHeight } from './slash-menu.tsx';
+import { insertMention, mentionAt } from './mentions.ts';
 
 /** What the input tells its host about its height, so the transcript can fit. */
 export interface PromptInputMetrics {
@@ -98,6 +99,11 @@ export interface PromptInputProps {
   footer?: ReactNode;
   /** A click on the input: the host gives it the keyboard (a click never moves focus by itself). */
   onActivate?(): void;
+  /**
+   * The session's files that match a query, best first: `@` opens a picker
+   * over them (`mentions.ts`). Absent (no session yet): `@` is plain text.
+   */
+  searchFiles?(query: string): Promise<readonly string[]>;
   /** Files from this computer for the next prompt. The host sends `take(text)`'s parts. */
   attachments?: LocalAttachments;
 }
@@ -180,6 +186,7 @@ export function PromptInput({
   footer,
   onActivate,
   attachments,
+  searchFiles,
 }: PromptInputProps) {
   const textareaRef = useRef<TextareaRenderable>(null);
   const [draft, setDraft] = useState('');
@@ -268,7 +275,33 @@ export function PromptInput({
     () => (query === null ? [] : menuEntries(query, context, runtimeCommands)),
     [query, context, runtimeCommands],
   );
-  const menuOpen = query !== null;
+  const slashOpen = query !== null;
+
+  // `@` files: the word under the cursor, the matches, the highlighted row.
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  const [mentionPaths, setMentionPaths] = useState<readonly string[]>([]);
+  const [mentionSearching, setMentionSearching] = useState(false);
+  const [mentionSelected, setMentionSelected] = useState(0);
+  const mentionSeq = useRef(0);
+  const mentionQueryText = mention?.query ?? null;
+  useEffect(() => {
+    if (mentionQueryText === null || !searchFiles) return;
+    const seq = ++mentionSeq.current;
+    setMentionSearching(true);
+    const timer = setTimeout(() => {
+      void searchFiles(mentionQueryText)
+        .catch(() => [] as readonly string[])
+        .then((paths) => {
+          if (seq !== mentionSeq.current) return;
+          setMentionPaths(paths.slice(0, 50));
+          setMentionSelected(0);
+          setMentionSearching(false);
+        });
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [mentionQueryText, searchFiles]);
+  const mentionOpen = mention !== null && Boolean(searchFiles) && !slashOpen;
+  const menuOpen = slashOpen || mentionOpen;
 
   // A new query starts at the top: the best match is the first row.
   // biome-ignore lint/correctness/useExhaustiveDependencies(query): the query is the trigger.
@@ -290,7 +323,9 @@ export function PromptInput({
   const textWidth = Math.max(width - 6, 10);
   const rows = composerRows(draft, textWidth);
   const attached = attachmentsLine(attachments?.items ?? [], width);
-  const aboveRows = (menuOpen ? slashMenuHeight(entries.length) : argHint ? 1 : 0) + (attached ? 1 : 0);
+  const aboveRows =
+    (slashOpen ? slashMenuHeight(entries.length) : mentionOpen ? mentionMenuHeight(mentionPaths.length) : argHint ? 1 : 0) +
+    (attached ? 1 : 0);
   const empty = draft === '';
 
   useEffect(() => {
@@ -348,6 +383,33 @@ export function PromptInput({
         return;
       }
 
+      if (mentionOpen && mention) {
+        if (matchesComposerBinding(key, 'composer.menuMove')) {
+          key.preventDefault();
+          const step = key.name === 'up' || key.name === 'p' ? -1 : 1;
+          const count = mentionPaths.length;
+          if (count > 0) setMentionSelected((current) => (current + step + count) % count);
+          return;
+        }
+        const pick = mentionPaths[mentionSelected];
+        if (pick && (key.name === 'tab' || matchesComposerBinding(key, 'composer.send'))) {
+          key.preventDefault();
+          const renderable = textareaRef.current;
+          const next = insertMention(renderable?.plainText ?? draftRef.current, mention, pick);
+          setText(next.text);
+          if (renderable) renderable.cursorOffset = next.cursor;
+          // A folder keeps the list open, now inside it.
+          setMention(pick.endsWith('/') ? mentionAt(next.text, next.cursor) : null);
+          return;
+        }
+        if (matchesComposerBinding(key, 'composer.cancel')) {
+          // Close the list; the text stays.
+          key.preventDefault();
+          setMention(null);
+          return;
+        }
+      }
+
       if (matchesComposerBinding(key, 'composer.cancel')) {
         key.preventDefault();
         if (draftRef.current.length > 0) {
@@ -370,7 +432,7 @@ export function PromptInput({
       }
       escRef.current = ESC_IDLE;
 
-      if (menuOpen && matchesComposerBinding(key, 'composer.menuMove')) {
+      if (slashOpen && matchesComposerBinding(key, 'composer.menuMove')) {
         key.preventDefault();
         const step = key.name === 'up' || key.name === 'p' ? -1 : 1;
         const count = entries.length;
@@ -378,7 +440,7 @@ export function PromptInput({
         return;
       }
 
-      if (menuOpen && matchesComposerBinding(key, 'composer.complete')) {
+      if (slashOpen && matchesComposerBinding(key, 'composer.complete')) {
         key.preventDefault();
         const entry = entries[selected];
         if (entry) setText(entry.args ? `/${entry.name} ` : `/${entry.name}`);
@@ -446,13 +508,21 @@ export function PromptInput({
         submit();
       }
     },
-    [onKey, busy, onStop, onToast, menuOpen, entries, selected, setText, submit, attachments, insertAtCursor],
+    [onKey, busy, onStop, onToast, menuOpen, slashOpen, mentionOpen, mention, mentionPaths, mentionSelected, entries, selected, setText, submit, attachments, insertAtCursor],
   );
 
   return (
     <box flexDirection="column" width={width} backgroundColor={theme.bg}>
-      {menuOpen ? (
+      {slashOpen ? (
         <SlashMenu entries={entries} selected={selected} width={width} query={query ?? ''} />
+      ) : mentionOpen && mention ? (
+        <MentionMenu
+          paths={mentionPaths}
+          selected={mentionSelected}
+          width={width}
+          query={mention.query}
+          searching={mentionSearching}
+        />
       ) : null}
       {argHint ? (
         <text fg={theme.dim} wrapMode="none" height={1}>
@@ -507,6 +577,8 @@ export function PromptInput({
             const value = textareaRef.current?.plainText ?? '';
             draftRef.current = value;
             setDraft(value);
+            const cursor = textareaRef.current?.cursorOffset ?? value.length;
+            setMention(searchFiles ? mentionAt(value, cursor) : null);
           }}
         />
       </box>

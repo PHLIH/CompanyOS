@@ -25,7 +25,15 @@
  * count straight off the inbox.
  */
 
-import { type SessionPromptOverrides, type SessionPromptPart, runtimeSupports } from '@kortix/sdk';
+import {
+  type SessionPromptOverrides,
+  type SessionPromptPart,
+  findFiles,
+  listFiles,
+  runtimeSupports,
+  toWorkspaceRelative,
+} from '@kortix/sdk';
+import { createWorkspaceSearchClient } from '@kortix/sdk/workspace-search';
 import {
   type UseSessionResult,
   mintSessionWireMessageId,
@@ -179,6 +187,29 @@ export function Composer({
     [messages],
   );
   const attachments = useLocalAttachments(projectId, onToast);
+  // `@` in the input: this session's files, ranked, from its sandbox.
+  const runtimeUrl = session.switched ? session.runtimeUrl : null;
+  const searchFiles = useMemo(() => {
+    if (!runtimeUrl) return undefined;
+    const search = createWorkspaceSearchClient(
+      {
+        listFiles: (path) => listFiles(path, runtimeUrl),
+        findFiles: (query, options) => findFiles(query, options, runtimeUrl),
+      },
+      () => runtimeUrl,
+    );
+    return async (query: string) => {
+      // A bare `@` lists the workspace's top level, folders first.
+      if (!query) {
+        const nodes = await listFiles('/workspace', runtimeUrl);
+        return nodes
+          .filter((node) => !node.name?.startsWith('.'))
+          .sort((a, b) => Number(b.type === 'directory') - Number(a.type === 'directory') || a.path.localeCompare(b.path))
+          .map((node) => `${toWorkspaceRelative(node.path) || node.path}${node.type === 'directory' ? '/' : ''}`);
+      }
+      return (await search.searchWorkspaceFiles(query, 50)).map((path) => toWorkspaceRelative(path) || path);
+    };
+  }, [runtimeUrl]);
   // What this session started (agents, workflow runs) and held messages; `/agents` lists them.
   const agentsSummary = useAgentsSummary(projectId, sessionId);
   // The model the session's newest message ran on: the server pins every
@@ -616,6 +647,7 @@ export function Composer({
         seed={seed}
         insert={insert}
         attachments={attachments}
+        searchFiles={searchFiles}
         footer={showTray ? tray : null}
       />
 
