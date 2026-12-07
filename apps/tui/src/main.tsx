@@ -474,14 +474,20 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
         : { ...initialUi(), sidebar: { ...initialUi().sidebar, on: options.showSidebar } };
     // Each mount gets a new key: a correction after the first frame (a
     // rejected token, a dead workspace) starts the app over on the right state.
+    // The tree renders ONCE; a later mount sets the host's state, so the key
+    // change unmounts the old app inside React. A second `root.render` of a
+    // new tree left the first app mounted, and both handled every key.
     let mounts = 0;
-    const mount = (state: BootState) => {
-      mounts += 1;
-      root.render(
+    let setBoot: ((next: { state: BootState; key: number }) => void) | null = null;
+    const BootHost = ({ first }: { first: { state: BootState; key: number } }) => {
+      const [boot, setBootState] = useState(first);
+      setBoot = setBootState;
+      const state = boot.state;
+      return (
         <QueryClientProvider client={queryClient}>
           <QueryPolling client={queryClient} />
           <Root
-            key={mounts}
+            key={boot.key}
             initialHost={state.host}
             initialNotice={state.notice}
             bootNotice={state.notes.length ? state.notes.join(' ') : null}
@@ -494,8 +500,14 @@ export async function runTui(options: RunTuiOptions): Promise<number> {
             onboarded={readPrefs(prefsPath()).onboarded}
             onQuit={() => shutdown(0)}
           />
-        </QueryClientProvider>,
+        </QueryClientProvider>
       );
+    };
+    const mount = (state: BootState) => {
+      mounts += 1;
+      const next = { state, key: mounts };
+      if (setBoot) setBoot(next);
+      else root.render(<BootHost first={next} />);
     };
 
     let host = options.host;
