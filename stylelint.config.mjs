@@ -1,10 +1,15 @@
 // systomic Stylelint companion: the CSS counterparts of the Oxlint rules in .oxlintrc.json.
 // Rollout: every rule reports a warning, so `pnpm lint:design` never fails on it yet.
+// Scales match packages/ui/src/styles: --spacing 0.23rem (3.68px), radii from theme.css.
 export default {
   extends: ['systomic/configs/stylelint.mjs'],
   defaultSeverity: 'warning',
   rules: {
     'systomic/focus-visible': [true, { severity: 'warning' }],
     'systomic/origin-aware-scale': [true, { severity: 'warning' }],
+    'systomic/concentric-radius': [
+      true,
+      { severity: 'warning', radii: { DEFAULT: 4, sm: 6, md: 8, lg: 10, xl: 14, '2xl': 16 } },
+    ],
   },
 };
