@@ -76,6 +76,9 @@ export function registerProjectFolderImportRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{id}/project-folder/import',
+      operationId: 'admin.projects.project_folder.import',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['admin'],
       summary: "Copy a workspace's repository content into the project folder of its Files (operator)",
       description:
