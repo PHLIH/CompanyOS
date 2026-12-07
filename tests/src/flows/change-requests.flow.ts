@@ -15,6 +15,7 @@ import { AgentPrincipalsWorld, assertDenial, git } from "../fixtures/agent-princ
 import { CliSandbox } from "../fixtures/cli";
 import { serveFixtureRepoLocally } from "../fixtures/local-git";
 import { setFeatureAsOperator } from "../fixtures/feature-flags";
+import { dbSsl } from "../fixtures/db-ssl";
 
 const RANDOM_UUID = "00000000-0000-4000-a000-0000000000c1";
 
@@ -317,7 +318,7 @@ flow(
     const project = await ctx.fixtures.project({ managedGit: true });
     const params = { projectId: project.id };
     const owner = ctx.client.as(ctx.P.OWNER);
-    const db = new PgClient({ connectionString: ctx.env.databaseUrl! });
+    const db = new PgClient({ connectionString: ctx.env.databaseUrl!, ssl: dbSsl(ctx.env.databaseUrl) });
     await db.connect();
     const work = mkdtempSync(join(tmpdir(), "ke2e-cr14-"));
     const open = async (head: string) => {
@@ -413,7 +414,7 @@ flow(
     const project = await ctx.fixtures.project({ managedGit: true });
     const params = { projectId: project.id };
     const owner = ctx.client.as(ctx.P.OWNER);
-    const db = new PgClient({ connectionString: ctx.env.databaseUrl! });
+    const db = new PgClient({ connectionString: ctx.env.databaseUrl!, ssl: dbSsl(ctx.env.databaseUrl) });
     await db.connect();
     const work = mkdtempSync(join(tmpdir(), "ke2e-cr17-"));
     const git = (...a: string[]) => execFileSync("git", a, { cwd: work, stdio: "pipe" }).toString().trim();
@@ -1184,7 +1185,7 @@ flow(
     await team.grantProjectRole(project.id, member.userId!, "member");
     const params = { projectId: project.id };
     const owner = ctx.client.as(ctx.P.OWNER);
-    const db = new PgClient({ connectionString: ctx.env.databaseUrl! });
+    const db = new PgClient({ connectionString: ctx.env.databaseUrl!, ssl: dbSsl(ctx.env.databaseUrl) });
     await db.connect();
     const work = mkdtempSync(join(tmpdir(), "ke2e-cr20-"));
     const git = (...a: string[]) => execFileSync("git", a, { cwd: work, stdio: "pipe" }).toString().trim();

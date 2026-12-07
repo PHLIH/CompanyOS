@@ -11,7 +11,7 @@
  * Every other file under `.kortix/` is config, such as `.kortix/opencode/`.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
 export const STATE_DIR = '.kortix';
@@ -151,8 +151,13 @@ function localFile(dir: string, path: string): string {
 export function writeLocal(dir: string, path: string, bytes: Uint8Array): void {
   const full = localFile(dir, path);
   mkdirSync(dirname(full), { recursive: true });
-  if (existsSync(full) && statSync(full).isDirectory()) throw new Error(`${path} is a folder here; the config holds a file there.`);
-  writeFileSync(full, bytes);
+  // The write itself reports a folder (EISDIR): a check before it could race.
+  try {
+    writeFileSync(full, bytes);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EISDIR') throw new Error(`${path} is a folder here; the config holds a file there.`);
+    throw err;
+  }
 }
 
 export function readLocal(dir: string, path: string): Uint8Array {
@@ -166,17 +171,29 @@ export function removeLocal(dir: string, path: string): void {
 /** Keep the local file at `path` aside as `path.mine`; nothing when there is none. */
 export function keepMine(dir: string, path: string): boolean {
   const full = localFile(dir, path);
-  if (!existsSync(full) || statSync(full).isDirectory()) return false;
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(full);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'EISDIR') return false;
+    throw err;
+  }
   const mine = `${full}${MINE_SUFFIX}`;
   // A link at the copy's name, a dangling one included, would take the copy
-  // out of the folder: lstat sees the link itself, existsSync follows it.
-  let link = false;
+  // out of the folder. O_NOFOLLOW refuses it (ELOOP) in the same call that
+  // opens the file, so no check runs before the write.
+  let fd: number;
   try {
-    link = lstatSync(mine).isSymbolicLink();
-  } catch {
-    // Nothing there yet.
+    fd = openSync(mine, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | fsConstants.O_NOFOLLOW, 0o666);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ELOOP') throw new Error(`${path}${MINE_SUFFIX}: a symbolic link; the CLI does not write through it.`);
+    throw err;
   }
-  if (link) throw new Error(`${path}${MINE_SUFFIX}: a symbolic link; the CLI does not write through it.`);
-  writeFileSync(mine, readFileSync(full));
+  try {
+    writeFileSync(fd, bytes);
+  } finally {
+    closeSync(fd);
+  }
   return true;
 }

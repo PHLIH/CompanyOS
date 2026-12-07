@@ -117,7 +117,7 @@ async function branchTip(repoPath: string, branch: string): Promise<string | nul
  */
 export async function lastExportedVersion(repoPath: string, from: string): Promise<{ versionId: string; commit: string } | null> {
   const log = await runGitCapture(
-    ['log', '-1', '--first-parent', `--author=<${EXPORT_EMAIL.replace(/\./g, '\\.')}>`, '-E', `--grep=^${CONFIG_VERSION_TRAILER}: vc_`, '--format=%H%n%B', from],
+    ['log', '-1', '--first-parent', `--author=<${EXPORT_EMAIL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}>`, '-E', `--grep=^${CONFIG_VERSION_TRAILER}: vc_`, '--format=%H%n%B', from],
     repoPath,
   );
   if (log.exitCode !== 0) throw new ConfigExportError('git_failed', 'Reading the export history failed');
