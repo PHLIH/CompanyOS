@@ -3,6 +3,8 @@ import { dirname, resolve } from 'node:path';
 import {
   type ConnectionSharePrincipal,
   type ConnectorMove,
+  type ConfigWriteResult,
+  type HeldConfigWrite,
   getConnectorCatalog,
   listConnectorMoves,
   moveConnector,
@@ -756,14 +758,15 @@ export async function runConnectors(argv: string[]): Promise<number> {
         if (f.credential) draft.credential = f.credential;
         if (f.authType) draft.auth = { type: f.authType };
         type AddResult = { ok: boolean; sync?: unknown; authDiscovery?: { status: string; recommended?: { type?: string } | null } };
-        let resp: AddResult;
+        let resp: ConfigWriteResult<AddResult>;
         try {
-          resp = await ctx.client.post<AddResult>(`${ex}/connectors`, draft);
+          resp = await ctx.client.post<ConfigWriteResult<AddResult>>(`${ex}/connectors`, draft);
         } catch (err) {
           const handOff = connectorApprovalHandOff(err, json);
           if (handOff === null) throw err;
           return handOff;
         }
+        if ('held' in resp) return reportHeldConnectorWrite(resp, json);
         if (json) {
           emitJson(resp);
           return 0;
@@ -782,7 +785,8 @@ export async function runConnectors(argv: string[]): Promise<number> {
       case 'delete': {
         const slug = positional[0];
         if (!slug) return missing('a connector slug');
-        await ctx.client.delete(`${ex}/connectors/${encodeURIComponent(slug)}`);
+        const result = await ctx.client.delete<ConfigWriteResult<{ ok: boolean }>>(`${ex}/connectors/${encodeURIComponent(slug)}`);
+        if ('held' in result) return reportHeldConnectorWrite(result, json);
         process.stdout.write(
           `${status.ok(`Removed ${C.bold}${slug}${C.reset}`)} ${C.dim}(kortix.yaml on main + catalog)${C.reset}\n`,
         );
@@ -964,9 +968,13 @@ export async function runConnectors(argv: string[]): Promise<number> {
         const input = connectorSecretBindingInput(positional, clearSecretBinding);
         if ('error' in input) return missing(input.error);
         // An MCP connector re-lists its tools with the bound secret; show why when that fails.
-        const resp = (await withKortixScope(ctx.auth, () =>
+        const resp = await withKortixScope(ctx.auth, () =>
           setConnectorSecretBinding(ctx.projectId, input.slug, input.secretIdentifier),
-        )) as { sync?: SyncResult } | undefined;
+        );
+        if ('held' in resp) {
+          process.stdout.write(`${resp.message}\n`);
+          return 0;
+        }
         process.stdout.write(
           input.secretIdentifier
             ? `${status.ok(`Secret ${C.bold}${input.secretIdentifier}${C.reset} bound to ${C.bold}${input.slug}${C.reset}`)}\n`
@@ -1324,7 +1332,8 @@ export async function runConnectors(argv: string[]): Promise<number> {
         if (!slug) return missing('a connector slug');
         const name = positional.slice(1).join(' ').trim() || f.name;
         if (!name) return missing('a new name');
-        await ctx.client.put(`${ex}/connectors/${encodeURIComponent(slug)}/name`, { name });
+        const result = await ctx.client.put<ConfigWriteResult<{ ok: boolean }>>(`${ex}/connectors/${encodeURIComponent(slug)}/name`, { name });
+        if ('held' in result) return reportHeldConnectorWrite(result, json);
         process.stdout.write(`${status.ok(`Renamed ${C.bold}${slug}${C.reset} → ${name}`)}\n`);
         return 0;
       }
@@ -1341,9 +1350,10 @@ export async function runConnectors(argv: string[]): Promise<number> {
           return 1;
         }
         if (mode !== 'shared') return missing('<shared>');
-        await ctx.client.put(`${ex}/connectors/${encodeURIComponent(slug)}/credential-mode`, {
+        const result = await ctx.client.put<ConfigWriteResult<{ ok: boolean }>>(`${ex}/connectors/${encodeURIComponent(slug)}/credential-mode`, {
           mode,
         });
+        if ('held' in result) return reportHeldConnectorWrite(result, json);
         process.stdout.write(
           `${status.ok(`Connection mode for ${C.bold}${slug}${C.reset} → ${mode}`)}\n`,
         );
@@ -1413,9 +1423,10 @@ export async function runConnectors(argv: string[]): Promise<number> {
         if (!slug) return missing('a connector slug');
         const value = parseOnOff(positional[1]);
         if (value === null) return missing('on or off');
-        await ctx.client.put(`${ex}/connectors/${encodeURIComponent(slug)}/sensitive`, {
+        const result = await ctx.client.put<ConfigWriteResult<{ ok: boolean }>>(`${ex}/connectors/${encodeURIComponent(slug)}/sensitive`, {
           sensitive: value,
         });
+        if ('held' in result) return reportHeldConnectorWrite(result, json);
         process.stdout.write(
           value
             ? `${status.ok(`${C.bold}${slug}${C.reset} is sensitive — every call needs approval`)}\n`
@@ -1617,9 +1628,9 @@ export async function runConnectors(argv: string[]): Promise<number> {
             /** With `next: 'fix'`: why the install's sync failed. */
             error?: string;
           };
-          let done: Installed;
+          let done: ConfigWriteResult<Installed>;
           try {
-            done = await ctx.client.post<Installed>(`${ex}/discover/install`, {
+            done = await ctx.client.post<ConfigWriteResult<Installed>>(`${ex}/discover/install`, {
               id,
               ...(f.way ? { way: f.way } : {}),
               ...(f.name ? { name: f.name } : {}),
@@ -1632,6 +1643,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
             if (handOff === null) throw err;
             return handOff;
           }
+          if ('held' in done) return reportHeldConnectorWrite(done, json);
           const nextStep =
             done.next === 'connect'
               ? `kortix connectors connect ${done.slug}`
@@ -2550,6 +2562,12 @@ function connectorApprovalHandOff(err: unknown, json: boolean): number | null {
   return 1;
 }
 
+function reportHeldConnectorWrite(result: HeldConfigWrite, json: boolean): number {
+  if (json) emitJson(result);
+  else process.stdout.write(`${status.warn(result.message)}\n`);
+  return 0;
+}
+
 /** What a missing --provider usually means: a SaaS app, which the catalog installs. */
 const ADD_PROVIDER_HINT =
   '--provider. For a SaaS app, install it from the catalog instead: kortix connectors catalog <name>, ' +
@@ -2950,6 +2968,7 @@ async function moveToKortix(
       moveConnector(ctx.projectId, slug, opts.connectionId ? { connectionId: opts.connectionId } : {}),
     );
   const first = await move();
+  if ('held' in first) { process.stdout.write(`${first.message}\n`); return 0; }
   if (first.status === 'moved') {
     // No sign-in happened in this run: the connector was already on its Kortix app.
     process.stdout.write(`${status.ok(`${C.bold}${slug}${C.reset} already uses its Kortix app (provider mcp). Nothing to move.`)}\n`);
@@ -2988,6 +3007,7 @@ async function moveToKortix(
   // than racing it with a second write. A switch that failed is finished by `move`.
   if (await waitForSwitch(ctx, slug)) return printMoved(slug, to.name);
   const finished = await move();
+  if ('held' in finished) { process.stdout.write(`${finished.message}\n`); return 0; }
   if (finished.status !== 'moved') {
     process.stderr.write(
       `${status.err(`The sign-in completed, but ${slug} did not switch. Run: kortix connectors move ${slug}`)}\n`,

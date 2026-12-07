@@ -1297,11 +1297,17 @@ function SecretDialog({
               shared_with: sharedWith,
             })
           : null;
+      const saveBindings = async (bind: string[] = []) => {
+        const results = await Promise.all([
+          ...bindingChanges.unbind.map((slug) => setConnectorSecretBinding(projectId, slug, null)),
+          ...bind.map((slug) => setConnectorSecretBinding(projectId, slug, finalIdentifier)),
+        ]);
+        return results.find((result) => 'held' in result);
+      };
 
       if (!(strategy === 'broker' && nextConsumer === 'connector')) {
-        await Promise.all(
-          bindingChanges.unbind.map((slug) => setConnectorSecretBinding(projectId, slug, null)),
-        );
+        const held = await saveBindings();
+        if (held) return held;
       }
 
       if (hasValueChange) {
@@ -1315,14 +1321,8 @@ function SecretDialog({
           ...(sharedWith ? { shared_with: sharedWith } : {}),
         });
         if (strategy === 'broker' && nextConsumer === 'connector') {
-          await Promise.all([
-            ...bindingChanges.unbind.map((slug) =>
-              setConnectorSecretBinding(projectId, slug, null),
-            ),
-            ...bindingChanges.bind.map((slug) =>
-              setConnectorSecretBinding(projectId, slug, finalIdentifier),
-            ),
-          ]);
+          const held = await saveBindings(bindingChanges.bind);
+          if (held) return held;
         }
         return result;
       }
@@ -1332,14 +1332,8 @@ function SecretDialog({
           ...(egressPolicy ? { egress_policy: egressPolicy } : {}),
         });
         if (strategy === 'broker' && nextConsumer === 'connector') {
-          await Promise.all([
-            ...bindingChanges.unbind.map((slug) =>
-              setConnectorSecretBinding(projectId, slug, null),
-            ),
-            ...bindingChanges.bind.map((slug) =>
-              setConnectorSecretBinding(projectId, slug, finalIdentifier),
-            ),
-          ]);
+          const held = await saveBindings(bindingChanges.bind);
+          if (held) return held;
         }
         return (await shareOnly()) ?? result;
       }
@@ -1352,7 +1346,11 @@ function SecretDialog({
       return context;
     },
     onSuccess: (result, plan) => {
-      if (result) {
+      if (result && 'held' in result) {
+        infoToast(result.message);
+        return;
+      }
+      if (result && !('stored_in' in result)) {
         queryClient.setQueryData<ProjectSecretsCache>(qk.project.secrets(projectId), (cache) =>
           cache ? applyProjectSecretResponse(cache, result) : cache,
         );

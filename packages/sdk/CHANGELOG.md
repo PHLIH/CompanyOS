@@ -5,6 +5,34 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Breaking
+- Account and workspace member-role updates return a reduced result:
+  `user_id`, `role`, `account_role`, and optional `unchanged`. Fetch the member
+  list for full member details.
+- `updateAccountName` returns the account projection with `workspace_id`, not
+  `AccountDetail`. Refetch account detail instead of replacing its cache entry
+  with the rename result.
+- Account and workspace updates, app and trigger writes, connector install and
+  configuration writes, skill writes, workspace policies, default-agent
+  updates, and file writes can return `HeldConfigWrite`. Check `'held' in result`
+  before using applied fields or reporting a change as applied. A held result
+  contains the pending `change_request` and a `message`.
+- `createWorkspaceSession` can return an accepted command instead of a created
+  session. Check `'command_id' in result` before using session fields. The
+  accepted result can have a null `session_id`; do not navigate until a session
+  is available.
+- Billing tier configurations no longer declare `success` or `timestamp` on
+  the response or `project_limit` or `price_ids` on a tier.
+- Check `'stored_in' in result` after `upsertWorkspaceSecret`. The
+  `provider_account` branch refers to a provider resource, not a workspace
+  secret row.
+- The JSON transport returns `null` for a successful response without a body.
+  Do not read it as a `Blob`. Nonempty responses retain their existing parsing.
+
+### Added
+- `revokeCurrentPersonalToken` revokes the personal token authenticating the
+  request. Use `revokePersonalToken(tokenId)` to revoke a token by ID.
+
 ### Added (the git export of the config, Config Volume Plan P7.2)
 - `getConfigExport`, `runConfigExport` and `setConfigExportPaused`, on the client
   `kortix.workspace(id).config.{export, exportNow, setExportPaused}`, and the hook

@@ -82,21 +82,27 @@ export function useWorkspaceApps(projectId: string | null | undefined) {
   const invalidate = () => invalidateProjectApps(queryClient, projectId);
   const opts = { onSuccess: invalidate };
 
-  const create = useMutation({ mutationFn: (input: Parameters<typeof createApp>[1]) => createApp(projectId as string, input), ...opts });
+  const create = useMutation({
+    mutationFn: (input: Parameters<typeof createApp>[1]) => createApp(projectId as string, input),
+    onSuccess: (result) => { if (!('held' in result)) return invalidate(); },
+  });
   const update = useMutation({
     mutationFn: (args: { appId: string; input: Parameters<typeof updateApp>[2] }) => updateApp(projectId as string, args.appId, args.input),
     // Filing in a folder is grouping only: the App lists, not the access sessions under their key
     // (refetched, each re-mints its URL and every live preview reloads).
-    onSuccess: (_updated: unknown, args: { appId: string; input: Parameters<typeof updateApp>[2] }) =>
-      args?.input && Object.keys(args.input).every((key) => key === 'folder_id')
+    onSuccess: (updated, args) => {
+      if ('held' in updated) return;
+      return args?.input && Object.keys(args.input).every((key) => key === 'folder_id')
         ? queryClient.invalidateQueries({ queryKey, predicate: (q) => q.queryKey[queryKey.length + 1] !== 'access' })
-        : invalidate(),
+        : invalidate();
+    },
   });
   const start = useMutation({ mutationFn: (appId: string) => startApp(projectId as string, appId), ...opts });
   const stop = useMutation({ mutationFn: (appId: string) => stopApp(projectId as string, appId), ...opts });
   const remove = useMutation({
     mutationFn: (appId: string) => deleteApp(projectId as string, appId),
-    onSuccess: (_deleted: unknown, appId: string) => {
+    onSuccess: (deleted, appId) => {
+      if ('held' in deleted) return;
       // The deleted App's own queries (access, deployments, events) sit under
       // the list key; refetched, each answers 404 while its detail closes.
       const list = workspaceAppsKey(projectId);

@@ -253,6 +253,7 @@ export async function labelsCommand(rest: string[], options: ContextOptions, jso
     const labels = clear ? [] : [...new Set(list!.split(',').map((label) => label.trim()).filter(Boolean))];
     return ctx.apps.update(found.app_id, { labels });
   });
+  if ('held' in app) { if (json) emitJson(app); else process.stdout.write(`${app.message}\n`); return 0; }
   if (json) emitJson({ labels: app.labels ?? [] });
   else process.stdout.write(`\n  ${(app.labels ?? []).length ? (app.labels ?? []).join(', ') : dim('No labels.')}\n\n`);
   return 0;

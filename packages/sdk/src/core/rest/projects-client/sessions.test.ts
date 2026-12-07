@@ -466,6 +466,7 @@ test('createProjectSession files the session into a space and reads space_id and
   };
   const session = await createWorkspaceSession('P1', { space_id: 'SPACE-1', initial_prompt: 'Draft the launch post' });
   expect(last().body).toEqual({ space_id: 'SPACE-1', initial_prompt: 'Draft the launch post' });
+  if ('command_id' in session) throw new Error('Expected a created session');
   expect(session.space_id).toBe('SPACE-1');
   expect(session.first_prompt).toBe('Draft the launch post');
 });
@@ -474,6 +475,7 @@ test('createProjectSession sends space_id null to file the session in no space',
   nextResponse = { status: 201, body: { session_id: 'NEW-NS', space_id: null, first_prompt: null } };
   const session = await createWorkspaceSession('P1', { space_id: null, initial_prompt: 'hi' });
   expect(last().body).toEqual({ space_id: null, initial_prompt: 'hi' });
+  if ('command_id' in session) throw new Error('Expected a created session');
   expect(session.space_id).toBeNull();
 });
 

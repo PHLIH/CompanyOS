@@ -640,18 +640,14 @@ export interface BillingTierConfiguration {
   yearly_price: number;
   monthly_credits: number;
   can_purchase_credits: boolean;
-  project_limit?: number;
-  price_ids?: string[];
 }
 
 export interface BillingTierConfigurationsResponse {
-  success?: boolean;
   tiers: BillingTierConfiguration[];
   /** Lowest purchasable monthly amount in USD. */
   min_monthly_usd: number;
   /** Highest purchasable monthly amount in USD. */
   max_monthly_usd: number;
-  timestamp?: string;
 }
 
 /** Publicly visible pricing tiers (for a plans/pricing page). */

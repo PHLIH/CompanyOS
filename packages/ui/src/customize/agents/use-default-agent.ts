@@ -1,6 +1,6 @@
 'use client';
 
-import { errorToast, successToast } from '../../primitives/toast';
+import { errorToast, infoToast, successToast } from '../../primitives/toast';
 import { useTranslations } from '../../i18n';
 import { updateProjectDefaultAgent } from '@kortix/sdk';
 import { qk } from '@kortix/sdk/react';
@@ -13,6 +13,7 @@ export function useDefaultAgent(projectId: string) {
   return useMutation({
     mutationFn: (name: string) => updateProjectDefaultAgent(projectId, name),
     onSuccess: async (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(t('text0bb557895b32', { value0: agentDisplayName(result.default_agent) }));
       await client.invalidateQueries({ queryKey: qk.project.detail(projectId) });
     },

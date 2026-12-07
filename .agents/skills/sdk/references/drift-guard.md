@@ -26,8 +26,7 @@ KORTIX_BILLING_INTERNAL_ENABLED=false KORTIX_URL=http://localhost:8008 \
   documented shape. This is not baselined.
 
 Use `apps/api/scripts/sdk-drift-baseline.txt` for exceptions. Each exact
-finding is one line. The file lists the six known compatibility decisions
-separately at the top. It also records the branch's pre-existing discrepancies;
+finding is one line. The file records the branch's pre-existing discrepancies;
 the entries are not all verified API bugs. Remove entries that an intentional
 fix resolves. To refresh the list, prepend `WRITE_SDK_DRIFT_BASELINE=1` to the
 command above and review the diff. Do not accept newly detected drift by

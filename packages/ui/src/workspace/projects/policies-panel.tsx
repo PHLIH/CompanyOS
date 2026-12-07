@@ -37,7 +37,7 @@ import {
   SelectValue,
 } from '../../primitives/select';
 import { Skeleton } from '../../primitives/skeleton';
-import { errorToast, successToast } from '../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../primitives/toast';
 import { EmptyState } from '../../primitives/empty-state';
 import { cn } from '../../internal/lib/utils';
 import {
@@ -201,7 +201,8 @@ export function PoliciesPanel({ projectId }: { projectId: string }) {
       }
       return setProjectPolicies(projectId, payload, defaultMode);
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(tI18nHardcoded.raw('i18nComplete.text0c6dfc87dc2f'));
       queryClient.invalidateQueries({ queryKey });
     },

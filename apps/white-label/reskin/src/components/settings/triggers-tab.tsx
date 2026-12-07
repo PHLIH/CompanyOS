@@ -35,7 +35,7 @@ import { qk } from '@/lib/query-keys';
 import type { ProjectTrigger } from '@kortix/sdk';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { errorToast, successToast } from '@kortix/ui/toast';
+import { infoToast, errorToast, successToast } from '@kortix/ui/toast';
 import { LightningIcon, PlayIcon, TrashIcon } from '@phosphor-icons/react';
 
 type TriggerType = 'cron' | 'webhook';
@@ -57,7 +57,8 @@ export function AddTriggerForm({ projectId }: { projectId: string }) {
         prompt_template: prompt.trim() || name.trim(),
         ...(type === 'cron' ? { cron: cron.trim() } : {}),
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       setName('');
       setPrompt('');
       refresh();
@@ -233,7 +234,8 @@ function EditTriggerDialog({
         prompt_template: prompt.trim() || undefined,
         enabled: enabled === 'on',
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       onSaved();
       setOpen(false);
       successToast('Trigger updated');
@@ -341,7 +343,8 @@ export function TriggersTab({ projectId }: { projectId: string }) {
 
   const remove = useMutation({
     mutationFn: (slug: string) => kortix.project(projectId).triggers.remove(slug),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       refresh();
       successToast('Trigger deleted');
     },

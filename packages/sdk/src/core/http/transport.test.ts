@@ -51,6 +51,25 @@ beforeEach(() => {
   configure('web');
 });
 
+test('bodyless success returns null without consuming a binary body', async () => {
+  const responses = [
+    new Response(null, { status: 204, headers: { 'content-type': 'application/json' } }),
+    new Response(null, { status: 202 }),
+    new Response(new Uint8Array([42]), { headers: { 'content-type': 'application/octet-stream' } }),
+  ];
+  configureKortix({
+    backendUrl: 'http://backend.test/v1',
+    getToken: async () => 'test-token',
+    fetch: async () => responses.shift()!,
+  });
+  const noContent = await backendApi.delete('/bodyless', { showErrors: false });
+  const accepted = await backendApi.delete('/bodyless', { showErrors: false });
+  const binary = await backendApi.get('/file');
+  expect(noContent).toMatchObject({ success: true, data: null });
+  expect(accepted).toMatchObject({ success: true, data: null });
+  expect(await binary.data.arrayBuffer()).toEqual(new Uint8Array([42]).buffer);
+});
+
 afterEach(() => {
   setAdminBypass(false);
   clearImpersonationSession();

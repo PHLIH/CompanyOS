@@ -1563,6 +1563,7 @@
     "revokeCaptureDevice",
     "revokeCaptureEnrollmentToken",
     "revokeConnection",
+    "revokeCurrentPersonalToken",
     "revokeGatewayKey",
     "revokeOAuthGrant",
     "revokePendingProjectInvite",

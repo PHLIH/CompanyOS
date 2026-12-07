@@ -416,6 +416,7 @@ describe('updateWorkspace', () => {
       workspace: { workspace_id: WS_A, account_id: ACC_A, account_role: 'owner', member_count: 1, mfa_required: false },
     });
     const ws = await updateWorkspace(WS_A, { name: 'Renamed', secret_default_strategy: 'egress' });
+    if ('held' in ws) throw new Error(ws.message);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       method: 'PATCH',

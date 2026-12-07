@@ -94,10 +94,10 @@ export function scanSdk(root: string): SdkCall[] {
     return ['unknown'];
   }
 
-  function fields(type: ts.Type, at: ts.Node): SdkCall['fields'] {
+  function fields(type: ts.Type, at: ts.Node, allowIntersection: boolean): SdkCall['fields'] {
     if (
-      type.isUnionOrIntersection() ||
-      !(type.flags & ts.TypeFlags.Object) ||
+      type.isUnion() ||
+      (!(type.flags & ts.TypeFlags.Object) && !(allowIntersection && type.isIntersection())) ||
       checker.isArrayType(type) ||
       checker.isTupleType(type) ||
       checker.getIndexInfosOfType(type).length
@@ -130,12 +130,21 @@ export function scanSdk(root: string): SdkCall[] {
         if (path?.startsWith('/') && !path.startsWith('//')) {
           const typeNode = node.typeArguments?.[0];
           const responseType = typeNode && checker.getTypeFromTypeNode(typeNode);
-          calls.push({
-            operation: operationKey(method, '/v1' + path),
-            source: node.getSourceFile().fileName.slice(root.length + 1),
-            responseTypes: responseType && primitiveTypes(responseType, true),
-            fields: responseType && typeNode && fields(responseType, typeNode),
-          });
+          const variants = responseType?.isUnion() && responseType.types.some((type) =>
+            checker.getPropertyOfType(type, 'held') ||
+            (checker.getPropertyOfType(type, 'command_id') &&
+              checker.getPropertyOfType(type, 'status') &&
+              !checker.getPropertyOfType(type, 'deduped')) ||
+            checker.getPropertyOfType(type, 'stored_in'),
+          ) ? responseType.types : [responseType];
+          for (const variant of variants) {
+            calls.push({
+              operation: operationKey(method, '/v1' + path),
+              source: node.getSourceFile().fileName.slice(root.length + 1),
+              responseTypes: responseType && primitiveTypes(responseType, true),
+              fields: variant && typeNode && fields(variant, typeNode, variants.length > 1),
+            });
+          }
         }
       }
     }
@@ -162,6 +171,13 @@ export function matchResponseVariants<T>(
   peers: Record<string, WireField>[],
   variants: { schema: Schema; value: T }[],
 ): { schema: Schema; value: T }[] {
+  if (peers.some((peer) => Object.hasOwn(peer, 'held')) &&
+      variants.some(({ schema }) => Object.hasOwn(schema.properties ?? {}, 'held'))) {
+    variants = variants.filter(({ schema }) =>
+      Object.hasOwn(schema.properties ?? {}, 'held') === Object.hasOwn(fields, 'held'),
+    );
+    peers = peers.filter((peer) => Object.hasOwn(peer, 'held') === Object.hasOwn(fields, 'held'));
+  }
   if (variants.length <= 1 || peers.length <= 1) return variants;
   function distance(schema: Schema, candidate: Record<string, WireField>) {
     const properties = schema.properties ?? {};

@@ -1,5 +1,6 @@
 // Triggers — cron/webhook/monitor/event/app triggers defined in the project manifest.
 
+import type { ConfigWriteResult } from './held-config-write';
 import { backendApi } from '../../http/api-client';
 import { unwrap } from './shared';
 
@@ -513,7 +514,7 @@ export async function createWorkspaceTrigger(
   input: CreateProjectTriggerInput,
 ) {
   return unwrap(
-    await backendApi.post<ProjectTriggerListing>(
+    await backendApi.post<ConfigWriteResult<ProjectTriggerListing>>(
       `/workspaces/${projectId}/triggers`,
       input,
     ),
@@ -529,7 +530,7 @@ export async function updateWorkspaceTrigger(
   input: UpdateProjectTriggerInput,
 ) {
   return unwrap(
-    await backendApi.patch<ProjectTriggerListing>(
+    await backendApi.patch<ConfigWriteResult<ProjectTriggerListing>>(
       `/workspaces/${projectId}/triggers/${slug}`,
       input,
     ),
@@ -541,7 +542,7 @@ export const updateProjectTrigger = updateWorkspaceTrigger;
 
 export async function deleteWorkspaceTrigger(projectId: string, slug: string) {
   return unwrap(
-    await backendApi.delete<{ ok: boolean }>(
+    await backendApi.delete<ConfigWriteResult<{ ok: boolean }>>(
       `/workspaces/${projectId}/triggers/${slug}`,
     ),
   );

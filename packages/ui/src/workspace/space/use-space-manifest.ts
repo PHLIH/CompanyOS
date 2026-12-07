@@ -23,7 +23,8 @@ export function useManifestWrite(projectId: string) {
     const ref = detail.project.default_branch || 'main';
     const file = await readProjectFile(projectId, path, ref);
     if (!file.revision) throw new Error(`Could not read ${path}.`);
-    await writeProjectFile(projectId, { path, ref, content: change(file.content), expected_revision: file.revision });
+    const result = await writeProjectFile(projectId, { path, ref, content: change(file.content), expected_revision: file.revision });
+    if ('held' in result) throw new Error(result.message);
     await queryClient.invalidateQueries({ queryKey: qk.project.detail(projectId) });
   };
 }

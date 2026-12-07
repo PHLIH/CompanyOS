@@ -190,6 +190,7 @@ async function startSession(b: Doc<"runBatches">, run: Doc<"runs">, f: FirmConte
       }),
     ),
   );
+  if ('command_id' in session) throw new Error(session.reason ?? 'Session creation is pending.');
   return session.session_id;
 }
 

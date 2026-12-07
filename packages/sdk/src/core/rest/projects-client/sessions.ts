@@ -951,9 +951,18 @@ export async function unshareTurn(projectId: string, sessionId: string, turnId: 
  * establish a commit barrier for writes raced against this request; it only
  * provisions/resumes idempotently and reports readiness.
  */
+export interface WorkspaceSessionCreateAccepted {
+  status: string;
+  command_id: string | null;
+  session_id: string | null;
+  reason: string | null;
+}
+
+export type WorkspaceSessionCreateResult = ProjectSession | WorkspaceSessionCreateAccepted;
+
 export async function createWorkspaceSession(projectId: string, input?: CreateProjectSessionInput) {
   const session = unwrap(
-    await backendApi.post<ProjectSession>(`/workspaces/${projectId}/sessions`, input ?? {}),
+    await backendApi.post<WorkspaceSessionCreateResult>(`/workspaces/${projectId}/sessions`, input ?? {}),
   );
   // Mark freshly-created EMPTY sessions so the session page shows the instant
   // typeable shell instead of the resume loader. THE chokepoint for every empty
@@ -961,8 +970,8 @@ export async function createWorkspaceSession(projectId: string, input?: CreatePr
   // `session_id` is exactly the route param those navigations land on.
   // Skip when an initial_prompt is set: those sessions get a server-side reply,
   // so they must mount the real chat to stream it (the shell would hold it back).
-  if (!input?.initial_prompt && !input?.fork_from_session_id) {
-    markSessionFresh((session as ProjectSession | undefined)?.session_id);
+  if (!('command_id' in session) && !input?.initial_prompt && !input?.fork_from_session_id) {
+    markSessionFresh(session.session_id);
   }
   return session;
 }

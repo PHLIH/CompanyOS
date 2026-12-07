@@ -1,6 +1,7 @@
 // Kortix Apps — project-scoped, provider-neutral applications. Clients branch
 // on an App's `capabilities`.
 
+import type { ConfigWriteResult } from './held-config-write';
 import { backendApi } from '../../http/api-client';
 import { appendQuery } from '../../http/url';
 import { unwrap } from './shared';
@@ -529,9 +530,9 @@ export async function listApps(projectId: string): Promise<App[]> {
   return data.apps;
 }
 
-export async function createApp(projectId: string, input: CreateAppInput): Promise<App> {
+export async function createApp(projectId: string, input: CreateAppInput): Promise<ConfigWriteResult<App>> {
   return unwrap(
-    await backendApi.post<App>(appsPath(projectId), input),
+    await backendApi.post<ConfigWriteResult<App>>(appsPath(projectId), input),
     'Failed to create App',
   );
 }
@@ -547,9 +548,9 @@ export async function updateApp(
   projectId: string,
   appId: string,
   input: UpdateAppInput,
-): Promise<App> {
+): Promise<ConfigWriteResult<App>> {
   return unwrap(
-    await backendApi.patch<App>(appPath(projectId, appId), input),
+    await backendApi.patch<ConfigWriteResult<App>>(appPath(projectId, appId), input),
     'Failed to update App',
   );
 }
@@ -573,9 +574,9 @@ export interface AppImageRelease {
 export async function deleteApp(
   projectId: string,
   appId: string,
-): Promise<{ ok: boolean; images?: AppImageRelease; triggers_removed?: string[] }> {
+): Promise<ConfigWriteResult<{ ok: boolean; images?: AppImageRelease; triggers_removed?: string[] }>> {
   return unwrap(
-    await backendApi.delete<{ ok: boolean; images?: AppImageRelease; triggers_removed?: string[] }>(appPath(projectId, appId)),
+    await backendApi.delete<ConfigWriteResult<{ ok: boolean; images?: AppImageRelease; triggers_removed?: string[] }>>(appPath(projectId, appId)),
     'Failed to delete App',
   );
 }

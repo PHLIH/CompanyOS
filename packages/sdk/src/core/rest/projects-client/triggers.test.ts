@@ -510,6 +510,7 @@ test('createProjectTrigger sends an event trigger body and the listing reads eve
   const listing = await createWorkspaceTrigger('P1', input);
 
   expect(last().body).toEqual(input);
+  if ('held' in listing) throw new Error(listing.message);
   const type: ProjectTriggerType = listing.triggers[0]!.type;
   expect(type).toBe('event');
   expect(listing.triggers[0]!.event?.status).toBe('needs_connection');
@@ -673,6 +674,7 @@ test('createProjectTrigger sends the run caps, updateProjectTrigger removes one 
   };
   const listing = await updateWorkspaceTrigger('P1', 'hook', { max_runs_per_day: null });
   expect(last().body).toEqual({ max_runs_per_day: null });
+  if ('held' in listing) throw new Error(listing.message);
   const caps: Array<number | null | undefined> = [listing.triggers[0]!.max_runs_per_hour, listing.triggers[0]!.max_runs_per_day];
   expect(caps).toEqual([5, null]);
 });

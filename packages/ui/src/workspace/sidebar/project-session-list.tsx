@@ -33,7 +33,7 @@ import { KortixLogo } from '../../primitives/kortix-logo';
 import Loading from '../../primitives/loading';
 import { useSidebar } from '../../primitives/sidebar';
 import { Skeleton } from '../../primitives/skeleton';
-import { errorToast, successToast } from '../../primitives/toast';
+import { errorToast, infoToast, successToast } from '../../primitives/toast';
 import { changeRequestKeys } from '../../files/project/hooks/use-change-requests';
 import {
   useSessionNeedsYouCounts,
@@ -612,6 +612,7 @@ export function ProjectSessionList({ projectId, secondary = false, hideSpaces = 
               { sessionId: session.session_id },
               {
                 onSuccess: (fork) => {
+                  if ('command_id' in fork) { infoToast(fork.reason ?? 'Session creation is pending.'); return; }
                   successToast(act.current.tI18nComplete.raw('text95de71e25038'));
                   act.current.router.push(uiRoutes().session(projectId, fork.session_id));
                 },

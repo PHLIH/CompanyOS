@@ -179,6 +179,7 @@ async function startSession(
     ...(includeOverrides && SECRET_ID ? { secrets: [SECRET_ID] } : {}),
   };
   const session = await kortix.project(projectFor(endUserId)).sessions.create(body);
+  if ('command_id' in session) throw new Error(session.reason ?? 'Session creation is pending.');
   console.error(
     `[session ${session.session_id}] origin=${session.origin ?? '(n/a)'}` +
       ` secrets=${JSON.stringify(session.secrets_allowlist ?? null)}`,

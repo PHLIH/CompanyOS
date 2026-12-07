@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { useTranslations } from '../../i18n';
 import { Button } from '../../primitives/button';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
-import { errorToast, successToast } from '../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../primitives/toast';
 import { entityDirectory } from '../shared/entity/entity-files';
 
 /**
@@ -42,7 +42,8 @@ export function RemoveSkillButton({
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
     mutationFn: () => removeProjectSkill(projectId, { folder, confirm: true }),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       setConfirming(false);
       successToast(tI18nComplete.raw('text5f6ba69d66d1'));
       void queryClient.invalidateQueries({ queryKey: qk.project.detail(projectId) });

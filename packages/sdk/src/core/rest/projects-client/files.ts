@@ -1,5 +1,6 @@
 // Project files — list, search, read, and archive a project repo's files.
 
+import type { ConfigWriteResult, HeldConfigWrite } from './held-config-write';
 import { backendApi } from '../../http/api-client';
 import { sendChecked } from '../../http/transport';
 import { platformConfig } from '../../http/config';
@@ -256,7 +257,7 @@ export async function writeWorkspaceFile(
   projectId: string,
   input: { path: string; ref: string; content: string; expected_revision: string },
 ) {
-  return unwrap(await backendApi.put<{ commit_sha: string }>(
+  return unwrap(await backendApi.put<ConfigWriteResult<{ commit_sha: string }, HeldConfigWrite & { commit_sha: '' }>>(
     `/workspaces/${projectId}/files/content`, input, { showErrors: false },
   ));
 }

@@ -1,14 +1,6 @@
 # SDK/API baseline for the existing REST surface. See the SDK skill reference.
 # Existing discrepancies include intentionally unwrapped routes, schema/transport
 # limitations, and outstanding SDK drift. An exact new discrepancy fails CI.
-# Known breaking drift retained pending an owner decision:
-# 1. AccountMember: PATCH /v1/accounts/{}/members/{} and /v1/workspaces/{}/members/{} return reduced members.
-# 2. AccountDetail: PATCH /v1/accounts/{} returns an account projection, not the detail response.
-# 3. ProjectSession: POST /v1/workspaces/{}/sessions can return the queued 202 response.
-# 4. BillingTierConfigurationsResponse: GET /v1/billing/tier-configurations omits success and timestamp.
-#    Nested tier fields project_limit and price_ids are not compared by the guard.
-# 5. ProjectSecret: POST /v1/workspaces/{}/secrets can return the brokered 200:2 variant.
-# 6. DELETE /v1/me/tokens/self has no dedicated SDK method.
 
 RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — needs_reauth_at: API required, SDK optional
 RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — paused_at: API required, SDK optional
@@ -18,15 +10,6 @@ RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages
 RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage: API required, SDK optional
 RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage_limit_percent: API required, SDK optional
 RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — verification: API required, SDK optional
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE DELETE /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
 RESPONSE DELETE /v1/me/tokens/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK missing deleted (boolean, optional)
 RESPONSE DELETE /v1/workspaces/{} [200] — packages/sdk/src/core/rest/projects-client/projects.ts — archived: API required, SDK optional
 RESPONSE DELETE /v1/workspaces/{} [200] — packages/sdk/src/core/rest/projects-client/projects.ts — deleted: API required, SDK optional
@@ -34,21 +17,11 @@ RESPONSE DELETE /v1/workspaces/{} [200] — packages/sdk/src/core/rest/projects-
 RESPONSE DELETE /v1/workspaces/{} [200] — packages/sdk/src/core/rest/projects-client/projects.ts — repo_deleted: API required, SDK optional
 RESPONSE DELETE /v1/workspaces/{}/apps/{} [200] — packages/sdk/src/core/rest/projects-client/apps.ts — images: API required, SDK optional
 RESPONSE DELETE /v1/workspaces/{}/apps/{} [200] — packages/sdk/src/core/rest/projects-client/apps.ts — triggers_removed: API required, SDK optional
-RESPONSE DELETE /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing change_request (object, required)
-RESPONSE DELETE /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing held (boolean, required)
-RESPONSE DELETE /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing message (string, required)
-RESPONSE DELETE /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only images (object, optional)
-RESPONSE DELETE /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only ok (boolean, required)
-RESPONSE DELETE /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only triggers_removed (array, optional)
 RESPONSE DELETE /v1/workspaces/{}/artifacts/{}/pin [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — agent: API required, SDK optional
 RESPONSE DELETE /v1/workspaces/{}/artifacts/{}/pin [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — folder_id: API required, SDK optional
 RESPONSE DELETE /v1/workspaces/{}/artifacts/{}/pin [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — kind: API required, SDK optional
 RESPONSE DELETE /v1/workspaces/{}/artifacts/{}/pin [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — space: API required, SDK optional
 RESPONSE DELETE /v1/workspaces/{}/sessions/{} [200] — packages/sdk/src/core/rest/projects-client/sessions.ts — restore_until: API required, SDK optional
-RESPONSE DELETE /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing change_request (object, required)
-RESPONSE DELETE /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing held (boolean, required)
-RESPONSE DELETE /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing message (string, required)
-RESPONSE DELETE /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only ok (boolean, required)
 RESPONSE GET /v1/account/deletion-plan [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — workspace_names: API required, SDK optional
 RESPONSE GET /v1/accounts/{}/iam/enterprise-demo [200] — packages/sdk/src/core/rest/projects-client/iam-enterprise.ts — SDK missing state (string, required)
 RESPONSE GET /v1/accounts/{}/iam/groups/{} [200] — packages/sdk/src/core/rest/projects-client/iam-groups.ts — created_at: API optional, SDK required
@@ -70,8 +43,6 @@ RESPONSE GET /v1/approval-links/{} [200] — packages/sdk/src/core/rest/projects
 RESPONSE GET /v1/approval-links/{} [200] — packages/sdk/src/core/rest/projects-client/setup-links.ts — resolved_preview: API required, SDK optional
 RESPONSE GET /v1/approval-links/{} [200] — packages/sdk/src/core/rest/projects-client/setup-links.ts — review_complete: API required, SDK optional
 RESPONSE GET /v1/approval-links/{} [200] — packages/sdk/src/core/rest/projects-client/setup-links.ts — run_state: API required, SDK optional
-RESPONSE GET /v1/billing/tier-configurations [200] — packages/sdk/src/core/rest/projects-client/billing.ts — SDK-only success (boolean, optional)
-RESPONSE GET /v1/billing/tier-configurations [200] — packages/sdk/src/core/rest/projects-client/billing.ts — SDK-only timestamp (string, optional)
 RESPONSE GET /v1/notifications/preferences [200] — packages/sdk/src/core/rest/projects-client/notifications.ts — hidden_kinds: API required, SDK optional
 RESPONSE GET /v1/sessions/{} [200] — packages/sdk/src/core/rest/platform-client/shared.ts — agent_name: API string, SDK null|string
 RESPONSE GET /v1/sessions/{} [200] — packages/sdk/src/core/rest/platform-client/shared.ts — can_manage_sharing: API required, SDK optional
@@ -147,26 +118,6 @@ RESPONSE GET /v1/workspaces/{}/spaces [200] — packages/sdk/src/core/rest/proje
 RESPONSE GET /v1/workspaces/{}/spaces [200] — packages/sdk/src/core/rest/projects-client/spaces.ts — private_channels_available: API required, SDK optional
 RESPONSE GET /v1/workspaces/{}/triggers [200] — packages/sdk/src/core/rest/projects-client/triggers.ts — triggers_paused: API required, SDK optional
 RESPONSE GET /v1/workspaces/{}/triggers/event-types [200] — packages/sdk/src/core/rest/projects-client/triggers.ts — source: API required, SDK optional
-RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing account_role (string, optional)
-RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing is_primary_owner (boolean, optional)
-RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing slug (string, required)
-RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only member_count (number, required)
-RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only mfa_required (boolean, optional)
-RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only project_count (number, required)
-RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only role (string, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing change_request (object, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing held (boolean, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing message (string, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only account_id (string, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only branding (null|object, optional)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only created_at (string, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only member_count (number, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only mfa_required (boolean, optional)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only name (string, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only project_count (number, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only role (string, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only updated_at (string, required)
-RESPONSE PATCH /v1/accounts/{} [202] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only workspace_id (null|string, optional)
 RESPONSE PATCH /v1/accounts/{}/audit/webhooks/{} [200] — packages/sdk/src/core/rest/projects-client/iam-audit.ts — SDK missing secret (string, optional)
 RESPONSE PATCH /v1/accounts/{}/audit/webhooks/{} [200] — packages/sdk/src/core/rest/projects-client/iam-audit.ts — SDK missing test (object, optional)
 RESPONSE PATCH /v1/accounts/{}/iam/groups/{} [200] — packages/sdk/src/core/rest/projects-client/iam-groups.ts — created_at: API optional, SDK required
@@ -177,17 +128,6 @@ RESPONSE PATCH /v1/accounts/{}/iam/oauth-clients/{} [200] — packages/sdk/src/c
 RESPONSE PATCH /v1/accounts/{}/iam/pat-policy [200] — packages/sdk/src/core/rest/projects-client/iam-sessions.ts — allow_no_expiry: API required, SDK optional
 RESPONSE PATCH /v1/accounts/{}/iam/pat-policy [200] — packages/sdk/src/core/rest/projects-client/iam-sessions.ts — default_lifetime_days: API required, SDK optional
 RESPONSE PATCH /v1/accounts/{}/iam/pat-policy [200] — packages/sdk/src/core/rest/projects-client/iam-sessions.ts — effective_max_lifetime_days: API required, SDK optional
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing unchanged (boolean, optional)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only active_pat_count (number, optional)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only avatar_url (null|string, optional)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only email (null|string, required)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only explicit_project_count (number, optional)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only groups (array, optional)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only has_verified_mfa (boolean, optional)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only is_super_admin (boolean, optional)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only joined_at (string, required)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK-only projects (array, optional)
-RESPONSE PATCH /v1/accounts/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — role: API required, SDK optional
 RESPONSE PATCH /v1/accounts/{}/secret-resources/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — needs_reauth_at: API required, SDK optional
 RESPONSE PATCH /v1/accounts/{}/secret-resources/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — paused_at: API required, SDK optional
 RESPONSE PATCH /v1/accounts/{}/secret-resources/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — paused_by: API required, SDK optional
@@ -196,73 +136,6 @@ RESPONSE PATCH /v1/accounts/{}/secret-resources/{} [200] — packages/sdk/src/co
 RESPONSE PATCH /v1/accounts/{}/secret-resources/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage: API required, SDK optional
 RESPONSE PATCH /v1/accounts/{}/secret-resources/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage_limit_percent: API required, SDK optional
 RESPONSE PATCH /v1/accounts/{}/secret-resources/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — verification: API required, SDK optional
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK missing change_request (object, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK missing held (boolean, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK missing message (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only account_id (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only available_sandbox_providers (array, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only created_at (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only dashboard_url (string, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only default_branch (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only default_reasoning_effort (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only default_sandbox_provider (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only effective_project_role (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only experimental (unknown, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only experimental_features (array, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only git_origin_url (string, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only icon (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only icon_glyph (null|object, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only last_opened_at (null|string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only manifest_path (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only metadata (object, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only name (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only project_id (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only project_role (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only repo_url (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only status (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only updated_at (string, required)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only warm_pool (object, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only warm_pool_available (boolean, optional)
-RESPONSE PATCH /v1/workspaces/{} [202] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK-only workspace_id (string, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing change_request (object, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing held (boolean, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing message (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only access_mode (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only access_revision (number, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only account_id (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only active_deployment_id (null|string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only always_on (boolean, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only app_id (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only auth (object, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only capabilities (array, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only config (null|object, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only created_at (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only custom_domains (array, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only desired_state (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only display (object, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only estimated_monthly_usd (number, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only external_url (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only folder_id (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only hosting_type (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only icon_url (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only idle_timeout_seconds (number, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only labels (array, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only last_request_at (null|string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only machine (object, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only machines (object, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only name (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only project_id (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only retained_deployments (number, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only scale (object, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only services (array, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only slug (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only updated_at (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only url (string, required)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only used_by (array, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only uses (array, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only viewer_can_access (boolean, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only volumes (object, optional)
-RESPONSE PATCH /v1/workspaces/{}/apps/{} [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only warnings (array, optional)
 RESPONSE PATCH /v1/workspaces/{}/apps/{}/access [200] — packages/sdk/src/core/rest/projects-client/apps.ts — group_ids: API optional, SDK required
 RESPONSE PATCH /v1/workspaces/{}/apps/{}/access [200] — packages/sdk/src/core/rest/projects-client/apps.ts — member_ids: API optional, SDK required
 RESPONSE PATCH /v1/workspaces/{}/artifacts/folders/{} [200:2] — packages/sdk/src/core/rest/projects-client/artifacts.ts — SDK missing deleted (boolean, required)
@@ -278,17 +151,6 @@ RESPONSE PATCH /v1/workspaces/{}/artifacts/{} [200] — packages/sdk/src/core/re
 RESPONSE PATCH /v1/workspaces/{}/artifacts/{} [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — kind: API required, SDK optional
 RESPONSE PATCH /v1/workspaces/{}/artifacts/{} [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — space: API required, SDK optional
 RESPONSE PATCH /v1/workspaces/{}/change-requests/{} [200] — packages/sdk/src/core/rest/projects-client/change-requests.ts — superseded_by: API required, SDK optional
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK missing unchanged (boolean, optional)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only active_pat_count (number, optional)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only avatar_url (null|string, optional)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only email (null|string, required)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only explicit_project_count (number, optional)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only groups (array, optional)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only has_verified_mfa (boolean, optional)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only is_super_admin (boolean, optional)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only joined_at (string, required)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK-only projects (array, optional)
-RESPONSE PATCH /v1/workspaces/{}/members/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — role: API required, SDK optional
 RESPONSE PATCH /v1/workspaces/{}/session-groups/{} [200] — packages/sdk/src/core/rest/projects-client/session-groups.ts — can_manage: API required, SDK optional
 RESPONSE PATCH /v1/workspaces/{}/session-groups/{} [200] — packages/sdk/src/core/rest/projects-client/session-groups.ts — description: API required, SDK optional
 RESPONSE PATCH /v1/workspaces/{}/session-groups/{} [200] — packages/sdk/src/core/rest/projects-client/session-groups.ts — icon: API required, SDK optional
@@ -331,14 +193,6 @@ RESPONSE PATCH /v1/workspaces/{}/spaces/{} [200] — packages/sdk/src/core/rest/
 RESPONSE PATCH /v1/workspaces/{}/spaces/{} [200] — packages/sdk/src/core/rest/projects-client/spaces.ts — visibility: API required, SDK optional
 RESPONSE PATCH /v1/workspaces/{}/triggers/activation [200] — packages/sdk/src/core/rest/projects-client/triggers.ts — triggers_paused: API required, SDK optional
 RESPONSE PATCH /v1/workspaces/{}/triggers/{} [200] — packages/sdk/src/core/rest/projects-client/triggers.ts — triggers_paused: API required, SDK optional
-RESPONSE PATCH /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing change_request (object, required)
-RESPONSE PATCH /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing held (boolean, required)
-RESPONSE PATCH /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing message (string, required)
-RESPONSE PATCH /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only account_automations_paused (boolean, optional)
-RESPONSE PATCH /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only errors (array, required)
-RESPONSE PATCH /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only triggers (array, required)
-RESPONSE PATCH /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only triggers_paused (boolean, optional)
-RESPONSE PATCH /v1/workspaces/{}/triggers/{} [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only webhook_base_url (string, optional)
 RESPONSE POST /v1/accounts [201] — packages/sdk/src/core/rest/projects-client/accounts.ts — created_at: API required, SDK optional
 RESPONSE POST /v1/accounts [201] — packages/sdk/src/core/rest/projects-client/accounts.ts — slug: API required, SDK optional
 RESPONSE POST /v1/accounts [201] — packages/sdk/src/core/rest/projects-client/accounts.ts — updated_at: API required, SDK optional
@@ -397,24 +251,6 @@ RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage_limit_percent: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — verification: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/subscription-connections/{}/usage [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — provider_account: API required, SDK optional
-RESPONSE POST /v1/connectors/workspaces/{}/connectors [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE POST /v1/connectors/workspaces/{}/connectors [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE POST /v1/connectors/workspaces/{}/connectors [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE POST /v1/connectors/workspaces/{}/connectors [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only authDiscovery (object, optional)
-RESPONSE POST /v1/connectors/workspaces/{}/connectors [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE POST /v1/connectors/workspaces/{}/connectors [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only error (string, optional)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only existing (boolean, optional)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only name (string, required)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only next (string, required)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only provider (string, required)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only slug (string, required)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE POST /v1/connectors/workspaces/{}/discover/install [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only way (object, required)
 RESPONSE POST /v1/drives/{}/files/move [200] — packages/sdk/src/core/rest/projects-client/drives.ts — SDK missing pendingSessions (number, optional)
 RESPONSE POST /v1/drives/{}/files/upload [200] — packages/sdk/src/core/rest/projects-client/drives.ts — SDK missing expiresAt (null|string, required)
 RESPONSE POST /v1/drives/{}/files/upload/{}/commit [200] — packages/sdk/src/core/rest/projects-client/drives.ts — SDK-only version (string, optional)
@@ -433,53 +269,8 @@ RESPONSE POST /v1/projects [201] — packages/sdk/src/core/rest/projects-client/
 RESPONSE POST /v1/projects [201] — packages/sdk/src/core/rest/projects-client/projects.ts — icon: API required, SDK optional
 RESPONSE POST /v1/projects [201] — packages/sdk/src/core/rest/projects-client/projects.ts — icon_glyph: API required, SDK optional
 RESPONSE POST /v1/projects [201] — packages/sdk/src/core/rest/projects-client/projects.ts — project_role: API required, SDK optional
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing change_request (object, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing held (boolean, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK missing message (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only access_mode (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only access_revision (number, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only account_id (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only active_deployment_id (null|string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only always_on (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only app_id (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only auth (object, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only capabilities (array, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only config (null|object, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only created_at (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only custom_domains (array, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only desired_state (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only display (object, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only estimated_monthly_usd (number, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only external_url (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only folder_id (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only hosting_type (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only icon_url (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only idle_timeout_seconds (number, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only labels (array, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only last_request_at (null|string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only machine (object, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only machines (object, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only name (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only project_id (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only retained_deployments (number, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only scale (object, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only services (array, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only slug (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only updated_at (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only url (string, required)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only used_by (array, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only uses (array, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only viewer_can_access (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only volumes (object, optional)
-RESPONSE POST /v1/workspaces/{}/apps [202] — packages/sdk/src/core/rest/projects-client/apps.ts — SDK-only warnings (array, optional)
 RESPONSE POST /v1/workspaces/{}/change-requests [200] — packages/sdk/src/core/rest/projects-client/change-requests.ts — superseded_by: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/change-requests [201] — packages/sdk/src/core/rest/projects-client/change-requests.ts — superseded_by: API required, SDK optional
-RESPONSE POST /v1/workspaces/{}/connectors/{}/move [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE POST /v1/workspaces/{}/connectors/{}/move [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE POST /v1/workspaces/{}/connectors/{}/move [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE POST /v1/workspaces/{}/connectors/{}/move [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only connection_id (string, optional)
-RESPONSE POST /v1/workspaces/{}/connectors/{}/move [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only status (string, required)
-RESPONSE POST /v1/workspaces/{}/connectors/{}/move [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only to (object, optional)
 RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
 RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
 RESPONSE POST /v1/workspaces/{}/evals/jobs/{}/cancel [200] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
@@ -518,66 +309,6 @@ RESPONSE POST /v1/workspaces/{}/sessions [201] — packages/sdk/src/core/rest/pr
 RESPONSE POST /v1/workspaces/{}/sessions [201] — packages/sdk/src/core/rest/projects-client/sessions.ts — sharing: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/sessions [201] — packages/sdk/src/core/rest/projects-client/sessions.ts — space_id: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/sessions [201] — packages/sdk/src/core/rest/projects-client/sessions.ts — visibility: API required, SDK optional
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK missing command_id (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK missing reason (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only account_id (string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only active_child_agent (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only agent_handle (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only agent_name (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only archived_at (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only attention (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only base_ref (string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only board_state (string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only branch_name (string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only can_access (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only can_manage_lifecycle (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only can_manage_sharing (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only can_publish_response (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only child_count (number, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only created_at (string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only created_by (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only custom_name (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only deleted_at (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only deleted_by (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only error (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only first_prompt (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only group_id (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only inbound (string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only initiator (null|object, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only is_owner (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only labels (array, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only last_activity_at (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only metadata (object, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only model (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only name (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only origin (string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only owner_avatar_url (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only owner_email (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only owner_name (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only owner_type (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only parent_session_id (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only pinned_at (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only project_id (string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only reply_count (null|number, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only restore_until (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only result_excerpt (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only runtime_session_id (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only runtime_sessions (array, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only runtime_status (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only sandbox_id (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only sandbox_provider (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only sandbox_url (null|string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only search_match (string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only secrets_allowlist (array|null, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only sharing (null|object, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only space_id (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only team_lead_session_id (null|string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only updated_at (string, required)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only visibility (string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only work_state (string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only working (object, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — SDK-only workspace_id (string, optional)
-RESPONSE POST /v1/workspaces/{}/sessions [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — session_id: API null|string, SDK string
 RESPONSE POST /v1/workspaces/{}/sessions/{}/prompts [200] — packages/sdk/src/core/rest/projects-client/sessions.ts — observed_at: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/sessions/{}/prompts [202] — packages/sdk/src/core/rest/projects-client/sessions.ts — observed_at: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/sessions/{}/prompts/hold [200] — packages/sdk/src/core/rest/projects-client/sessions.ts — observed_at: API required, SDK optional
@@ -589,12 +320,6 @@ RESPONSE POST /v1/workspaces/{}/sessions/{}/prompts/{}/retry [200] — packages/
 RESPONSE POST /v1/workspaces/{}/sessions/{}/prompts/{}/retry [200] — packages/sdk/src/core/rest/projects-client/sessions.ts — runtime_retries: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/sessions/{}/prompts/{}/retry [200] — packages/sdk/src/core/rest/projects-client/sessions.ts — wire_message_id: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/sessions/{}/start [200] — packages/sdk/src/core/rest/projects-client/session-sandbox.ts — runtime_session_id: API required, SDK optional
-RESPONSE POST /v1/workspaces/{}/skills [202] — packages/sdk/src/core/rest/projects-client/skills.ts — SDK missing change_request (object, required)
-RESPONSE POST /v1/workspaces/{}/skills [202] — packages/sdk/src/core/rest/projects-client/skills.ts — SDK missing held (boolean, required)
-RESPONSE POST /v1/workspaces/{}/skills [202] — packages/sdk/src/core/rest/projects-client/skills.ts — SDK missing message (string, required)
-RESPONSE POST /v1/workspaces/{}/skills/remove [202] — packages/sdk/src/core/rest/projects-client/skills.ts — SDK missing change_request (object, required)
-RESPONSE POST /v1/workspaces/{}/skills/remove [202] — packages/sdk/src/core/rest/projects-client/skills.ts — SDK missing held (boolean, required)
-RESPONSE POST /v1/workspaces/{}/skills/remove [202] — packages/sdk/src/core/rest/projects-client/skills.ts — SDK missing message (string, required)
 RESPONSE POST /v1/workspaces/{}/spaces [201] — packages/sdk/src/core/rest/projects-client/spaces.ts — agents: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/spaces [201] — packages/sdk/src/core/rest/projects-client/spaces.ts — can_edit: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/spaces [201] — packages/sdk/src/core/rest/projects-client/spaces.ts — is_member: API required, SDK optional
@@ -613,14 +338,6 @@ RESPONSE POST /v1/workspaces/{}/tokens [201] — packages/sdk/src/core/rest/proj
 RESPONSE POST /v1/workspaces/{}/tokens [201] — packages/sdk/src/core/rest/projects-client/workspaces.ts — project_id: API optional, SDK required
 RESPONSE POST /v1/workspaces/{}/tokens [201] — packages/sdk/src/core/rest/projects-client/workspaces.ts — secret_key: API optional, SDK required
 RESPONSE POST /v1/workspaces/{}/triggers [201] — packages/sdk/src/core/rest/projects-client/triggers.ts — triggers_paused: API required, SDK optional
-RESPONSE POST /v1/workspaces/{}/triggers [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing change_request (object, required)
-RESPONSE POST /v1/workspaces/{}/triggers [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing held (boolean, required)
-RESPONSE POST /v1/workspaces/{}/triggers [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing message (string, required)
-RESPONSE POST /v1/workspaces/{}/triggers [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only account_automations_paused (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/triggers [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only errors (array, required)
-RESPONSE POST /v1/workspaces/{}/triggers [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only triggers (array, required)
-RESPONSE POST /v1/workspaces/{}/triggers [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only triggers_paused (boolean, optional)
-RESPONSE POST /v1/workspaces/{}/triggers [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only webhook_base_url (string, optional)
 RESPONSE POST /v1/workspaces/{}/triggers/{}/runs/{}/replay [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK-only error (string, optional)
 RESPONSE POST /v1/workspaces/{}/triggers/{}/runs/{}/replay [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — command_id: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/triggers/{}/runs/{}/replay [202] — packages/sdk/src/core/rest/projects-client/triggers.ts — deduped: API required, SDK optional
@@ -652,60 +369,11 @@ RESPONSE PUT /v1/accounts/{}/secret-resources/{}/value [200] — packages/sdk/sr
 RESPONSE PUT /v1/accounts/{}/secret-resources/{}/value [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage: API required, SDK optional
 RESPONSE PUT /v1/accounts/{}/secret-resources/{}/value [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage_limit_percent: API required, SDK optional
 RESPONSE PUT /v1/accounts/{}/secret-resources/{}/value [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — verification: API required, SDK optional
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/credential-mode [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/credential-mode [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/credential-mode [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/credential-mode [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/credential-mode [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policies [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policies [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policies [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policies [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policies [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only created (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only rules (number, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{} [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only template (string, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/policy-sets/{}/name [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/secret-binding [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/secret-binding [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/secret-binding [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/secret-binding [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/secret-binding [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/sensitive [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/sensitive [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/sensitive [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/sensitive [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only ok (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/connectors/{}/sensitive [202] — packages/sdk/src/core/rest/projects-client/connectors.ts — SDK-only sync (object, optional)
-RESPONSE PUT /v1/connectors/workspaces/{}/policies [202] — packages/sdk/src/core/rest/projects-client/policies.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/policies [202] — packages/sdk/src/core/rest/projects-client/policies.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/policies [202] — packages/sdk/src/core/rest/projects-client/policies.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/policies [202] — packages/sdk/src/core/rest/projects-client/policies.ts — SDK-only ok (boolean, required)
-RESPONSE PUT /v1/connectors/workspaces/{}/policies [202] — packages/sdk/src/core/rest/projects-client/policies.ts — SDK-only sync (object, optional)
 RESPONSE PUT /v1/notifications/preferences [200] — packages/sdk/src/core/rest/projects-client/notifications.ts — hidden_kinds: API required, SDK optional
 RESPONSE PUT /v1/workspaces/{}/artifacts/{}/pin [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — agent: API required, SDK optional
 RESPONSE PUT /v1/workspaces/{}/artifacts/{}/pin [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — folder_id: API required, SDK optional
 RESPONSE PUT /v1/workspaces/{}/artifacts/{}/pin [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — kind: API required, SDK optional
 RESPONSE PUT /v1/workspaces/{}/artifacts/{}/pin [200] — packages/sdk/src/core/rest/projects-client/artifacts.ts — space: API required, SDK optional
-RESPONSE PUT /v1/workspaces/{}/default-agent [202] — packages/sdk/src/core/rest/projects-client/agent-config.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/workspaces/{}/default-agent [202] — packages/sdk/src/core/rest/projects-client/agent-config.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/workspaces/{}/default-agent [202] — packages/sdk/src/core/rest/projects-client/agent-config.ts — SDK missing message (string, required)
-RESPONSE PUT /v1/workspaces/{}/files/content [202] — packages/sdk/src/core/rest/projects-client/files.ts — SDK missing change_request (object, required)
-RESPONSE PUT /v1/workspaces/{}/files/content [202] — packages/sdk/src/core/rest/projects-client/files.ts — SDK missing held (boolean, required)
-RESPONSE PUT /v1/workspaces/{}/files/content [202] — packages/sdk/src/core/rest/projects-client/files.ts — SDK missing message (string, required)
 RESPONSE PUT /v1/workspaces/{}/git/repository [200] — packages/sdk/src/core/rest/projects-client/github.ts — git_connection: API optional, SDK required
 RESPONSE PUT /v1/workspaces/{}/session-groups/{}/sharing [200] — packages/sdk/src/core/rest/projects-client/session-groups.ts — can_manage: API required, SDK optional
 RESPONSE PUT /v1/workspaces/{}/session-groups/{}/sharing [200] — packages/sdk/src/core/rest/projects-client/session-groups.ts — description: API required, SDK optional
@@ -769,7 +437,6 @@ UNMATCHED PUT /v1/workspaces/{}/connections/{}/oauth2/{} — packages/sdk/src/co
 UNWRAPPED DELETE /scim/v2/workspaces/{}/Groups/{}
 UNWRAPPED DELETE /scim/v2/workspaces/{}/Users/{}
 UNWRAPPED DELETE /v1/auth/mfa/factors/{}
-UNWRAPPED DELETE /v1/me/tokens/self
 UNWRAPPED DELETE /v1/tunnel/connections/{}
 UNWRAPPED DELETE /v1/tunnel/self
 UNWRAPPED DELETE /v1/workspaces/github/installations/{}

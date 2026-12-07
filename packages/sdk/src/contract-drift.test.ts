@@ -17,6 +17,7 @@
  */
 import { expect, test } from 'bun:test';
 import type * as C from '../../api-contract/src/index';
+import type * as Writes from './core/rest/projects-client';
 import type * as SL from '../../api-contract/src/session-log';
 import type * as MA from '../../api-contract/src/multi-agent';
 import type * as TC from '../../api-contract/src/kortix-tool-card';
@@ -37,6 +38,61 @@ import type {
   WorkflowRunMetadata,
 } from './core/rest/projects-client/multi-agent';
 import type { SessionLogPage } from './core/session-log/source';
+
+type Exact<Actual, Expected> =
+  [Actual] extends [Expected] ? [Expected] extends [Actual] ? true : false : false;
+type Result<T extends (...args: never[]) => unknown> = Awaited<ReturnType<T>>;
+type MemberMutationKeys = 'user_id' | 'role' | 'account_role' | 'unchanged';
+type RenameKeys = 'account_id' | 'name' | 'slug' | 'created_at' | 'updated_at' | 'workspace_id';
+type HeldWire = {
+  held: true;
+  change_request: { cr_id: string; number: number; url: string };
+  message: string;
+};
+type IncludesHeld<T extends (...args: never[]) => unknown> =
+  [Extract<Result<T>, HeldWire>] extends [never] ? false : true;
+
+const accountRoleMutation: Exact<keyof Result<typeof Writes.updateAccountMemberRole>, MemberMutationKeys> = true;
+const workspaceRoleMutation: Exact<keyof Result<typeof Writes.updateWorkspaceMemberRole>, MemberMutationKeys> = true;
+const renameProjection: Exact<keyof Exclude<Result<typeof Writes.updateAccountName>, HeldWire>, RenameKeys> = true;
+const queuedCreate: Exact<Extract<Result<typeof Writes.createWorkspaceSession>, { command_id: unknown }>, C.SessionCreateAccepted> = true;
+const tierEnvelope: Exact<Extract<keyof Writes.BillingTierConfigurationsResponse, 'success' | 'timestamp'>, never> = true;
+const tierRow: Exact<Extract<keyof Writes.BillingTierConfiguration, 'project_limit' | 'price_ids'>, never> = true;
+const brokeredWrite: Exact<keyof Extract<Result<typeof Writes.upsertWorkspaceSecret>, { stored_in: unknown }>,
+  'identifier' | 'name' | 'strategy' | 'consumer' | 'configured' | 'stored_in' | 'secret_resource_id' | 'provider_id' | 'delivery_sync' | 'verification'> = true;
+const currentTokenRevoke: Exact<Result<typeof Writes.revokeCurrentPersonalToken>, { ok: true }> = true;
+
+const heldWrites: {
+  [K in 'updateAccountName' | 'updateWorkspace' | 'updateProject' | 'createApp' | 'updateApp' | 'deleteApp' | 'createWorkspaceTrigger' | 'updateWorkspaceTrigger' | 'deleteWorkspaceTrigger' | 'setConnectorCredentialMode' | 'setConnectorSensitive' | 'setConnectorPolicies' | 'upsertConnectorPolicySet' | 'renameConnectorPolicySet' | 'deleteConnectorPolicySet' | 'setConnectorName' | 'moveConnector' | 'deleteConnector' | 'installDiscoverConnector' | 'setConnectorSecretBinding' | 'setWorkspacePolicies' | 'createWorkspaceSkill' | 'removeWorkspaceSkill' | 'updateWorkspaceDefaultAgent' | 'writeWorkspaceFile' | 'createConnector']:
+    IncludesHeld<(typeof Writes)[K]>;
+} = {
+  updateAccountName: true,
+  updateWorkspace: true,
+  updateProject: true,
+  createApp: true,
+  updateApp: true,
+  deleteApp: true,
+  createWorkspaceTrigger: true,
+  updateWorkspaceTrigger: true,
+  deleteWorkspaceTrigger: true,
+  setConnectorCredentialMode: true,
+  setConnectorSensitive: true,
+  setConnectorPolicies: true,
+  upsertConnectorPolicySet: true,
+  renameConnectorPolicySet: true,
+  deleteConnectorPolicySet: true,
+  setConnectorName: true,
+  moveConnector: true,
+  deleteConnector: true,
+  installDiscoverConnector: true,
+  setConnectorSecretBinding: true,
+  setWorkspacePolicies: true,
+  createWorkspaceSkill: true,
+  removeWorkspaceSkill: true,
+  updateWorkspaceDefaultAgent: true,
+  writeWorkspaceFile: true,
+  createConnector: true,
+};
 import type { AccountInviteDescribeRedacted, KortixAccount } from './core/rest/projects-client/accounts';
 import type { RoleAssignment } from './core/rest/projects-client/assignments';
 import type { ChangeRequest } from './core/rest/projects-client/change-requests';
@@ -302,7 +358,7 @@ export function contractDrift(): void {
   fits<Pick<ProvidersInfo, 'capabilities'>>({
     capabilities: { platinum: { async: true, events: false, polling: false } },
   });
-  fits<Pick<Awaited<ReturnType<typeof setConnectorSecretBinding>>, 'sync'>>({
+  fits<Pick<Exclude<Awaited<ReturnType<typeof setConnectorSecretBinding>>, HeldWire>, 'sync'>>({
     sync: wire<ConnectorSyncResult>(),
   });
   fits<Pick<Awaited<ReturnType<typeof getRolePermissions>>, 'workspace_actions'>>({ workspace_actions: [] });

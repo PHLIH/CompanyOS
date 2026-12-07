@@ -1,6 +1,7 @@
+import { ApiError, revokeCurrentPersonalToken } from '@kortix/sdk';
 import { authFileLocation, clearAuth, loadAuthForHost } from '../api/auth.ts';
 import { activeHostName, getHost } from '../api/config.ts';
-import { ApiError, clientFromAuth } from '../api/client.ts';
+import { withKortixScope } from '../api/sdk.ts';
 import { takeFlags } from '../command-argv.ts';
 import { takeFlagValue } from '../command-helpers.ts';
 import { C, help, status } from '../style.ts';
@@ -50,7 +51,7 @@ export async function performLogout(hostName?: string): Promise<number> {
   // local state; it is a warning, not a failed logout.
   let revokeError: string | null = null;
   try {
-    await clientFromAuth(auth).delete('/me/tokens/self');
+    await withKortixScope(auth, revokeCurrentPersonalToken);
   } catch (error) {
     revokeError = error instanceof ApiError && error.status
       ? `the API answered ${error.status}`

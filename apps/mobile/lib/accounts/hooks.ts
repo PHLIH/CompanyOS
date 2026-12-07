@@ -100,7 +100,8 @@ export function useUpdateAccountName(accountId: string) {
   return useMutation({
     mutationFn: (name: string) => updateAccountName(accountId, name),
     onSuccess: (updated) => {
-      queryClient.setQueryData(accountKeys.account(accountId), updated);
+      if ('held' in updated) return;
+      queryClient.invalidateQueries({ queryKey: accountKeys.account(accountId) });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
   });

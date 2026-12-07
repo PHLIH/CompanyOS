@@ -29,7 +29,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from '@kortix/ui/modal';
-import { errorToast, successToast } from '@kortix/ui/toast';
+import { errorToast, infoToast, successToast } from '@kortix/ui/toast';
 import {
   ProjectIconField,
   type ProjectIconValue,
@@ -101,7 +101,13 @@ function useArtifactDropTarget(projectId: string, folderId: string | null, name:
         }
         const drag = readLibraryDrag(event);
         if (!drag || drag.folderId === folderId) return;
-        if (drag.type === 'app') apps.update.mutate({ appId: drag.id, input: { folder_id: folderId } }, toast);
+        if (drag.type === 'app') apps.update.mutate({ appId: drag.id, input: { folder_id: folderId } }, {
+          ...toast,
+          onSuccess: (result) => {
+            if ('held' in result) infoToast(result.message);
+            else toast.onSuccess();
+          },
+        });
         else update.mutate({ artifactId: drag.id, folder_id: folderId }, toast);
       },
     },

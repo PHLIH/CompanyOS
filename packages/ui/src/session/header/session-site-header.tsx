@@ -21,7 +21,7 @@ import { Skeleton } from '../../primitives/skeleton';
 import { useOptionalSidebar } from '../../primitives/sidebar';
 import { useIsMobile } from '../../hooks/use-mobile';
 import { useSessionIds } from '../../providers/session-ids';
-import { errorToast, successToast } from '../../primitives/toast';
+import { errorToast, infoToast, successToast } from '../../primitives/toast';
 import { copyToClipboard } from '../../internal/lib/utils/clipboard';
 import { CompactModal } from './compact-modal';
 import { SessionChangesIndicator } from './session-changes-indicator';
@@ -483,6 +483,7 @@ export function SessionSiteHeader({
                   { sessionId: projectSessionId! },
                   {
                     onSuccess: (fork) => {
+                      if ('command_id' in fork) { infoToast(fork.reason ?? 'Session creation is pending.'); return; }
                       successToast(tI18nHardcoded.raw('i18nComplete.text95de71e25038'));
                       if (projectId && projectSessionId) {
                         const href = uiRoutes().session(projectId, fork.session_id);

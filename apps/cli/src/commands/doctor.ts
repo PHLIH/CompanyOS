@@ -1,4 +1,4 @@
-import { type ProjectSession, type SessionLogMessage, classifySessionLogMessage } from '@kortix/sdk';
+import { type WorkspaceSessionCreateResult, type SessionLogMessage, classifySessionLogMessage } from '@kortix/sdk';
 import { loadAuth, loadAuthForHost } from '../api/auth.ts';
 import { ApiError } from '../api/client.ts';
 import { hasEnvTokenHost } from '../api/config.ts';
@@ -118,7 +118,7 @@ export async function runDoctor(argv: string[]): Promise<number> {
   // ── 4. Spin up a session ────────────────────────────────────────────────
   const t0 = Date.now();
   process.stdout.write(`  ${C.dim}creating session…${C.reset}\n`);
-  let session: ProjectSession;
+  let session: WorkspaceSessionCreateResult;
   const create = (agentName?: string) =>
     withKortixScope(auth, () =>
       kortixFromAuth(auth)
@@ -144,6 +144,10 @@ export async function runDoctor(argv: string[]): Promise<number> {
       process.stdout.write(`${status.err(`session create failed (agent ${agentName}): ${describe(retryErr)}`)}\n`);
       return 1;
     }
+  }
+  if ('command_id' in session) {
+    process.stdout.write(`${status.warn(session.reason ?? 'Session creation is pending.')}\n`);
+    return 1;
   }
   const sessionId = session.session_id;
   const handle = kortixFromAuth(auth).session(ctx.projectId, sessionId);

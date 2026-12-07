@@ -1,5 +1,6 @@
 // Project skills — the model-free form path behind POST /v1/projects/:projectId/skills.
 
+import type { ConfigWriteResult, HeldConfigWrite } from './held-config-write';
 import { type ApiClientOptions, backendApi } from '../../http/api-client';
 import { unwrap } from './shared';
 
@@ -40,11 +41,11 @@ export async function createWorkspaceSkill(
   projectId: string,
   input: CreateProjectSkillInput,
   options?: ApiClientOptions,
-): Promise<CreatedProjectSkill> {
+): Promise<ConfigWriteResult<CreatedProjectSkill, HeldConfigWrite & { ok: true; slug: string; path: string }>> {
   // `showErrors: false`: the create modal renders this failure inline, with
   // its own wording, instead of the global handler toasting it too.
   return unwrap(
-    await backendApi.post<CreatedProjectSkill>(`/workspaces/${projectId}/skills`, input, {
+    await backendApi.post<ConfigWriteResult<CreatedProjectSkill, HeldConfigWrite & { ok: true; slug: string; path: string }>>(`/workspaces/${projectId}/skills`, input, {
       showErrors: false,
       ...options,
     }),
@@ -59,9 +60,9 @@ export async function removeWorkspaceSkill(
   projectId: string,
   input: { folder: string; confirm: true },
   options?: ApiClientOptions,
-): Promise<{ ok: true; commitSha: string; removed: string[] }> {
+): Promise<ConfigWriteResult<{ ok: true; commitSha: string; removed: string[] }, HeldConfigWrite & { ok: true; commitSha: ''; removed: string[] }>> {
   return unwrap(
-    await backendApi.post<{ ok: true; commitSha: string; removed: string[] }>(
+    await backendApi.post<ConfigWriteResult<{ ok: true; commitSha: string; removed: string[] }, HeldConfigWrite & { ok: true; commitSha: ''; removed: string[] }>>(
       `/workspaces/${projectId}/skills/remove`,
       input,
       { showErrors: false, ...options },

@@ -11,7 +11,7 @@
  *      through the same sandbox env-token host the rest of the CLI uses
  *      (`KORTIX_TOKEN` + `KORTIX_PROJECT_ID`).
  */
-import type { ConnectorCallResult, Kortix } from '@kortix/sdk';
+import type { ConfigWriteResult, ConnectorCallResult, Kortix } from '@kortix/sdk';
 import type { Auth } from '../api/auth.ts';
 import { type ApiClient } from '../api/client.ts';
 import { kortixFromAuth } from '../api/sdk.ts';
@@ -220,9 +220,9 @@ export async function addConnector(
   draft: Record<string, unknown>,
   projectOverride?: string,
   hostArg?: string,
-): Promise<{ ok: boolean; sync?: unknown }> {
+): Promise<ConfigWriteResult<{ ok: boolean; sync?: unknown }>> {
   const { client, projectId } = await connectorProjectContext(projectOverride, hostArg);
-  return client.post<{ ok: boolean; sync?: unknown }>(
+  return client.post<ConfigWriteResult<{ ok: boolean; sync?: unknown }>>(
     `/connectors/workspaces/${projectId}/connectors`,
     draft,
   );
@@ -233,7 +233,9 @@ export async function removeConnector(
   slug: string,
   projectOverride?: string,
   hostArg?: string,
-): Promise<void> {
+): Promise<ConfigWriteResult<{ ok: boolean }>> {
   const { client, projectId } = await connectorProjectContext(projectOverride, hostArg);
-  await client.delete(`/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}`);
+  return client.delete<ConfigWriteResult<{ ok: boolean }>>(
+    `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}`,
+  );
 }

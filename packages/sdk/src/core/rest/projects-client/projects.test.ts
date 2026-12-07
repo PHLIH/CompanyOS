@@ -472,6 +472,7 @@ test('a project response with a null icon reaches the caller as null', async () 
 
   const project = await updateProject('proj-1', { icon: null });
 
+  if ('held' in project) throw new Error(project.message);
   expect(project.icon).toBeNull();
 });
 
@@ -615,6 +616,7 @@ test('a project response with a null icon_glyph reaches the caller as null', asy
 
   const project = await updateProject('proj-1', { icon_glyph: null });
 
+  if ('held' in project) throw new Error(project.message);
   expect(project.icon_glyph).toBeNull();
 });
 

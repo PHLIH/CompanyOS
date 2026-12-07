@@ -701,6 +701,7 @@ test('upsertConnectorPolicySet PUTs only the description', async () => {
   expect(last().url).toContain('/connectors/workspaces/P1/connectors/gmail/policy-sets/read_only');
   expect(last().method).toBe('PUT');
   expect(last().body).toEqual({ description: 'No sends' });
+  if ('held' in result) throw new Error(result.message);
   expect(result.created).toBe(true);
 });
 
@@ -1040,6 +1041,7 @@ test('the Discover catalogue filters by kind, lists a way\'s tools and installs 
   expect(last().method).toBe('POST');
   expect(last().url).toContain('/connectors/workspaces/P1/discover/install');
   expect(last().body).toEqual({ id: 'kortix:stripe', way: 'composio:stripe', name: 'Billing' });
+  if ('held' in installed) throw new Error(installed.message);
   expect(installed.next).toBe('connect');
 });
 
@@ -1690,7 +1692,9 @@ test('moveConnector POSTs the account to sign in on and returns the next step', 
     status: 200,
     body: { status: 'sign_in', connection_id: 'c1', to: { slug: 'gmail', name: 'Gmail', url: 'https://gmailmcp.googleapis.com/mcp/v1' } },
   };
-  const result: import('./connectors').ConnectorMoveResult = await moveConnector('p1', 'gmail work', { connectionId: 'c1' });
+  const moved = await moveConnector('p1', 'gmail work', { connectionId: 'c1' });
+  if ('held' in moved) throw new Error(moved.message);
+  const result: import('./connectors').ConnectorMoveResult = moved;
   expect(result.status).toBe('sign_in');
   expect(result.connection_id).toBe('c1');
   expect(last()).toEqual({
@@ -1707,6 +1711,7 @@ test('upsertConnectorPolicySet sends a template: the server writes its rules', a
   nextResponse = { status: 200, body: { ok: true, created: true, template: 'read_only', rules: 3 } };
   const result = await upsertConnectorPolicySet('P1', 'gmail', 'read_only', { template: 'read_only' });
   expect(last().body).toEqual({ template: 'read_only' });
+  if ('held' in result) throw new Error(result.message);
   expect(result.rules).toBe(3);
 });
 
@@ -1744,6 +1749,7 @@ test('installDiscoverConnector passes as_new_profile and reads an existing profi
   nextResponse = { status: 200, body: { ok: true, existing: true, slug: 'wiki', name: 'Wiki', provider: 'mcp', way: { id: 'w', kind: 'mcp', name: 'Wiki', oneClick: true }, next: 'ready' } };
   const result = await installDiscoverConnector('P1', { id: 'kortix:deepwiki', as_new_profile: true });
   expect(last().body).toEqual({ id: 'kortix:deepwiki', as_new_profile: true });
+  if ('held' in result) throw new Error(result.message);
   expect(result.existing).toBe(true);
 });
 

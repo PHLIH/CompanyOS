@@ -10,6 +10,7 @@ import {
   serverTokenGet,
   unwrap,
 } from './shared';
+import type { ConfigWriteResult } from './held-config-write';
 
 /**
  * Organization branding (Enterprise `branding` entitlement). Every URL is
@@ -247,9 +248,18 @@ export async function getAccount(accountId: string) {
   return unwrap(await backendApi.get<AccountDetail>(`/accounts/${accountId}`));
 }
 
+export interface AccountRenameResult {
+  account_id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+  updated_at: string;
+  workspace_id: string | null;
+}
+
 /** @deprecated Use `updateWorkspace(workspaceId, { name })`: the workspace has one name. Kept permanently. */
 export async function updateAccountName(accountId: string, name: string) {
-  return unwrap(await backendApi.patch<AccountDetail>(`/accounts/${accountId}`, { name }));
+  return unwrap(await backendApi.patch<ConfigWriteResult<AccountRenameResult>>(`/accounts/${accountId}`, { name }));
 }
 
 // ─── Organization branding ──────────────────────────────────────────────────
@@ -432,6 +442,13 @@ export async function removeAccountMember(accountId: string, userId: string) {
   );
 }
 
+export interface MemberRoleMutationResult {
+  user_id: string;
+  role: WorkspaceRole;
+  account_role: AccountRole;
+  unchanged?: true;
+}
+
 /** @deprecated Use `updateWorkspaceMemberRole(workspaceId, userId, role)`. Kept permanently. */
 export async function updateAccountMemberRole(
   accountId: string,
@@ -439,7 +456,7 @@ export async function updateAccountMemberRole(
   role: AccountRole,
 ) {
   return unwrap(
-    await backendApi.patch<AccountMember>(`/accounts/${accountId}/members/${userId}`, { role }),
+    await backendApi.patch<MemberRoleMutationResult>(`/accounts/${accountId}/members/${userId}`, { role }),
   );
 }
 

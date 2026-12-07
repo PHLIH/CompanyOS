@@ -49,7 +49,7 @@ import {
   SplitSheetTitle,
 } from '../../../primitives/split-sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../primitives/tabs';
-import { errorToast, successToast } from '../../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../../primitives/toast';
 import { agentDisplayLabel } from '../../../session/composer/session-chat-input';
 import { useTranslations as useI18nTranslations } from '../../../i18n';
 import { cn } from '../../../internal/lib/utils';
@@ -243,7 +243,8 @@ function SheetPanel({
   const event = trigger.type === 'event' ? trigger.event : null;
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => updateProjectTrigger(projectId, trigger.slug, { enabled }),
-    onSuccess: (_data, enabled) => {
+    onSuccess: (result, enabled) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(enabled ? t.raw('texta97d32ddb6ba') : t.raw('texte159b06187d3'));
       onMutated();
     },
@@ -638,7 +639,8 @@ function SheetForm({
       }
       return updateProjectTrigger(projectId, trigger.slug, body);
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(t.raw('textb5c120b316c2'));
       setBase(draft);
       setShowProblems(false);

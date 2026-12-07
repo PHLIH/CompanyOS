@@ -181,6 +181,7 @@ test('a test event can name the one trigger it is for', async () => {
 test('an App delete names the triggers that went with it', async () => {
   responses.push({ body: { ok: true, images: { released: 1, pending: 0 }, triggers_removed: ['status-check', 'status-work'] } });
   const deleted = await deleteApp('project-1', 'app-1');
+  if ('held' in deleted) throw new Error(deleted.message);
   const removed: string[] | undefined = deleted.triggers_removed;
   expect(removed).toEqual(['status-check', 'status-work']);
 });
@@ -487,9 +488,13 @@ test('an App runs always-on or on demand: create and update send always_on, and 
     created_at: '2026-10-07T00:00:00.000Z', updated_at: '2026-10-07T00:00:00.000Z',
   };
   responses.push({ status: 201, body: { ...app, always_on: true } }, { body: app });
-  expect((await createApp('project-1', { slug: 'demo', name: 'Demo', always_on: true })).always_on).toBe(true);
+  const created = await createApp('project-1', { slug: 'demo', name: 'Demo', always_on: true });
+  if ('held' in created) throw new Error(created.message);
+  expect(created.always_on).toBe(true);
   expect(last().body).toMatchObject({ always_on: true });
-  expect((await updateApp('project-1', 'app-1', { always_on: false })).always_on).toBe(false);
+  const updated = await updateApp('project-1', 'app-1', { always_on: false });
+  if ('held' in updated) throw new Error(updated.message);
+  expect(updated.always_on).toBe(false);
   expect(last().body).toEqual({ always_on: false });
 });
 
@@ -508,6 +513,7 @@ test('Apps have no budget: no App, create or update type carries one, and an alw
   };
   responses.push({ status: 201, body: app });
   const created = await createApp('project-1', { slug: 'demo', name: 'Demo' });
+  if ('held' in created) throw new Error(created.message);
   expect(created.estimated_monthly_usd).toBe(39.95);
   expect(last().body).toEqual({ slug: 'demo', name: 'Demo' });
 });
@@ -549,6 +555,7 @@ test('an external App: created and moved by external_url, carried on the App', a
   responses.push({ status: 201, body: { app_id: 'app-ext', external_url: 'https://grafana.example.com', capabilities: ['preview'] } });
   const app = await createApp('project-1', { slug: 'grafana', name: 'Grafana', external_url: 'https://grafana.example.com' });
   expect(calls[0]!.body).toEqual({ slug: 'grafana', name: 'Grafana', external_url: 'https://grafana.example.com' });
+  if ('held' in app) throw new Error(app.message);
   expect(app.external_url).toBe('https://grafana.example.com');
   responses.push({ body: { app_id: 'app-ext', external_url: 'https://grafana.example.org' } });
   await updateApp('project-1', 'app-ext', { external_url: 'https://grafana.example.org' });

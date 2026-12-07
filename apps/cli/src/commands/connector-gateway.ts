@@ -378,6 +378,10 @@ async function add({ args, flags }: Invocation): Promise<void> {
   rejectBuiltinChannel(slug);
   const draft = connectorDraftFromFlags(slug, flags);
   const res = await addConnector(draft, stringValue(flags.project), stringValue(flags.host));
+  if ('held' in res) {
+    out(res);
+    return;
+  }
   out({
     ok: true,
     slug,
@@ -391,7 +395,11 @@ async function add({ args, flags }: Invocation): Promise<void> {
 async function remove({ args, flags }: Invocation): Promise<void> {
   const slug = args[0];
   if (!slug) throw new CliError('usage: kortix connectors rm <slug>', 'USAGE');
-  await removeConnector(slug, stringValue(flags.project), stringValue(flags.host));
+  const res = await removeConnector(slug, stringValue(flags.project), stringValue(flags.host));
+  if ('held' in res) {
+    out(res);
+    return;
+  }
   out({
     ok: true,
     slug,

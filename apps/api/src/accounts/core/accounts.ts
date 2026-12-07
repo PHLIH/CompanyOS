@@ -325,7 +325,11 @@ export function registerAccountRoutes(): void {
         },
       },
       responses: {
-        200: json(AccountSummarySchema, 'The updated account'),
+        200: json(
+          AccountSummarySchema.omit({ branding: true, account_role: true, is_primary_owner: true })
+            .required({ workspace_id: true }),
+          'The updated account',
+        ),
         // The account's one workspace is served from its config volume and an agent's rename waits for a person.
         ...HELD_CHANGE_RESPONSE,
         ...errors(400, 401, 403, 404, 409, 422, 503),

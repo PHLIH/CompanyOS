@@ -22,6 +22,7 @@ async function main() {
   const kortix = createKortix({ backendUrl, getToken: async () => apiKey });
   const apps = kortix.project(projectId).apps;
   const app = await apps.create({ slug: 'hello', name: 'Hello App' });
+  if ('held' in app) throw new Error(app.message);
   const registered = await apps.artifacts.register({
     kind: 'oci_image',
     image: 'docker.io/hashicorp/http-echo:1.0',

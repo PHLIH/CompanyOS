@@ -1,3 +1,4 @@
+import type { ConfigWriteResult, HeldConfigWrite } from './held-config-write';
 import { backendApi } from '../../http/api-client';
 import type { AgentCapabilityGrant } from './agent-capabilities';
 import { canonicalizeRequiredConnectors } from './agent-connectors';
@@ -273,7 +274,7 @@ export type UpdateWorkspaceDefaultAgentResponse = UpdateProjectDefaultAgentRespo
 /** Set the declared project default in `kortix.yaml` (v2 and v3 projects). */
 export async function updateWorkspaceDefaultAgent(projectId: string, agentName: string) {
   return unwrap(
-    await backendApi.put<UpdateProjectDefaultAgentResponse>(
+    await backendApi.put<ConfigWriteResult<UpdateProjectDefaultAgentResponse, HeldConfigWrite & UpdateProjectDefaultAgentResponse>>(
       `/workspaces/${projectId}/default-agent`,
       { agent: agentName },
     ),

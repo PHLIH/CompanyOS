@@ -33,7 +33,7 @@ import { InputGroupSearch, InputGroupSearchClear, InputGroupSearchIcon, InputGro
 import Loading from '@kortix/ui/loading';
 import { Skeleton } from '@kortix/ui/skeleton';
 import { useStoredSort } from '@kortix/ui/sort-menu';
-import { errorToast, successToast } from '@kortix/ui/toast';
+import { errorToast, infoToast, successToast } from '@kortix/ui/toast';
 import {
   ALL_SPACES,
   PROJECT_ACTIONS,
@@ -313,7 +313,10 @@ export function LibraryView({
         apps.update.mutate(
           { appId: app.app_id, input: { folder_id: target } },
           {
-            onSuccess: () => successToast(name ? t('movedToFolder', { name }) : t('moved')),
+            onSuccess: (result) => {
+              if ('held' in result) infoToast(result.message);
+              else successToast(name ? t('movedToFolder', { name }) : t('moved'));
+            },
             onError: () => errorToast(t('moveFailed')),
           },
         );

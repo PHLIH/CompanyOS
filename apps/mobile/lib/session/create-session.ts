@@ -29,7 +29,11 @@ export async function createSessionCommitted(
 ): Promise<string> {
   const id = input.session_id;
   try {
-    await deps.create(input);
+    const result = await deps.create(input);
+    if (result && typeof result === 'object' && 'command_id' in result) {
+      if ('session_id' in result && typeof result.session_id === 'string') return result.session_id;
+      throw new Error('reason' in result && typeof result.reason === 'string' ? result.reason : 'Session creation is pending.');
+    }
     return id;
   } catch (error) {
     if (

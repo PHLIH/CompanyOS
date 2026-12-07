@@ -5,6 +5,7 @@ import {
   type AgentConfigBlock,
   type AgentConfigResponse,
   type AgentGrantSetV2,
+  type ConfigWriteResult,
   type ModelDefaultsResponse,
   type ProjectConfigSummary,
   type ProjectDetail,
@@ -395,12 +396,16 @@ async function agentsDefault(
     return 0;
   }
 
-  const resp = await ctx.client.put<{ ok: boolean; default_agent: string }>(
+  const resp = await ctx.client.put<ConfigWriteResult<{ ok: boolean; default_agent: string }>>(
     `/workspaces/${ctx.projectId}/default-agent`,
     { agent },
   );
   if (opts.json) {
     emitJson(resp);
+    return 0;
+  }
+  if ('held' in resp) {
+    process.stdout.write(`${status.warn(resp.message)}\n`);
     return 0;
   }
   process.stdout.write(

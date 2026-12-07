@@ -1,6 +1,6 @@
 'use client';
 
-import { errorToast, successToast } from '../../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../../primitives/toast';
 import { triggerRunActions, triggerToastEntity } from './trigger-toast';
 import type { UiTranslator } from '../../../i18n';
 import { useTranslations } from '../../../i18n';
@@ -75,7 +75,8 @@ export function useTriggerMutations({
   });
   const remove = useMutation({
     mutationFn: (trigger: ProjectTrigger) => deleteProjectTrigger(projectId, trigger.slug),
-    onSuccess: (_data, trigger) => {
+    onSuccess: (result, trigger) => {
+      if ('held' in result) { infoToast(result.message); return; }
       const noun = deletedNoun(trigger);
       successToast(
         tI18nComplete('text65e31e8628a9', { value0: noun[0].toUpperCase(), value1: noun.slice(1) }),

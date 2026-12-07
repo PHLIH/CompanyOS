@@ -20,8 +20,9 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const create = useMutation({
     mutationFn: async () => {
       const sessionId = generateSessionId();
-      await kortix.project(projectId).sessions.create({ session_id: sessionId });
-      return sessionId;
+      const result = await kortix.project(projectId).sessions.create({ session_id: sessionId });
+      if ('command_id' in result) throw new Error(result.reason ?? 'Session creation is pending.');
+      return result.session_id;
     },
     onSuccess: (sessionId) => navigate(`/projects/${projectId}/sessions/${sessionId}`),
     onError: (error) => errorToast('Could not start a session', { description: String(error) }),

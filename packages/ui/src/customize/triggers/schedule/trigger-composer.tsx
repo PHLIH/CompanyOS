@@ -30,7 +30,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from '../../../primitives/modal';
-import { successToast } from '../../../primitives/toast';
+import { infoToast, successToast } from '../../../primitives/toast';
 import { agentDisplayLabel } from '../../../session/composer/session-chat-input';
 import { useTranslations as useI18nTranslations } from '../../../i18n';
 import { UiLink as Link, useUiViewerId } from '../../../providers/ui-provider';
@@ -292,6 +292,7 @@ function ComposerForm({
       });
     },
     onSuccess: (listing) => {
+      if ('held' in listing) { infoToast(listing.message); return; }
       const isEvent = draft.kind === 'event';
       const isCron = draft.kind === 'cron';
       const isLog = draft.kind === 'log';

@@ -90,7 +90,7 @@ export interface InstallDeps {
   createConnector(
     projectId: string,
     draft: ConnectorDraftInput,
-  ): Promise<{ sync?: ConnectorSyncResult; existing?: boolean; slug?: string }>;
+  ): Promise<import('@kortix/sdk').ConfigWriteResult<{ sync?: ConnectorSyncResult; existing?: boolean; slug?: string }>>;
   /** Slug suffix source; injectable so tests are deterministic. */
   random?: () => string;
 }
@@ -133,6 +133,7 @@ export async function runInstall(
   const slug = proposeConnectorConnectionSlug(target.appName, slugs, deps.random);
   const name = proposeConnectorConnectionName(target.appName, slugs);
   const result = await deps.createConnector(projectId, target.buildDraft({ slug, name }));
+  if ('held' in result) throw new Error(result.message);
   if (result.existing && result.slug) return { status: 'installed', slug: result.slug, existing: true };
   const syncError = connectorSyncErrorForSlug(result, slug);
   // An MCP server that signs in with OAuth answers its first tools/list with

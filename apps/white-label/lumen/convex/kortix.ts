@@ -86,7 +86,8 @@ async function bootstrap(known: { projectId?: string; accountId?: string; driveI
         behavior: { mode: "primary", description: "Lumen's default: no folders, no repository.", prompt: "This workspace has no documents. Say so and stop.", permission: { edit: "deny", bash: "deny", webfetch: "deny" } },
       }),
     );
-    await withRetry(() => updateProjectDefaultAgent(projectId, NONE_AGENT));
+    const defaultAgent = await withRetry(() => updateProjectDefaultAgent(projectId, NONE_AGENT));
+    if ('held' in defaultAgent) throw new Error(defaultAgent.message);
     // The project's starter agents (a general agent with every permission and the
     // repository, a reflector that reads every session) do not belong in a
     // project of many firms: each is disabled and locked down.
@@ -442,6 +443,7 @@ export const createThread = action({
         }),
       ),
     );
+    if ('command_id' in session) throw new Error(session.reason ?? 'Session creation is pending.');
     // The session exists now: retry the record (idempotent per session) so a
     // Convex hiccup does not leave a tagged session with no thread row.
     const threadId = await withConvexRetry(() =>

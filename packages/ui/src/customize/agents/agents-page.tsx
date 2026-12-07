@@ -48,7 +48,7 @@ import { Badge } from '../../primitives/badge';
 import { Button } from '../../primitives/button';
 import Loading from '../../primitives/loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../primitives/select';
-import { errorToast, successToast } from '../../primitives/toast';
+import { errorToast, infoToast, successToast } from '../../primitives/toast';
 import { cn } from '../../internal/lib/utils';
 import { EmptyState } from '../../primitives/empty-state';
 import { ErrorState } from '../../primitives/error-state';
@@ -363,6 +363,7 @@ function DefaultAgentSelector({
   const mutation = useMutation({
     mutationFn: (agentName: string) => updateProjectDefaultAgent(projectId, agentName),
     onSuccess: async (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(
         tI18nComplete('text0bb557895b32', { value0: agentDisplayName(result.default_agent) }),
       );

@@ -30,9 +30,11 @@ import {
   type AccountMember,
   type InviteMemberResult,
   type KortixAccount,
+  type MemberRoleMutationResult,
   type ResendInviteResult,
   listAccounts,
 } from './accounts';
+import type { ConfigWriteResult } from './held-config-write';
 import type { AssignmentInput, ListAssignmentsFilter, RoleAssignment } from './assignments';
 import { assignmentBody, assignmentQuery } from './assignments-at';
 import { type GetAccountStateOptions, getAccountState } from './billing';
@@ -443,8 +445,9 @@ async function getAccountQuietly(accountId: string): Promise<AccountDetail> {
  * A rename changes the one workspace name everywhere (the API keeps
  * `kortix.yaml` and the account in step). Answers with the updated workspace.
  */
-export async function updateWorkspace(workspaceId: string, input: WorkspaceUpdateInput): Promise<Workspace> {
-  return workspaceFromServed(unwrap(await backendApi.patch<ServedWorkspace>(`/workspaces/${workspaceId}`, input)));
+export async function updateWorkspace(workspaceId: string, input: WorkspaceUpdateInput): Promise<ConfigWriteResult<Workspace>> {
+  const result = unwrap(await backendApi.patch<ConfigWriteResult<KortixProject>>(`/workspaces/${workspaceId}`, input));
+  return 'held' in result ? result : workspaceFromServed(result);
 }
 
 // ── Create, delete, restore, set up ─────────────────────────────────────────
@@ -560,6 +563,11 @@ export async function revokePersonalToken(tokenId: string) {
   return unwrap(await backendApi.delete<{ ok: boolean }>(`/me/tokens/${encodeURIComponent(tokenId)}`));
 }
 
+/** Revoke the personal key authenticating this request. */
+export async function revokeCurrentPersonalToken() {
+  return unwrap(await backendApi.delete<{ ok: true }>('/me/tokens/self'));
+}
+
 /**
  * What deleting the caller's account would do: the workspaces deleted with
  * them, the ones they leave, and the shared ones they must hand over first.
@@ -602,9 +610,9 @@ export async function updateWorkspaceMemberRole(
   workspaceId: string,
   userId: string,
   role: WorkspaceRole,
-): Promise<WorkspaceMember> {
+): Promise<MemberRoleMutationResult> {
   return unwrap(
-    await backendApi.patch<AccountMember>(`/workspaces/${workspaceId}/members/${userId}`, { role }),
+    await backendApi.patch<MemberRoleMutationResult>(`/workspaces/${workspaceId}/members/${userId}`, { role }),
   );
 }
 

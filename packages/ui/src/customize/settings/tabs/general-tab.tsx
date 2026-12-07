@@ -8,7 +8,7 @@ import { Input } from '../../../primitives/input';
 import { SettingsRow, SettingsRowGroup } from '../../../primitives/settings-row';
 import { SettingsSubsectionHeader } from '../../../primitives/settings-subsection-header';
 import { Skeleton } from '../../../primitives/skeleton';
-import { errorToast, successToast } from '../../../primitives/toast';
+import { errorToast, infoToast, successToast } from '../../../primitives/toast';
 import { TypeToConfirmDialog } from '../../../primitives/type-to-confirm-dialog';
 import { ErrorState } from '../../../primitives/error-state';
 import { CopyRow } from '../../../access/access/copy-row';
@@ -383,7 +383,12 @@ function GeneralWorkspaceRows({
   const renameMutation = useMutation({
     mutationFn: (nextName: string) => updateProject(project.project_id, { name: nextName }),
     onMutate: (nextName) => renameOnMutate(queryClient, project.project_id, nextName),
-    onSuccess: (updated) => {
+    onSuccess: (updated, _nextName, context) => {
+      if ('held' in updated) {
+        renameOnError(queryClient, project.project_id, context);
+        infoToast(updated.message);
+        return;
+      }
       queryClient.setQueryData(qk.project.summary(project.project_id), updated);
     },
     onError: (error: Error, _nextName, context) => {
@@ -413,6 +418,7 @@ function GeneralWorkspaceRows({
     mutationFn: ({ projectId, patch }: { projectId: string; patch: Partial<ProjectInput> }) =>
       updateProject(projectId, patch),
     onSuccess: (updated, { projectId }) => {
+      if ('held' in updated) { infoToast(updated.message); return; }
       queryClient.setQueryData(qk.project.summary(projectId), updated);
     },
     onError: (error: Error) => errorToast(error.message || t('iconUpdateFailed')),

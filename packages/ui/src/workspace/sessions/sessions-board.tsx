@@ -26,7 +26,7 @@ import { Kbd } from '../../primitives/kbd';
 import Loading from '../../primitives/loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../primitives/select';
 import { Skeleton } from '../../primitives/skeleton';
-import { errorToast, successToast } from '../../primitives/toast';
+import { errorToast, infoToast, successToast } from '../../primitives/toast';
 import { UiLink, useUiRouter } from '../../providers/ui-provider';
 import { sessionCanBeStopped, sessionDisplayLabel } from '../../session/actions/session-label';
 import { buildNewSessionCreateInput } from '../layout/new-session-create';
@@ -146,6 +146,7 @@ export function SessionsBoard({ projectId }: { projectId: string }) {
       createProjectSession(projectId, { initial_prompt: prompt, ...buildNewSessionCreateInput({ agent }) }),
     onSuccess: (session) => {
       setInput('');
+      if ('command_id' in session) { infoToast(session.reason ?? 'Session creation is pending.'); return; }
       successToast(t('dispatched'), {
         actions: [{ label: t('openSession'), onClick: () => router.push(uiRoutes().session(projectId, session.session_id)) }],
       });

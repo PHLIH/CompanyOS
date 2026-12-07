@@ -2,6 +2,7 @@
 // project-wide visible; the only access gate is the agent's `connectors`
 // grant (kortix.yaml [[agents]].connectors), not anything configured here.
 
+import type { ConfigWriteResult } from './held-config-write';
 import { backendApi } from '../../http/api-client';
 import { ApiError } from '../../http/api/errors';
 import { authenticatedFetch } from '../../http/auth';
@@ -1330,7 +1331,7 @@ export async function syncConnectors(projectId: string) {
  *  for back-compat callers, restricted to a no-op on the API side. */
 export async function setConnectorCredentialMode(projectId: string, slug: string, mode: 'shared') {
   return unwrap(
-    await backendApi.put<{ ok: boolean; sync?: ConnectorSyncResult }>(
+    await backendApi.put<ConfigWriteResult<{ ok: boolean; sync?: ConnectorSyncResult }>>(
       `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}/credential-mode`,
       { mode },
     ),
@@ -1360,7 +1361,7 @@ export async function setConnectorAuthorizationStrategy(
  *  (every action defaults to require_approval unless a policy opens it). */
 export async function setConnectorSensitive(projectId: string, slug: string, sensitive: boolean) {
   return unwrap(
-    await backendApi.put<{ ok: boolean; sync?: ConnectorSyncResult }>(
+    await backendApi.put<ConfigWriteResult<{ ok: boolean; sync?: ConnectorSyncResult }>>(
       `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}/sensitive`,
       { sensitive },
     ),
@@ -1457,7 +1458,7 @@ export async function setConnectorPolicies(
   options?: ConnectorPolicySetOptions,
 ) {
   return unwrap(
-    await backendApi.put<{ ok: boolean; sync?: ConnectorSyncResult }>(
+    await backendApi.put<ConfigWriteResult<{ ok: boolean; sync?: ConnectorSyncResult }>>(
       connectorPoliciesPath(projectId, slug, options),
       { policies },
     ),
@@ -1504,7 +1505,7 @@ export async function upsertConnectorPolicySet(
   input: { description?: string | null; template?: ConnectorPolicySetTemplate } = {},
 ) {
   return unwrap(
-    await backendApi.put<{
+    await backendApi.put<ConfigWriteResult<{
       ok: boolean;
       sync?: ConnectorSyncResult;
       created: boolean;
@@ -1512,7 +1513,7 @@ export async function upsertConnectorPolicySet(
       template?: ConnectorPolicySetTemplate;
       /** How many rules the template wrote. */
       rules?: number;
-    }>(connectorPolicySetPath(projectId, slug, name), {
+    }>>(connectorPolicySetPath(projectId, slug, name), {
       ...(input.description === undefined ? {} : { description: input.description }),
       ...(input.template ? { template: input.template } : {}),
     }),
@@ -1591,7 +1592,7 @@ export async function renameConnectorPolicySet(
   newName: string,
 ) {
   return unwrap(
-    await backendApi.put<{ ok: boolean; sync?: ConnectorSyncResult }>(
+    await backendApi.put<ConfigWriteResult<{ ok: boolean; sync?: ConnectorSyncResult }>>(
       `${connectorPolicySetPath(projectId, slug, name)}/name`,
       { name: newName },
     ),
@@ -1601,7 +1602,7 @@ export async function renameConnectorPolicySet(
 /** Delete a policy set. Answers 409 `policy_set_in_use` (with `agents`) while an agent uses it. */
 export async function deleteConnectorPolicySet(projectId: string, slug: string, name: string) {
   return unwrap(
-    await backendApi.delete<{ ok: boolean; sync?: ConnectorSyncResult }>(
+    await backendApi.delete<ConfigWriteResult<{ ok: boolean; sync?: ConnectorSyncResult }>>(
       connectorPolicySetPath(projectId, slug, name),
     ),
   );
@@ -1679,7 +1680,7 @@ export async function getConnectorConfig(projectId: string, slug: string) {
 
 export async function setConnectorName(projectId: string, slug: string, name: string) {
   return unwrap(
-    await backendApi.put<{ ok: boolean; sync?: ConnectorSyncResult }>(
+    await backendApi.put<ConfigWriteResult<{ ok: boolean; sync?: ConnectorSyncResult }>>(
       `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}/name`,
       { name },
     ),
@@ -1812,11 +1813,11 @@ export interface ConnectorDraftInput {
 
 export async function createConnector(projectId: string, draft: ConnectorDraftInput) {
   return unwrap(
-    await backendApi.post<{
+    await backendApi.post<ConfigWriteResult<{
       ok: boolean;
       sync?: ConnectorSyncResult;
       authDiscovery?: ConnectorAuthDiscovery;
-    }>(`/connectors/workspaces/${projectId}/connectors`, draft),
+    }>>(`/connectors/workspaces/${projectId}/connectors`, draft),
   );
 }
 
@@ -1885,9 +1886,9 @@ export async function moveConnector(
   projectId: string,
   slug: string,
   options: { connectionId?: string } = {},
-): Promise<ConnectorMoveResult> {
+): Promise<ConfigWriteResult<ConnectorMoveResult>> {
   return unwrap(
-    await backendApi.post<ConnectorMoveResult>(
+    await backendApi.post<ConfigWriteResult<ConnectorMoveResult>>(
       `/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}/move`,
       options.connectionId ? { connection_id: options.connectionId } : {},
     ),
@@ -1896,7 +1897,7 @@ export async function moveConnector(
 
 export async function deleteConnector(projectId: string, slug: string) {
   return unwrap(
-    await backendApi.delete<{ ok: boolean }>(
+    await backendApi.delete<ConfigWriteResult<{ ok: boolean }>>(
       `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}`,
     ),
   );
@@ -2291,7 +2292,7 @@ export async function installDiscoverConnector(
   },
 ) {
   return unwrap(
-    await backendApi.post<DiscoverInstallResult>(
+    await backendApi.post<ConfigWriteResult<DiscoverInstallResult>>(
       `/connectors/workspaces/${projectId}/discover/install`,
       input,
     ),
@@ -2349,7 +2350,7 @@ export async function setConnectorSecretBinding(
   secretIdentifier: string | null,
 ) {
   return unwrap(
-    await backendApi.put<{ ok: boolean; sync?: ConnectorSyncResult }>(
+    await backendApi.put<ConfigWriteResult<{ ok: boolean; sync?: ConnectorSyncResult }>>(
       `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}/secret-binding`,
       { secret_identifier: secretIdentifier },
     ),
@@ -2396,4 +2397,3 @@ export async function connectorFinalize(
     ),
   );
 }
-

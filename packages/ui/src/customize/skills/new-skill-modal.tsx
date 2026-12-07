@@ -14,7 +14,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from '../../primitives/modal';
-import { errorToast, successToast } from '../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../primitives/toast';
 import { useTranslations as useI18nTranslations } from '../../i18n';
 import { createProjectSkill } from '@kortix/sdk';
 import { slugifySlug } from '@kortix/manifest-schema';
@@ -55,7 +55,8 @@ export function NewSkillModal({
         description: description.trim() || undefined,
         body: body.trim() ? body : undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(tI18nComplete.raw('textb25ab5d5e2a5'));
       void queryClient.invalidateQueries({ queryKey: qk.project.detail(projectId) });
       setName('');

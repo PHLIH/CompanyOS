@@ -465,7 +465,7 @@ export async function provisionDeployApp(
   if (flags.app) {
     const app = await resolveApp(apps, flags.app);
     const changed = flags.alwaysOn !== undefined && app.always_on !== flags.alwaysOn;
-    return changed ? apps.update(app.app_id, flagSettings) : app;
+    return changed ? appliedApp(await apps.update(app.app_id, flagSettings)) : app;
   }
   if (manifestDefaults) {
     const manifestBlock = manifestDefaults.block;
@@ -487,18 +487,23 @@ export async function provisionDeployApp(
       // The Apps this App uses; the manifest's list replaces the App's.
       ...(manifestBlock?.uses !== undefined ? { uses: manifestBlock.uses } : {}),
     };
-    if (existing) return apps.update(existing.app_id, settings);
-    return apps.create({
+    if (existing) return appliedApp(await apps.update(existing.app_id, settings));
+    return appliedApp(await apps.create({
       slug: manifestSlug,
       name: flags.name ?? manifestDefaults.name,
       ...settings,
-    });
+    }));
   }
   const inferred = flags.image
     ? flags.image.split('/').pop()!.split(':')[0]!
     : basename(sourcePath!);
   const slug = slugFrom(flags.slug ?? inferred);
-  return apps.create({ slug, name: flags.name ?? slug, ...flagSettings });
+  return appliedApp(await apps.create({ slug, name: flags.name ?? slug, ...flagSettings }));
+}
+
+function appliedApp(result: Awaited<ReturnType<AppsHandle['create']>>): App {
+  if ('held' in result) throw new Error(result.message);
+  return result;
 }
 
 /** How an always-on App runs: "Runs 24/7 on 1 vCPU / 2 GB". Null for an on-demand or static App. */

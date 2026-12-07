@@ -1,5 +1,6 @@
 // Connector policies — kortix.yaml-backed project-wide tool policies.
 
+import type { ConfigWriteResult } from './held-config-write';
 import { backendApi } from '../../http/api-client';
 import type { ConnectorSyncResult } from './connectors';
 import { unwrap } from './shared';
@@ -62,7 +63,7 @@ export async function setWorkspacePolicies(
   defaultMode: PolicyDefaultMode,
 ) {
   return unwrap(
-    await backendApi.put<{ ok: boolean; sync?: ConnectorSyncResult }>(
+    await backendApi.put<ConfigWriteResult<{ ok: boolean; sync?: ConnectorSyncResult }>>(
       `/connectors/workspaces/${projectId}/policies`,
       { policies, defaultMode },
     ),

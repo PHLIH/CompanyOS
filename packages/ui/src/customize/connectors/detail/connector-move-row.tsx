@@ -52,6 +52,7 @@ export function ConnectorMoveRow({
   const run = useMutation({
     mutationFn: async () => {
       const result = await moveConnector(projectId, connector.slug);
+      if ('held' in result) throw new Error(result.message);
       if (result.status === 'moved') return 'moved' as const;
       // The same sign-in Install runs. The browser returns here, and the
       // connector has switched by then.

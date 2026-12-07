@@ -132,7 +132,9 @@ async function executeRequest<T>(
     let data: T;
     const contentType = response.headers.get('content-type');
 
-    if (contentType?.includes('application/json')) {
+    if (response.body === null) {
+      data = null as T;
+    } else if (contentType?.includes('application/json')) {
       data = await abortable(response.json(), state.activeController.signal);
     } else if (contentType?.includes('text/')) {
       data = (await abortable(response.text(), state.activeController.signal)) as T;

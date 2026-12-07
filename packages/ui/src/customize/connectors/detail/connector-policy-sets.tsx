@@ -41,7 +41,7 @@ import {
 } from '../../../primitives/modal';
 import { Skeleton } from '../../../primitives/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '../../../primitives/tabs';
-import { errorToast, successToast } from '../../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../../primitives/toast';
 
 import { agentHref, capabilityTabHref } from '../../../internal/lib/capability-tab-routes';
 import { UiLink as Link } from '../../../providers/ui-provider';
@@ -146,7 +146,8 @@ export function ConnectorPolicySetBar({
 
   const remove = useMutation({
     mutationFn: (name: string) => deleteConnectorPolicySet(projectId, slug, name),
-    onSuccess: (_result, name) => {
+    onSuccess: (result, name) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(t('deleted', { name }));
       onChange(null);
       setConfirmDelete(false);
@@ -390,22 +391,26 @@ function PolicySetEditor({
       if (!current) {
         // A template's set and its rules land in one kortix.yaml commit.
         const description = nextDescription ?? (template === 'empty' ? null : t(`template_${template}_description`));
-        await upsertConnectorPolicySet(projectId, slug, trimmed, {
+        const result = await upsertConnectorPolicySet(projectId, slug, trimmed, {
           description,
           ...(template === 'empty' ? {} : { template }),
         });
+        if ('held' in result) return result;
         // The answer counts the rules written; the set's list refetches them.
         return { name: trimmed, created: true, rules: [] };
       }
       if (trimmed !== current.name) {
-        await renameConnectorPolicySet(projectId, slug, current.name, trimmed);
+        const result = await renameConnectorPolicySet(projectId, slug, current.name, trimmed);
+        if ('held' in result) return result;
       }
       if (nextDescription !== (current.description ?? null)) {
-        await upsertConnectorPolicySet(projectId, slug, trimmed, { description: nextDescription });
+        const result = await upsertConnectorPolicySet(projectId, slug, trimmed, { description: nextDescription });
+        if ('held' in result) return result;
       }
       return { name: trimmed, created: false, rules: undefined };
     },
     onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(result.created ? t('created', { name: policySetLabel(result.name) }) : t('saved'));
       onSaved(result.name, result.rules);
     },

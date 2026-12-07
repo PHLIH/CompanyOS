@@ -100,6 +100,7 @@ export async function linkCommand(
       : current.filter((slug) => !given.includes(slug));
     return ctx.apps.update(found.app_id, { uses });
   });
+  if ('held' in app) { if (json) emitJson(app); else process.stdout.write(`${app.message}\n`); return 0; }
   if (json) emitJson(app);
   else process.stdout.write(`\n  ${status.ok(`${app.slug} uses ${app.uses?.length ? app.uses.join(', ') : 'no App'}`)}\n\n`);
   return 0;

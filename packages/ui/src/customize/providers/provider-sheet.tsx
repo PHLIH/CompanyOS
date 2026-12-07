@@ -542,7 +542,8 @@ export function useProviderKey(projectId: string, entry: LlmProviderEntry | unde
         ),
       );
       // The save answers with the provider's check of the key (`verification`).
-      const refused = saved.find((secret) => secret.verification?.status === 'invalid')?.verification;
+      const refused = saved.flatMap((secret) => 'stored_in' in secret ? [secret.verification] : [])
+        .find((verification) => verification?.status === 'invalid');
       return { target, refused: refused ? tKeys('savedInvalid', { provider: target.label, message: refused.message }) : null };
     },
     onSuccess: ({ target, refused }) => {

@@ -1,3 +1,4 @@
+import type { ConfigWriteResult } from './held-config-write';
 import type { WorkspaceRegionId } from './workspace-region';
 import type { WorkspaceGitSource } from './git-hosting';
 // Projects — project CRUD, detail, feature flags, onboarding.
@@ -1233,7 +1234,7 @@ export async function getManagedGitStatus(): Promise<ManagedGitStatus> {
  * @deprecated Use `updateWorkspace(workspaceId, input)`. Kept permanently.
  */
 export async function updateProject(projectId: string, input: Partial<ProjectInput>) {
-  return unwrap(await backendApi.patch<KortixProject>(`/workspaces/${projectId}`, input));
+  return unwrap(await backendApi.patch<ConfigWriteResult<KortixProject>>(`/workspaces/${projectId}`, input));
 }
 
 /**

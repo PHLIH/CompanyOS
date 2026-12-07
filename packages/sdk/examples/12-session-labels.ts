@@ -39,6 +39,8 @@ async function main() {
     metadata: { app_ticket: 'T-142', app_priority: 2 },
   });
 
+  if ('command_id' in created) throw new Error(created.reason ?? 'Session creation is pending.');
+
   // Later: replace the labels, drop one metadata key.
   const updated = await kortix
     .session(projectId, created.session_id)

@@ -118,10 +118,15 @@ function makeCreateSession(
     if (!opts.create?.space_id) router.prefetch(uiRoutes().session(projectId, sessionId));
     let created: ProjectSession | undefined;
     try {
-      created = await createProjectSession(projectId, {
+      const result = await createProjectSession(projectId, {
         session_id: sessionId,
         ...opts?.create,
       });
+      if ('command_id' in result) {
+        if (result.session_id) return result.session_id;
+        throw new Error(result.reason ?? 'Session creation is pending.');
+      }
+      created = result;
     } catch (error) {
       // A timeout is not a refusal: the server keeps running the create and
       // commits the session WITH its first prompt. Rejecting here left the

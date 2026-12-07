@@ -30,7 +30,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@kortix/ui/tabs';
 
 import { Switch } from '@kortix/ui/switch';
-import { successToast } from '@kortix/ui/toast';
+import { infoToast, successToast } from '@kortix/ui/toast';
 
 import { useTranslations } from '@/i18n/use-translations';
 
@@ -448,7 +448,7 @@ export function AppDetailModal({
                       apps.update.mutate({
                         appId: app.app_id,
                         input: { display: { ...(app.display ?? {}), listed } },
-                      })
+                      }, { onSuccess: (result) => { if ('held' in result) infoToast(result.message); } })
                     }
                     data-testid="app-listed-switch"
                   />
@@ -464,7 +464,9 @@ export function AppDetailModal({
                     disabled={apps.update.isPending}
                     aria-label={tI18nComplete.raw('text044ba8a9ae43')}
                     onCheckedChange={(on) =>
-                      apps.update.mutate({ appId: app.app_id, input: { always_on: on } })
+                      apps.update.mutate({ appId: app.app_id, input: { always_on: on } }, {
+                        onSuccess: (result) => { if ('held' in result) infoToast(result.message); },
+                      })
                     }
                   />
                 </SettingsRow>
@@ -537,7 +539,11 @@ export function AppDetailModal({
         isPending={apps.remove.isPending}
         onConfirm={async () => {
           try {
-            await apps.remove.mutateAsync(app.app_id);
+            const result = await apps.remove.mutateAsync(app.app_id);
+            if ('held' in result) {
+              infoToast(result.message);
+              return;
+            }
             setOverlay(null);
             // The App this modal is about no longer exists — close it, or the
             // frame keeps rendering a deleted App behind a dead action bar.

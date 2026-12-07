@@ -163,5 +163,6 @@ export async function recoverChangeRequest(
       ...(target.originSessionId ? { origin_session_id: target.originSessionId } : {}),
     },
   });
+  if ('command_id' in session) throw new Error(session.reason ?? 'Recovery session creation was accepted but has not completed.');
   return session.session_id;
 }

@@ -36,7 +36,7 @@ import { qk } from '@/lib/query-keys';
 import type { AdminConnector } from '@kortix/sdk';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { errorToast, successToast } from '@kortix/ui/toast';
+import { infoToast, errorToast, successToast } from '@kortix/ui/toast';
 import { ArrowsClockwiseIcon, PlugIcon, SlidersHorizontalIcon, TrashIcon } from '@phosphor-icons/react';
 
 export type ConnectorProvider =
@@ -74,7 +74,8 @@ function AddConnectorForm({ projectId }: { projectId: string }) {
         provider,
         url: url.trim() || undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       setSlug('');
       setName('');
       setUrl('');
@@ -297,7 +298,8 @@ export function ConnectorsTab({ projectId }: { projectId: string }) {
   });
   const remove = useMutation({
     mutationFn: (s: string) => kortix.project(projectId).connectors.remove(s),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       refresh();
       successToast('Connector removed');
     },

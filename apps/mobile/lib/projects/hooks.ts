@@ -309,7 +309,10 @@ export function useUpdateProject(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { name?: string; default_branch?: string; manifest_path?: string }) =>
-      updateProject(projectId, input),
+      updateProject(projectId, input).then((result) => {
+        if ('held' in result) throw new Error(result.message);
+        return result;
+      }),
     onSuccess: (updated) => {
       queryClient.setQueryData(projectKeys.project(projectId), updated);
       queryClient.invalidateQueries({ queryKey: ['projects'] });
@@ -635,7 +638,7 @@ export function useCreateProjectSession(projectId: string | null) {
     onSuccess: (created) => {
       // The drawer and the Sessions page list it the moment the POST answers;
       // the refetch below then replaces it with the list's own row.
-      if (projectId) listCreatedSession(queryClient, projectId, created);
+      if (projectId && !('command_id' in created)) listCreatedSession(queryClient, projectId, created);
       queryClient.invalidateQueries({ queryKey: projectKeys.projectSessions(projectId) });
     },
   });
@@ -720,10 +723,15 @@ export function useProjectTriggers(projectId: string | null, { poll = false }: {
   });
 }
 
+function requireAppliedTrigger<T>(result: T | import('@kortix/sdk').HeldConfigWrite): T {
+  if (result && typeof result === 'object' && 'held' in result && 'message' in result) throw new Error(String(result.message));
+  return result as T;
+}
+
 export function useCreateProjectTrigger(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateProjectTriggerInput) => createProjectTrigger(projectId, input),
+    mutationFn: (input: CreateProjectTriggerInput) => createProjectTrigger(projectId, input).then(requireAppliedTrigger),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.triggers(projectId) }),
   });
 }
@@ -732,7 +740,7 @@ export function useUpdateProjectTrigger(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ slug, input }: { slug: string; input: UpdateProjectTriggerInput }) =>
-      updateProjectTrigger(projectId, slug, input),
+      updateProjectTrigger(projectId, slug, input).then(requireAppliedTrigger),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.triggers(projectId) }),
   });
 }
@@ -740,7 +748,7 @@ export function useUpdateProjectTrigger(projectId: string) {
 export function useDeleteProjectTrigger(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (slug: string) => deleteProjectTrigger(projectId, slug),
+    mutationFn: (slug: string) => deleteProjectTrigger(projectId, slug).then(requireAppliedTrigger),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.triggers(projectId) }),
   });
 }
@@ -1021,4 +1029,3 @@ export function useProjectCommitDiff(projectId: string | null, sha: string | nul
     staleTime: 5 * 60_000,
   });
 }
-

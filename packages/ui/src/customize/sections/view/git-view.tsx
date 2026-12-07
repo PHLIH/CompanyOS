@@ -477,6 +477,7 @@ function RepositoryGroup({
       updateProject(project.project_id, patch),
     onSuccess: (updated) => {
       attemptedPatch.current = null;
+      if ('held' in updated) { infoToast(updated.message); return; }
       queryClient.setQueryData(qk.project.summary(project.project_id), updated);
       queryClient.setQueryData<ProjectDetail | undefined>(
         qk.project.detail(project.project_id),

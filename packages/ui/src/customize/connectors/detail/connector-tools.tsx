@@ -42,7 +42,7 @@ import {
 } from '../../../primitives/input-group';
 import { Skeleton } from '../../../primitives/skeleton';
 import { cn } from '../../../internal/lib/utils';
-import { errorToast, successToast } from '../../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../../primitives/toast';
 import { EmptyState } from '../../../primitives/empty-state';
 import { ErrorState } from '../../../primitives/error-state';
 import Hint from '../../../primitives/hint';
@@ -265,6 +265,11 @@ export function ConnectorTools({
       );
       return { previous };
     },
+    onSuccess: (result, _write, context) => {
+      if (!('held' in result)) return;
+      if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
+      infoToast(result.message);
+    },
     onError: (error, _write, context) => {
       if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
       errorToast(error.message || tI18nComplete.raw('text2b52d8b009f9'));
@@ -276,7 +281,8 @@ export function ConnectorTools({
 
   const sensitiveMutation = useMutation({
     mutationFn: (next: boolean) => setConnectorSensitive(projectId, slug, next),
-    onSuccess: (_result, next) => {
+    onSuccess: (result, next) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(
         next ? tI18nComplete.raw('text8aa6061345d9') : tI18nComplete.raw('text02a865a79c8b'),
       );

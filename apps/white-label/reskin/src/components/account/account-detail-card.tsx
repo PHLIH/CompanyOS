@@ -14,7 +14,7 @@ import { kortix } from '@/lib/kortix';
 import { relativeTime } from '@/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { errorToast, successToast } from '@kortix/ui/toast';
+import { errorToast, infoToast, successToast } from '@kortix/ui/toast';
 import { SignOutIcon, UsersIcon } from '@phosphor-icons/react';
 
 /**
@@ -44,7 +44,8 @@ export function AccountDetailCard({
   const rename = useMutation({
     mutationFn: () => kortix.accounts.updateName(accountId, name.trim()),
     onSuccess: (updated) => {
-      qc.setQueryData(['account', accountId], updated);
+      if ('held' in updated) { infoToast(updated.message); return; }
+      qc.invalidateQueries({ queryKey: ['account', accountId] });
       qc.invalidateQueries({ queryKey: ['accounts'] });
       successToast('Account renamed');
     },

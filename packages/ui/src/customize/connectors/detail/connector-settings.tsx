@@ -12,7 +12,7 @@ import { ConfirmDialog } from '../../../primitives/confirm-dialog';
 import { Input } from '../../../primitives/input';
 import { Label } from '../../../primitives/label';
 import Loading from '../../../primitives/loading';
-import { errorToast, successToast } from '../../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../../primitives/toast';
 import { ConnectionSection } from '../../sections/connectors-view';
 import { isManagedConnectorProvider } from '../provider-label';
 import { appHref, browseForAnotherProfileHref, type AppRef } from '../connector-routes';
@@ -74,7 +74,8 @@ export function ConnectorSettings({
 
   const remove = useMutation({
     mutationFn: () => deleteConnector(projectId, connector.slug),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(tI18nComplete('textffd34ade9168', { value0: displayName }));
       onRemoved();
     },
@@ -88,7 +89,8 @@ export function ConnectorSettings({
   const nameChanged = name.trim().length > 0 && name.trim() !== displayName;
   const rename = useMutation({
     mutationFn: () => setConnectorName(projectId, connector.slug, name.trim()),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if ('held' in result) { infoToast(result.message); return; }
       successToast(tI18nComplete.raw('text05487af3f074'));
       setNameDraft(null);
       onChanged();

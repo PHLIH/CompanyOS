@@ -105,6 +105,15 @@ test('matches SDK calls to their own success variant without hiding field drift'
   ).toEqual(['warnings: API array, SDK string']);
 });
 
+test('matches a held write when only the held schema has comparable fields', () => {
+  const applied = { name: { types: ['string'], optional: false } };
+  const held = { held: { types: ['boolean'], optional: false } };
+  const variants = [{ value: '202', schema: { properties: { held: { type: 'boolean' } } } }];
+  expect(matchResponseVariants(applied, [applied, held], variants)).toEqual([]);
+  expect(matchResponseVariants(held, [applied, held], variants)).toEqual(variants);
+  expect(matchResponseVariants(applied, [applied], variants)).toEqual(variants);
+});
+
 test('preserves top-level types across documented variants', () => {
   expect(
     schemaTypes({ oneOf: [{ type: 'array' }, { type: 'object' }, { type: 'integer' }] }, (schema) => schema),

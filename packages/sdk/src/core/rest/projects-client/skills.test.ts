@@ -25,6 +25,7 @@ describe('createProjectSkill', () => {
       description: 'Draft the weekly release notes',
     });
 
+    if ('held' in created) throw new Error(created.message);
     expect(created.slug).toBe('release-notes');
     expect(created.path).toBe('skills/release-notes/SKILL.md');
 
@@ -65,6 +66,7 @@ describe('removeProjectSkill', () => {
     const { removeWorkspaceSkill } = await import('./skills');
     nextResponse = () => new Response(JSON.stringify({ ok: true, commitSha: 'abc', removed: ['skills/pdf/SKILL.md'] }), { headers: { 'content-type': 'application/json' } });
     const removed = await removeWorkspaceSkill('proj-1', { folder: 'skills/pdf', confirm: true });
+    if ('held' in removed) throw new Error(removed.message);
     expect(removed.removed).toEqual(['skills/pdf/SKILL.md']);
     expect(globalThis.fetch).toHaveBeenCalledWith('http://backend.test/v1/workspaces/proj-1/skills/remove', expect.objectContaining({ method: 'POST', body: JSON.stringify({ folder: 'skills/pdf', confirm: true }) }));
   });

@@ -104,8 +104,8 @@ describe('Kortix Apps React Query bindings', () => {
 
   test('App mutations invalidate the App list and deployment history', () => {
     const apps = useWorkspaceApps('project-1') as any;
-    apps.create.onSuccess();
-    apps.update.onSuccess();
+    apps.create.onSuccess({ app_id: 'app-1' });
+    apps.update.onSuccess({ app_id: 'app-1' });
     apps.start.onSuccess();
     apps.stop.onSuccess();
 
@@ -122,6 +122,15 @@ describe('Kortix Apps React Query bindings', () => {
       ...listed,
       qk.project.appDeployments('project-1', 'app-1'),
     ]);
+  });
+
+  test('held App writes do not invalidate applied App or trigger state', () => {
+    const apps = useWorkspaceApps('project-1') as any;
+    const held = { held: true, change_request: { cr_id: 'cr-1', number: 1, url: '/changes/1' }, message: 'Pending approval' };
+    apps.create.onSuccess(held);
+    apps.update.onSuccess(held, { appId: 'app-1', input: { folder_id: null } });
+    apps.remove.onSuccess(held, 'app-1');
+    expect(invalidated).toEqual([]);
   });
 
   test('a delete refreshes the App list and the triggers, never the deleted App’s own queries', () => {

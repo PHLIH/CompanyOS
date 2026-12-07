@@ -48,7 +48,7 @@ import Loading from '../../primitives/loading';
 import { Skeleton } from '../../primitives/skeleton';
 import { SplitSheet, SplitSheetMain } from '../../primitives/split-sheet';
 import { Tabs, TabsList, TabsTrigger } from '../../primitives/tabs';
-import { errorToast, successToast } from '../../primitives/toast';
+import { infoToast, errorToast, successToast } from '../../primitives/toast';
 import { EmptyState } from '../../primitives/empty-state';
 import { ErrorState } from '../../primitives/error-state';
 import { CapabilityPageShell } from '../shared/capability-page-shell';
@@ -448,7 +448,8 @@ export function ScheduleView({
 
   const remove = useMutation({
     mutationFn: (trigger: ProjectTrigger) => deleteProjectTrigger(projectId, trigger.slug),
-    onSuccess: (_data, trigger) => {
+    onSuccess: (result, trigger) => {
+      if ('held' in result) { infoToast(result.message); return; }
       // Safe: `trigger` came off the `triggers` list above, already filtered
       // to `isTriggerKind`.
       const noun = kindCopy[trigger.type as TriggerKind].noun;

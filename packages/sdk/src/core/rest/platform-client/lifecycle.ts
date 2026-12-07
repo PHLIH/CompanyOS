@@ -58,6 +58,7 @@ export async function ensureSandbox(opts?: {
   const session = await createWorkspaceSession(project.project_id, {
     ...(opts?.provider ? { provider: opts.provider } : {}),
   });
+  if ('command_id' in session) throw new Error(session.reason ?? 'Session creation was accepted but has not completed.');
   const runtime = (await startWorkspaceSession(project.project_id, session.session_id))?.sandbox ?? null;
   return { sandbox: projectSessionToSandboxInfo(project, session, runtime), created: true };
 }

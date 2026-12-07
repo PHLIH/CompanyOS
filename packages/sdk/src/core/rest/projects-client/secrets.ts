@@ -167,6 +167,28 @@ type ProjectSecretWriteResult = ProjectSecret & {
   } | null;
 };
 
+export interface BrokeredWorkspaceSecretWrite {
+  identifier: string;
+  name: string;
+  strategy: 'broker';
+  consumer: 'llm_gateway';
+  configured: true;
+  stored_in: 'provider_account';
+  secret_resource_id: string;
+  provider_id: string;
+  delivery_sync: null;
+  verification: AccountKeyVerification | null;
+}
+
+type UpsertRequiredFields =
+  | 'can_rotate' | 'consumer' | 'delivery_status' | 'egress_policy' | 'last_rotated_at'
+  | 'managed_by' | 'purpose' | 'readonly' | 'requires_rotation' | 'strategy' | 'strategy_locked' | 'system';
+
+export type WorkspaceSecretUpsertResult =
+  | (Omit<ProjectSecretWriteResult, UpsertRequiredFields | 'verification'> &
+    Required<Pick<ProjectSecretWriteResult, UpsertRequiredFields>>)
+  | BrokeredWorkspaceSecretWrite;
+
 /** One principal a secret value is shared with. `agent`: `principal_id` is the
  *  agent's service account (`listAgentIdentities`) — every session of that
  *  agent, triggers included, may use the value, so anyone who may run the
@@ -258,7 +280,7 @@ export async function upsertWorkspaceSecret(
     shared_with?: SecretSharePrincipal[];
   },
 ) {
-  return unwrap(await backendApi.post<ProjectSecretWriteResult>(`/workspaces/${projectId}/secrets`, input));
+  return unwrap(await backendApi.post<WorkspaceSecretUpsertResult>(`/workspaces/${projectId}/secrets`, input));
 }
 
 /** @deprecated Use `upsertWorkspaceSecret`. Kept permanently. */

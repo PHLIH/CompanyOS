@@ -185,6 +185,7 @@ export async function createConnectorWithOptionalOAuth2(
   signInPending: boolean;
 }> {
   const created = await deps.createConnector(projectId, createOnlyConnectorDraft(draft));
+  if ('held' in created) throw new Error(created.message);
   const firstError = connectorSyncErrorForSlug(created, draft.slug);
   if (!oauth2) {
     // An MCP server answers its first tools/list with 401 or 403 until someone

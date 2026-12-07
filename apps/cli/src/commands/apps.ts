@@ -408,6 +408,7 @@ async function createCommand(
   const ctx = await context(options);
   if (!ctx) return 1;
   const app = await scoped(ctx, () => ctx.apps.create(input));
+  if ('held' in app) { if (json) emitJson(app); else process.stdout.write(`${app.message}\n`); return 0; }
   printWarnings(app);
   if (json) emitJson(app);
   else process.stdout.write(`\n  ${status.ok(`created ${app.slug}`)}\n${appLines(app)}\n`);
@@ -522,6 +523,7 @@ async function setCommand(rest: string[], options: ContextOptions, json: boolean
     if (listed || unlisted) input.display = { ...(found.display ?? {}), listed: listed };
     return ctx.apps.update(found.app_id, input);
   });
+  if ('held' in app) { if (json) emitJson(app); else process.stdout.write(`${app.message}\n`); return 0; }
   printWarnings(app);
   if (json) emitJson(app);
   else {
@@ -714,7 +716,11 @@ async function deployOne(
       ...(manifestBlock?.labels && JSON.stringify(manifestBlock.labels) !== JSON.stringify(app.labels ?? []) ? { labels: manifestBlock.labels } : {}),
       ...(display !== undefined && JSON.stringify(display) !== JSON.stringify(app.display ?? {}) ? { display } : {}),
     };
-    if (Object.keys(sync).length > 0) app = await ctx.apps.update(app.app_id, sync);
+    if (Object.keys(sync).length > 0) {
+      const result = await ctx.apps.update(app.app_id, sync);
+      if ('held' in result) throw new Error(result.message);
+      app = result;
+    }
     const releaseConfig = appReleaseInputFromBlock(manifestBlock);
 
     let cleanup: (() => Promise<void>) | undefined;
@@ -921,6 +927,7 @@ async function deleteCommand(
 
   const app = await scoped(ctx, () => resolveApp(ctx.apps, target));
   const deleted = await scoped(ctx, () => ctx.apps.remove(app.app_id));
+  if ('held' in deleted) { if (json) emitJson(deleted); else process.stdout.write(`${deleted.message}\n`); return 0; }
   const result = {
     ok: true,
     app_id: app.app_id,

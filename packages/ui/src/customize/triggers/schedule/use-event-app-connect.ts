@@ -198,6 +198,7 @@ export function useEventAppConnect(projectId: string) {
         { name: target.name, slug },
       );
       const result = await createConnector(projectId, draft);
+      if ('held' in result) throw new Error(result.message);
       const syncError = connectorSyncErrorForSlug(result, slug);
       if (syncError) throw new Error(syncError);
       refresh();

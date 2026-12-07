@@ -19,7 +19,7 @@ import { markSessionOnScreen } from '@kortix/ui/internal/lib/web-notifications';
 import { ComposerChatInput } from '@kortix/ui/session/composer/composer-chat-input';
 import { Skeleton } from '@kortix/ui/skeleton';
 import { SplitSheetBody, SplitSheetClose, SplitSheetContent, SplitSheetHeader, SplitSheetTitle } from '@kortix/ui/split-sheet';
-import { errorToast } from '@kortix/ui/toast';
+import { errorToast, infoToast } from '@kortix/ui/toast';
 import { ArrowSquareOutIcon, ClockCounterClockwiseIcon, NotePencilIcon, SparkleIcon, XIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -292,6 +292,7 @@ function AskAgentStart({
         ...(options.agent ? { agent_name: options.agent } : {}),
         ...(options.model ? { model: modelKeyToWire(options.model) } : {}),
       });
+      if ('command_id' in session) { infoToast(session.reason ?? 'Session creation is pending.'); return; }
       onStarted(session.session_id, prompt);
     } finally {
       setStarting(false);

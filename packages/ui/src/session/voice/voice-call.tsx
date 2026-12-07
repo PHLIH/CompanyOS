@@ -11,7 +11,7 @@ import { useUpgradeDialogStore } from '../../internal/stores/upgrade-dialog-stor
 import { randomUUID } from '../../internal/lib/utils/random-uuid';
 import { Button } from '../../primitives/button';
 import Hint from '../../primitives/hint';
-import { errorToast } from '../../primitives/toast';
+import { errorToast, infoToast } from '../../primitives/toast';
 import { useVoiceCallsEnabled } from './composer-call';
 import { useVoiceCallStore } from './voice-call-store';
 
@@ -38,7 +38,12 @@ export function AgentCallButton({ projectId, agentName }: { projectId: string; a
     useVoiceCallStore.getState().place({ projectId, sessionId, agent: agentName });
     try {
       const created = await createProjectSession(projectId, { session_id: sessionId, agent_name: agentName });
-      if (created?.project_id === projectId) upsertCachedProjectSession(queryClient, projectId, created);
+      if ('command_id' in created) {
+        useVoiceCallStore.getState().end(sessionId);
+        infoToast(created.reason ?? 'Session creation is pending.');
+        return;
+      }
+      if (created.project_id === projectId) upsertCachedProjectSession(queryClient, projectId, created);
       void queryClient.invalidateQueries({ queryKey: qk.project.sessionsScope(projectId) });
     } catch {
       useVoiceCallStore.getState().end(sessionId);
