@@ -36,7 +36,7 @@
     "lint:biome": "biome check .",
     "lint:biome:fix": "biome check --write .",
     "lint:design": "pnpm lint:design:ts && pnpm lint:design:css",
-    "lint:design:ts": "oxlint apps/web/src packages/ui/src apps/white-label",
+    "lint:design:ts": "oxlint apps/web/src packages/ui/src apps/white-label/*/src",
     "lint:design:css": "stylelint \"apps/web/src/**/*.css\" \"packages/ui/src/**/*.css\" \"apps/white-label/*/src/**/*.css\"",
     "format": "biome format --write .",
     "format:check": "biome format .",

@@ -9,7 +9,12 @@ export default {
     'systomic/origin-aware-scale': [true, { severity: 'warning' }],
     'systomic/concentric-radius': [
       true,
-      { severity: 'warning', radii: { DEFAULT: 4, sm: 6, md: 8, lg: 10, xl: 14, '2xl': 16 } },
+      {
+        severity: 'warning',
+        spacing: 3.68,
+        radii: { DEFAULT: 4, sm: 6, md: 8, lg: 10, xl: 14, '2xl': 16 },
+      },
     ],
+    'systomic/hit-slop': [true, { severity: 'warning', spacing: 3.68 }],
   },
 };
