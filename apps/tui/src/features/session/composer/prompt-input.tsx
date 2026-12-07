@@ -10,9 +10,16 @@
  *  Enter        send; with the menu open, run the typed or selected command
  *  Ctrl+J       newline (portable). Alt+Enter; Shift+Enter under kitty.
  *  ↑ ↓ / ^P ^N  move the menu selection (only while the menu is open)
+ *  ↑ ↓          menu closed: walk this session's earlier prompts, OpenCode's
+ *               rules (`lib/prompt-history.ts`): ↑ recalls only from the start
+ *               of the text, ↓ only from its end, and the unsent draft comes
+ *               back. Commands are not recalled.
  *  Tab          complete the selected command (only while the menu is open)
  *  Esc          clear the draft / close the menu; empty and busy: ×3 stops
  *  Ctrl+V       attach the clipboard image as `[Image #n]` (with `attachments`)
+ *
+ * A paste of 3+ lines or 150+ characters shows as `[Pasted ~N lines]` and
+ * goes out in full on send (`lib/pasted-text.ts`, OpenCode's rule).
  *
  * With `attachments`, a pasted or dragged file path is read and uploaded at
  * once, and the files ride on the prompt (`use-local-attachments.ts`).
@@ -36,6 +43,9 @@ import {
   parseSlash,
 } from '../../../commands/registry.ts';
 import { composerRows } from '../../../lib/composer-text.ts';
+import { createHistoryCursor, historyEntries } from '../../../lib/prompt-history.ts';
+import { collapsesPaste, expandPastes, pasteToken } from '../../../lib/pasted-text.ts';
+import { findLocalPaths } from '../../../lib/local-files.ts';
 import { theme } from '../../../theme.ts';
 import type { LocalAttachments } from './use-local-attachments.ts';
 import { ESC_IDLE, type EscCounter, countEscape, escStopHint } from './esc-stop.ts';
@@ -76,6 +86,8 @@ export interface PromptInputProps {
   onMetrics?(metrics: PromptInputMetrics): void;
   /** The last user prompt in this session, including reopened history. */
   lastPrompt?: string;
+  /** Every user prompt in this session, oldest first: what ↑ walks. Wins over `lastPrompt`. */
+  promptHistory?: readonly string[];
   /** The draft as it changes. */
   onDraft?(text: string): void;
   /** Replace the draft. A new `seq` applies it again (e.g. `/rename ` prefill). */
@@ -162,6 +174,7 @@ export function PromptInput({
   onMetrics,
   onDraft,
   lastPrompt,
+  promptHistory,
   seed = null,
   insert = null,
   footer,
@@ -174,11 +187,27 @@ export function PromptInput({
   const [selected, setSelected] = useState(0);
   useEffect(() => onDraft?.(draft), [draft, onDraft]);
   const escRef = useRef<EscCounter>(ESC_IDLE);
-
-  const lastSubmitted = useRef<string | undefined>(undefined);
+  /** `[Pasted ~N lines]` → the text it stands for, until the prompt is sent. */
+  const pastes = useRef(new Map<string, string>());
+  // What ↑ walks: the session's prompts, then what this input sent that the
+  // transcript does not show yet.
+  const sentHere = useRef<string[]>([]);
+  const [sentCount, setSentCount] = useState(0);
+  const recallable = useMemo(() => {
+    const session = promptHistory ?? (lastPrompt ? [lastPrompt] : []);
+    const recent = session.slice(-20);
+    return historyEntries([...session, ...sentHere.current.filter((text) => !recent.includes(text))]);
+    // biome-ignore lint/correctness/useExhaustiveDependencies(sentCount): the ref changes with it.
+  }, [promptHistory, lastPrompt, sentCount]);
+  const history = useRef(createHistoryCursor(recallable));
   useEffect(() => {
-    lastSubmitted.current = lastPrompt;
-  }, [lastPrompt]);
+    if (!history.current.walking()) history.current.reset(recallable);
+  }, [recallable]);
+  const remember = useCallback((text: string) => {
+    sentHere.current = [...sentHere.current, text].slice(-50);
+    history.current.reset([]);
+    setSentCount((count) => count + 1);
+  }, []);
 
   const setText = useCallback((value: string) => {
     draftRef.current = value;
@@ -303,10 +332,13 @@ export function PromptInput({
     if (decision.kind === 'empty') return;
     if (decision.kind === 'refuse') return void onToast?.(decision.message, 'error');
     if (decision.kind === 'command') return runEntry(decision.entry, decision.args);
-    lastSubmitted.current = decision.text;
+    // A collapsed paste goes out in full (`lib/pasted-text.ts`).
+    const full = expandPastes(decision.text, pastes.current);
+    pastes.current.clear();
+    remember(full);
     setText('');
-    onSubmit(decision.text);
-  }, [draft, entries, selected, context, runtimeCommands, runEntry, onToast, onSubmit, setText]);
+    onSubmit(full);
+  }, [draft, entries, selected, context, runtimeCommands, runEntry, onToast, onSubmit, setText, remember]);
 
   const onKeyDown = useCallback(
     (key: KeyEvent) => {
@@ -321,6 +353,7 @@ export function PromptInput({
         if (draftRef.current.length > 0) {
           setText('');
           attachments?.clear();
+          pastes.current.clear();
           escRef.current = ESC_IDLE;
           return;
         }
@@ -345,16 +378,6 @@ export function PromptInput({
         return;
       }
 
-      if (
-        matchesComposerBinding(key, 'composer.recall') &&
-        (textareaRef.current?.plainText ?? draftRef.current) === '' &&
-        lastSubmitted.current
-      ) {
-        key.preventDefault();
-        setText(lastSubmitted.current);
-        return;
-      }
-
       if (menuOpen && matchesComposerBinding(key, 'composer.complete')) {
         key.preventDefault();
         const entry = entries[selected];
@@ -368,6 +391,40 @@ export function PromptInput({
           if (token) insertAtCursor(token);
           else onToast?.('No image on the clipboard. Paste text with your terminal\'s paste key.');
         });
+        return;
+      }
+
+      if (!menuOpen && (matchesComposerBinding(key, 'composer.recall') || matchesComposerBinding(key, 'composer.recallNext'))) {
+        const renderable = textareaRef.current;
+        if (!renderable) return;
+        const text = renderable.plainText;
+        const offset = renderable.cursorOffset;
+        const direction = key.name === 'up' ? -1 : 1;
+        const show = (recalled: string) => {
+          key.preventDefault();
+          // The cursor ends up at the end: typing edits the recalled prompt.
+          setText(recalled);
+        };
+        // Mid-walk over an unedited prompt, each press steps through the history.
+        if (history.current.walking()) {
+          const recalled = history.current.move(direction, text);
+          if (recalled !== undefined) return show(recalled);
+        }
+        const atEdge = direction < 0 ? offset === 0 : offset === text.length;
+        if (!atEdge) {
+          // On the first (last) line, the first press goes to the start (end).
+          const line = direction < 0 ? text.slice(0, offset) : text.slice(offset);
+          if (!line.includes('\n')) {
+            key.preventDefault();
+            renderable.cursorOffset = direction < 0 && text !== '' ? 0 : text.length;
+            if (direction < 0 && offset !== 0) return;
+          } else {
+            return;
+          }
+          if (direction > 0) return;
+        }
+        const recalled = history.current.move(direction, text);
+        if (recalled !== undefined) show(recalled);
         return;
       }
 
@@ -436,7 +493,16 @@ export function PromptInput({
           focusedBackgroundColor={theme.bg}
           cursorColor={theme.brand}
           onKeyDown={onKeyDown}
-          onPaste={(event) => attachments?.capture(new TextDecoder().decode(event.bytes))}
+          onPaste={(event) => {
+            const text = new TextDecoder().decode(event.bytes).replace(/\r\n?/g, '\n');
+            // A file path is attached (`use-local-attachments.ts`), never collapsed.
+            if (attachments && findLocalPaths(text).length > 0) return void attachments.capture(text);
+            if (!collapsesPaste(text)) return;
+            event.preventDefault();
+            const token = pasteToken(text, new Set(pastes.current.keys()));
+            pastes.current.set(token, text.trim());
+            insertAtCursor(token);
+          }}
           onContentChange={() => {
             const value = textareaRef.current?.plainText ?? '';
             draftRef.current = value;

@@ -36,7 +36,13 @@ export const COMPOSER_KEYMAP: readonly Binding[] = [
     id: 'composer.recall',
     scope: 'composer',
     chords: [chord('up')],
-    description: 'Recall the last user prompt when the draft is empty.',
+    description: 'Recall an earlier prompt of this session: from the start of the draft (a second ↑ there walks further back).',
+  },
+  {
+    id: 'composer.recallNext',
+    scope: 'composer',
+    chords: [chord('down')],
+    description: 'Walk forward through recalled prompts, back to the unsent draft: from the end of the text.',
   },
   {
     id: 'composer.send',
