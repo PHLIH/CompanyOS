@@ -140,7 +140,7 @@ export async function classifyCommits(
     grantsBefore: grantsOfManifestText(baseText),
     grantsAfter: grantsOfManifestText(headText),
     secrets,
-    agentsChanged: changedPaths ? agentsChangedByConfig(baseText, headText, changedPaths) : null,
+    agentsChanged: changedPaths ? agentsChangedByConfig(baseText, headText, changedPaths, project.manifestPath) : null,
   };
 }
 

@@ -66,7 +66,7 @@ function describeAgents(parsed: Record<string, unknown> | null): string {
   if (!agents || typeof agents !== 'object' || Array.isArray(agents)) return '';
   const show = (v: unknown): string =>
     isEveryGrant(v) ? '* (every)' : Array.isArray(v) ? v.join(', ') || 'none' : 'none (default-deny)';
-  const keys = ['skills', 'subagents', 'commands', 'extensions', 'connectors', 'secrets'];
+  const keys = ['skills', 'commands', 'extensions', 'connectors', 'secrets'];
   const lines = Object.entries(agents as Record<string, Record<string, unknown> | null>).map(
     ([name, block]) => `  ${C.cyan}${name}${C.reset}  ${keys.map((key) => `${key}=[${show(block?.[key])}]`).join('  ')}`,
   );

@@ -1287,7 +1287,7 @@ function agentBlockV3Schema(): JsonSchemaFragment {
       permission: {
         ...permission,
         default: 'allow',
-        description: 'Which tool calls run, ask a person, or never run: `allow`, `ask` or `deny` (`"*"` and `all` also mean `allow`). `skill` and `task` belong to `skills` and `subagents`.',
+        description: 'Which tool calls run, ask a person, or never run: `allow`, `ask` or `deny` (`"*"` and `all` also mean `allow`). `skill` belongs to `skills`; `task` is an error: which agents an agent calls is a rule on its Kortix page.',
       },
       prompt: { ...NON_BLANK_STRING, description: 'The system prompt. Set `prompt` or `prompt_file`, not both. Not with `run`.' },
       prompt_file: { type: 'string', pattern: AGENT_FILE_PATTERN, description: 'A repository path to a `.md` file. The file is the system prompt. A leading `---` frontmatter block is dropped, so an agent file another tool reads (`.claude/agents/<name>.md`) works as is.' },
@@ -1329,9 +1329,6 @@ function agentBlockV3Schema(): JsonSchemaFragment {
         ],
       },
       skills: excludableGrantSchema('Registered skills and Kortix skills the agent may load. `{ exclude: [...] }` grants every one but those.'),
-      subagents: namedGrantSchema(
-        'Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, and not itself. A subagent cannot start another subagent.',
-      ),
       commands: namedGrantSchema('Registered commands the agent runs.'),
       extensions: excludableGrantSchema('Registered extensions that a session of the agent loads. `{ exclude: [...] }` grants every one but those.'),
       connectors: namedGrantSchema('Connector slugs the agent may call.', grantSetSchema()),
@@ -1365,6 +1362,11 @@ function agentBlockV3Schema(): JsonSchemaFragment {
       },
       // Deprecated shapes (`DEPRECATIONS` in ./deprecations.ts): they still work; `kortix validate --fix` rewrites them.
       disable: { type: 'boolean', deprecated: true, description: 'Deprecated: use `enabled` (the opposite value).' },
+      subagents: {
+        ...grantSetSchema(),
+        deprecated: true,
+        description: "Changes nothing: an agent may call any agent, and a person limits which ones under Call other agents on the agent's Kortix page. `kortix validate --fix` deletes it.",
+      },
       env: { ...grantSetSchema(), deprecated: true, description: 'Deprecated: use `secrets` (same value).' },
       kortix_cli: { ...deprecatedKortixCliGrantSetSchema(), description: 'Deprecated: use `kortix_permissions` (same value).' },
       connectors_personal: { type: 'array', items: NON_BLANK_STRING, deprecated: true, description: 'Deprecated: use `connectors_required` (same value).' },

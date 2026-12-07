@@ -131,7 +131,6 @@ function grantFromSpec(agentName: string, spec: AgentSpec): AgentGrant | null {
       env: spec.env,
       ...appsGrantOf(spec),
       ...(spec.policySets ? { policySets: spec.policySets } : {}),
-      ...(spec.subagents ? { subagents: [...spec.subagents] } : {}),
     }),
   );
 }

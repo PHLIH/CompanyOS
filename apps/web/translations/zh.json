@@ -29628,6 +29628,11 @@
     "configureOthers": "配置其他智能体",
     "configureOthersHelp": "工作区中的任何其他智能体。除非你在此处允许，否则会被阻止。",
     "configureAgent": "配置 {agent}",
+    "callTitle": "调用智能体",
+    "callDescription": "{agent} 可以启动、发送消息或唤醒哪些其他智能体：新会话、发往其会话的消息、其触发器或事件。每个被调用的智能体都使用自己的权限运行。API、CLI 和智能体工具都遵循这些规则。",
+    "callOthers": "调用其他智能体",
+    "callOthersHelp": "工作区中的任何其他智能体。会话背后有人时允许；没有人的运行（例如触发器）只能调用你在此处允许的智能体。",
+    "callAgent": "调用 {agent}",
     "addAgent": "添加智能体",
     "boundaryUnsaved": "未保存"
   },

@@ -2311,12 +2311,15 @@ export class PiRuntime {
       workflowRuns: () => this.workflows,
       compiledAgents: () => this.compiled?.agent ?? {},
       builtInSubagents: () => !this.v3(),
-      // Never the calling agent itself (kortix.yaml `subagents` refuses its own name): with `mode`
-      // gone, a primary session agent is a named type too.
+      // Never the calling agent itself: with `mode` gone, a primary session agent is a named type too.
+      // A `permission.task` deny still holds for a release compiled before 2026-12-07 (kortix.yaml `subagents`).
       subagentAllowed: (name) => name !== this.agentName && this.permissions.rule('task', { subagent_type: name }) !== 'deny',
       codemodeOnly: () => this.codemodeMode === 'only',
       // My Kortix's box (the coordinator): its config declares only itself, and every hand-off names a project agent.
       anyProjectAgent: () => this.env.KORTIX_META_AGENT === '1',
+      // A box holds only its own agent's config: a hand-off names another project agent as a separate
+      // session, and the API decides whether this agent may call it (the agent boundary's `@call`).
+      namesProjectAgents: () => this.cloudTarget() !== null,
       // The router (front.ts): every `agent` call reaches one named worker, as an agent of its roster.
       frontRouter: () => {
         if (!this.subagentContext.front) return null

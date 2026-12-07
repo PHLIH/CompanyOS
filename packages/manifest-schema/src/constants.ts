@@ -23,7 +23,7 @@ import { CHANNEL_PLATFORM_IDS, channelConnectorSlug } from '@kortix/shared/chann
 export const EVERY_GRANT = '*';
 
 /** The `agents.<name>` keys whose value may be "every name". */
-export const EVERY_GRANT_KEYS = ['tools', 'skills', 'subagents', 'commands', 'extensions', 'connectors', 'secrets', 'apps', 'kortix_permissions'] as const;
+export const EVERY_GRANT_KEYS = ['tools', 'skills', 'commands', 'extensions', 'connectors', 'secrets', 'apps', 'kortix_permissions'] as const;
 
 /**
  * True when a grant value means "every name": `"*"` (canonical), `all` in any

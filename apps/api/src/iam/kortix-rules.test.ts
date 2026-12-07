@@ -302,3 +302,49 @@ describe('the agent boundary: a write that names an agent is decided by whose it
     expect(decideKortixOperation({ operation: setConfig, grant: grant('all'), projectPolicies: [], boundary: { caller: 'worker', targets: [] } }).action).toBe('always_run');
   });
 });
+
+describe('the call boundary: which agents an agent may start, prompt or wake', () => {
+  const create = op('sessions.create', 'project.session.start');
+  const decide = (targets: string[], setPolicies?: Policy[], projectPolicies: Policy[] = []) =>
+    decideKortixOperation({ operation: create, grant: grant('all'), projectPolicies, setPolicies, boundary: { caller: 'worker', kind: 'call', targets } });
+
+  test('it may call itself and, by default, any other agent', () => {
+    expect(decide(['worker']).action).toBe('always_run');
+    expect(decide(['sales']).action).toBe('always_run');
+    expect(decide(['*']).action).toBe('always_run');
+  });
+
+  test('Call other agents, one agent by name: the agent by name decides first', () => {
+    expect(decide(['sales'], [{ match: '@call', action: 'block' }])).toEqual({ action: 'block', source: 'boundary' });
+    expect(decide(['sales'], [{ match: '@call', action: 'require_approval' }]).action).toBe('require_approval');
+    expect(decide(['sales'], [{ match: '@call', action: 'block' }, { match: '@call.sales', action: 'always_run' }]).action).toBe('always_run');
+    expect(decide(['support'], [{ match: '@call', action: 'block' }, { match: '@call.sales', action: 'always_run' }]).action).toBe('block');
+    // `*` (an event any trigger may hear) reads the rule for every agent.
+    expect(decide(['*'], [{ match: '@call', action: 'block' }, { match: '@call.sales', action: 'always_run' }]).action).toBe('block');
+    // A blocked call never stops it from calling itself.
+    expect(decide(['worker'], [{ match: '@call', action: 'block' }]).action).toBe('always_run');
+  });
+
+  test('calling and configuring are separate settings', () => {
+    expect(decide(['sales'], [{ match: '@agents', action: 'block' }]).action).toBe('always_run');
+    const configure = decideKortixOperation({
+      operation: op('agents.config.set', 'project.agent.write', 'agent', 'PUT'),
+      grant: grant('all'),
+      projectPolicies: [],
+      setPolicies: [{ match: '@call', action: 'always_run' }],
+      boundary: { caller: 'worker', targets: ['sales'] },
+    });
+    expect(configure.action).toBe('block');
+  });
+
+  test('a workspace rule only tightens', () => {
+    expect(decide(['sales'], undefined, [{ match: 'kortix.@call.sales', action: 'block' }]).action).toBe('block');
+    expect(decide(['sales'], [{ match: '@call', action: 'block' }], [{ match: 'kortix.@call', action: 'always_run' }]).action).toBe('block');
+  });
+
+  test('an allowed call never passes the ask default of an administration write', () => {
+    const adminWrite = op('agents.update', 'project.write', 'agent', 'PATCH');
+    const decided = decideKortixOperation({ operation: adminWrite, grant: grant('all'), projectPolicies: [], boundary: { caller: 'worker', kind: 'call', targets: ['sales'] } });
+    expect(decided.action).toBe('require_approval');
+  });
+});

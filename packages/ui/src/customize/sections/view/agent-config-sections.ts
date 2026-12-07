@@ -14,7 +14,6 @@ import {
   SquaresFourIcon,
   ShieldIcon,
   TimerIcon,
-  TreeStructureIcon,
   UsersIcon,
   WrenchIcon,
 } from '@phosphor-icons/react';
@@ -51,7 +50,6 @@ export const AGENT_CONFIG_SECTIONS = [
   { key: 'triggers', label: 'Triggers', group: 'General' },
   { key: 'basics', label: 'Basics', group: 'General' },
   { key: 'skills', label: 'Skills', group: 'Access' },
-  { key: 'subagents', label: 'Agents', group: 'Access' },
   { key: 'tools', label: 'Tools', group: 'Access' },
   { key: 'commands', label: 'Commands', group: 'Access' },
   { key: 'extensions', label: 'Extensions', group: 'Access' },
@@ -81,7 +79,6 @@ export const SECTION_ICON: Record<AgentConfigSectionKey, Icon> = {
   basics: SlidersHorizontalIcon,
   triggers: TimerIcon,
   skills: LightningIcon,
-  subagents: TreeStructureIcon,
   commands: CommandIcon,
   extensions: PuzzlePieceIcon,
   connectors: PlugsConnectedIcon,

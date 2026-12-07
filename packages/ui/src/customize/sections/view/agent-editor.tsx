@@ -341,7 +341,7 @@ export function useAgentEditorOptions(projectId: string): AgentEditorOptions {
 
 
 /** The grants that name registered entries of the manifest. */
-export const REGISTRY_GRANT_SECTIONS = ['subagents', 'commands', 'extensions'] as const;
+export const REGISTRY_GRANT_SECTIONS = ['commands', 'extensions'] as const;
 export type RegistryGrant = (typeof REGISTRY_GRANT_SECTIONS)[number];
 
 /** The names of one manifest registry (`commands:` or `extensions:`), with descriptions. */
@@ -357,9 +357,8 @@ function registryEntries(manifest: Record<string, unknown>, key: 'commands' | 'e
 }
 
 /**
- * The pick lists behind the registry grant pages. Subagents are the declared,
- * enabled agents, never the agent itself.
- * Commands and extensions are the root manifest's registries.
+ * The pick lists behind the registry grant pages: the root manifest's
+ * `commands:` and `extensions:` registries.
  * ponytail: names registered in an `imports:` file are not listed; a picked
  * one still shows as its own row. Read the merged registries from the API when
  * project detail serves them.
@@ -376,12 +375,7 @@ export function registryGrantOptions(
   } catch {
     // A manifest that does not parse lists nothing; the save path reports the error.
   }
-  const subagents = config.agents
-    .filter((a) => a.name !== agentName && a.enabled !== false)
-    .map((a) => ({ id: a.name, label: a.name, description: a.description ?? undefined }))
-    .sort((a, b) => a.id.localeCompare(b.id));
   return {
-    subagents,
     commands: registryEntries(manifest, 'commands'),
     extensions: registryEntries(manifest, 'extensions'),
   };
@@ -462,7 +456,6 @@ export function AgentConfigSections({
         return <>{people}</>;
       case 'skills':
         return skills ?? <SkillsSection draft={draft} set={set} options={skillsOptions} />;
-      case 'subagents':
       case 'commands':
       case 'extensions':
         return (

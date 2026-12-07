@@ -2449,6 +2449,57 @@ describe('pi subagents extension', () => {
     }
   })
 
+  test('a project agent this box does not compile runs as itself in its own session; the API refusal (agent_boundary) is the tool result', async () => {
+    const creates: Array<Record<string, any>> = []
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const path = new URL(req.url).pathname
+        if (req.method === 'POST' && path === '/v1/workspaces/proj-pi-test/sessions') {
+          const body = (await req.json()) as Record<string, any>
+          creates.push(body)
+          if (body.agent_name === 'vault') {
+            return Response.json({ error: true, status: 403, code: 'agent_boundary', message: 'writer may not call vault.' }, { status: 403 })
+          }
+          return Response.json({ session_id: `cloud-child-${creates.length}` }, { status: 201 })
+        }
+        if (path.endsWith('/log')) return Response.json(cloudReportLog(path))
+        if (req.method === 'GET' && path.startsWith('/v1/workspaces/proj-pi-test/sessions/cloud-child-')) {
+          return Response.json({ status: 'running', working: { state: 'idle', since: '2026-10-24T10:00:00.000Z', pending_delivery: false } })
+        }
+        return new Response('not found', { status: 404 })
+      },
+    })
+    try {
+      const r = await boot({
+        script: [
+          TASK({ subagent_type: 'editor', run_in_background: false }),
+          TASK({ subagent_type: 'vault', run_in_background: false }),
+          { text: 'parent done' },
+        ],
+        env: {
+          // A one-agent release: the box holds only its own agent's config.
+          KORTIX_COMPILED_AGENT_CONFIG: JSON.stringify({ agent: { writer: { mode: 'primary', prompt: 'You write.' } } }),
+          KORTIX_API_URL: `http://127.0.0.1:${server.port}/v1`,
+          KORTIX_AGENT_NAME: 'writer',
+        },
+      })
+      await promptAndSettle(r, 'hand the draft to the editor, then ask vault')
+      expect(creates.map((c) => c.agent_name)).toEqual(['editor', 'vault'])
+      // The callee runs with its own prompt: the caller sends none.
+      expect(creates[0]!.runtime_context ?? {}).not.toHaveProperty('kortix.agent.instructions')
+      const page = (await r.bearer(`/kortix/runtime/messages/${r.service.runtime()!.rootId}`).then((res) => res.json())) as WirePage
+      const parts = toolParts(page, 'task')
+      expect(parts[0]!.state.output).toContain('task_id: cloud-child-1')
+      // The refusal reaches the model with its code and message, and nothing started.
+      expect(parts[1]!.state.output).toContain('<task_error>')
+      expect(parts[1]!.state.output).toContain('agent_boundary')
+      expect(parts[1]!.state.output).toContain('writer may not call vault.')
+    } finally {
+      server.stop(true)
+    }
+  })
+
   test('My Kortix: a colleague with connectors and secrets waits for the person, then starts on the same call; same-session and a non-coordinator are refused', async () => {
     const creates: Array<Record<string, any>> = []
     const server = Bun.serve({

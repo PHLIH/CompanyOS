@@ -4081,7 +4081,7 @@
               }
             ],
             "default": "allow",
-            "description": "Which tool calls run, ask a person, or never run: `allow`, `ask` or `deny` (`\"*\"` and `all` also mean `allow`). `skill` and `task` belong to `skills` and `subagents`."
+            "description": "Which tool calls run, ask a person, or never run: `allow`, `ask` or `deny` (`\"*\"` and `all` also mean `allow`). `skill` belongs to `skills`; `task` is an error: which agents an agent calls is a rule on its Kortix page."
           },
           "prompt": {
             "type": "string",
@@ -4223,38 +4223,6 @@
                 "additionalProperties": false
               }
             ]
-          },
-          "subagents": {
-            "description": "Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, and not itself. A subagent cannot start another subagent.",
-            "oneOf": [
-              {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "\\S"
-                }
-              },
-              {
-                "type": "string",
-                "anyOf": [
-                  {
-                    "enum": [
-                      "*",
-                      "all",
-                      "none",
-                      ""
-                    ]
-                  },
-                  {
-                    "pattern": "^\\s*(?:\\*|[aA][lL][lL]|[nN][oO][nN][eE])\\s*$(?![\\s\\S])"
-                  },
-                  {
-                    "pattern": "^\\s*$(?![\\s\\S])"
-                  }
-                ]
-              }
-            ],
-            "default": "none"
           },
           "commands": {
             "description": "Registered commands the agent runs.",
@@ -4811,6 +4779,38 @@
             "type": "boolean",
             "deprecated": true,
             "description": "Deprecated: use `enabled` (the opposite value)."
+          },
+          "subagents": {
+            "description": "Changes nothing: an agent may call any agent, and a person limits which ones under Call other agents on the agent's Kortix page. `kortix validate --fix` deletes it.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
+              },
+              {
+                "type": "string",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "*",
+                      "all",
+                      "none",
+                      ""
+                    ]
+                  },
+                  {
+                    "pattern": "^\\s*(?:\\*|[aA][lL][lL]|[nN][oO][nN][eE])\\s*$(?![\\s\\S])"
+                  },
+                  {
+                    "pattern": "^\\s*$(?![\\s\\S])"
+                  }
+                ]
+              }
+            ],
+            "deprecated": true
           },
           "env": {
             "description": "Deprecated: use `secrets` (same value).",

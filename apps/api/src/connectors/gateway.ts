@@ -371,8 +371,10 @@ export interface GatewayDeps {
   sessionTrust?(sessionId: string): Promise<'principal' | 'untrusted'>;
   /** The agent the caller acts as (its agent grant); none for a person. For the agent boundary. */
   callerAgent?: string | null;
-  /** The agents a `kortix` operation configures with these arguments (projects/lib/agent-boundary-targets.ts). */
-  boundaryTargets?(operationId: string, args: Record<string, unknown>): Promise<string[] | null>;
+  /** The agents a `kortix` operation configures or calls with these arguments (projects/lib/agent-boundary-targets.ts). */
+  boundaryTargets?(operationId: string, args: Record<string, unknown>): Promise<{ kind: 'configure' | 'call'; targets: string[] } | null>;
+  /** True for an agent session with no person behind it (a trigger run): calling another agent defaults to Block. */
+  callerUnattended?: boolean;
   /** Records the audit row; returns the new execution id used in the approval URL. */
   recordExecution(rec: ExecutionRecord): Promise<string | null>;
   /** Set (`true`) or clear (`false`) `metadata.credential_rejected_at` on a
@@ -1395,11 +1397,13 @@ async function enforceCallPolicies(
     // both paths agree. The in-process request skips the gate, so this is the
     // decision its operation gets.
     const op = operationById(input.actionPath);
-    // Whose config this write changes: its own, or another agent's (iam/kortix-rules.ts decideBoundary).
+    // Whose config this write changes, or which agents it calls (iam/kortix-rules.ts decideAgentBoundary).
     const boundaryTargets = op && deps.callerAgent && deps.boundaryTargets
       ? await deps.boundaryTargets(op.operation.id, kortixBoundaryArgs(op, executionArgs))
       : null;
-    const boundary = boundaryTargets && deps.callerAgent ? { caller: deps.callerAgent, targets: boundaryTargets } : null;
+    const boundary = boundaryTargets && deps.callerAgent
+      ? { caller: deps.callerAgent, ...boundaryTargets, ...(boundaryTargets.kind === 'call' && deps.callerUnattended ? { unattended: true } : {}) }
+      : null;
     decision = !op
       ? { action: 'block', source: 'exposure' }
       : config.KORTIX_AGENT_RULES === false

@@ -89,14 +89,43 @@ export interface KortixRuleInput {
   /** The request's arguments (path parameters, query, JSON body), for rules with conditions. */
   args?: Record<string, unknown> | null;
   argsAvailable?: boolean;
-  /**
-   * The agents this write configures (its config, scope, secret grants,
-   * triggers) and the calling agent. Its own: `kortix.@self` (default Allow).
-   * Another's: `kortix.@agents.<name>`, then `kortix.@agents` (default Block).
-   * In the agent's rule set the same keys drop `kortix.` (`@self`, `@agents`).
-   */
-  boundary?: { caller: string; targets: string[] };
+  /** The agents this write configures or calls, and the calling agent (`AgentBoundary`). */
+  boundary?: AgentBoundary;
 }
+
+/**
+ * The agent boundary of one write: the calling agent, and the agents the
+ * write configures (their config, scope, secret grants, triggers, skills) or
+ * calls (starts, prompts or wakes a session of, fires a trigger or event
+ * that runs). `*` is any agent.
+ *
+ * - configure: its own config is `@self` (default Allow); another's is
+ *   `@agents.<name>`, then `@agents` (default Block).
+ * - call: itself always runs; another agent is `@call.<name>`, then `@call`.
+ *   Default Allow when a person is behind the session (their own right to run
+ *   the agent still decides, in the handler); Block for a session with no
+ *   person behind it (a trigger run), unless a person allowed the agent. The
+ *   called agent runs under its own rules.
+ *
+ * The keys are rules of the agent's rule set on the `kortix` connector, else
+ * of the connector's base rules; a workspace rule (`kortix.` + key) only tightens.
+ */
+export interface AgentBoundary {
+  caller: string;
+  targets: string[];
+  /** Absent: `configure`. */
+  kind?: AgentBoundaryKind;
+  /** A call from a session with no person behind it: calling another agent defaults to Block. */
+  unattended?: boolean;
+}
+
+export type AgentBoundaryKind = 'configure' | 'call';
+
+/** The rule keys and defaults of each boundary kind. */
+const BOUNDARY_KEYS: Record<AgentBoundaryKind, { self: string | null; others: string; othersDefault: PolicyAction }> = {
+  configure: { self: '@self', others: '@agents', othersDefault: 'block' },
+  call: { self: null, others: '@call', othersDefault: 'always_run' },
+};
 
 /** A project rule about the `kortix` connector: its pattern starts with `kortix.`. */
 export function isKortixPolicy(policy: Policy): boolean {
@@ -117,7 +146,8 @@ export function decideKortixOperation(input: KortixRuleInput): KortixRuleDecisio
     ? decideAgentBoundary({ projectPolicies: input.projectPolicies, setPolicies: input.setPolicies, connectorPolicies: input.connectorPolicies, boundary: input.boundary })
     : null;
   if (!boundary) return decision;
-  if (decision.source === 'default' && boundary.action === 'always_run') return boundary;
+  // Only configuring passes the admin-ask default: calling an agent is ordinary work.
+  if ((input.boundary?.kind ?? 'configure') === 'configure' && decision.source === 'default' && boundary.action === 'always_run') return boundary;
   return STRICTNESS[boundary.action] > STRICTNESS[decision.action] ? boundary : decision;
 }
 
@@ -129,19 +159,21 @@ function boundaryRule(policies: readonly Policy[], key: string): PolicyAction | 
 }
 
 /**
- * Whose config a write changes. Its own runs by default; another agent's is refused.
- * Read like a tool's rules: the workspace's rules first, then the agent's rule
- * set, then the connector's base rules; in each, a rule for the agent by name
- * before the one for every agent. The strictest over every target decides.
+ * Whose config a write changes, or which agents it calls (`AgentBoundary`).
+ * Read like a tool's rules: the agent's rule set, else the connector's base
+ * rules; in each, a rule for the agent by name before the one for every
+ * agent. A workspace rule only tightens. The strictest over every target decides.
  */
 export function decideAgentBoundary(input: {
   projectPolicies: readonly Policy[];
   setPolicies?: readonly Policy[] | null;
   connectorPolicies?: readonly Policy[];
-  boundary: { caller: string; targets: string[] };
+  boundary: AgentBoundary;
 }): KortixRuleDecision | null {
   const boundary = input.boundary;
   if (boundary.targets.length === 0) return null;
+  const kind = BOUNDARY_KEYS[boundary.kind ?? 'configure'];
+  const othersDefault: PolicyAction = boundary.kind === 'call' && boundary.unattended ? 'block' : kind.othersDefault;
   // The agent's rule set, else the connector's base rules, decide (`@agents`,
   // like a tool rule). A workspace rule (`kortix.@agents`) only tightens:
   // agents can edit kortix.yaml, so its Allow is ignored, as for an operation.
@@ -149,13 +181,15 @@ export function decideAgentBoundary(input: {
   let worst: PolicyAction = 'always_run';
   for (const target of new Set(boundary.targets)) {
     const own = target === boundary.caller;
-    const keys = own ? ['@self'] : [`@agents.${target.toLowerCase()}`, '@agents'];
+    // Calling itself is no boundary: a session of the same agent runs under the same rules.
+    if (own && kind.self === null) continue;
+    const keys = own ? [kind.self!] : [`${kind.others}.${target.toLowerCase()}`, kind.others];
     let decided: PolicyAction | undefined;
     for (const list of lists) {
       for (const key of keys) decided ??= boundaryRule(list, key);
       if (decided) break;
     }
-    decided ??= own ? 'always_run' : 'block';
+    decided ??= own ? 'always_run' : othersDefault;
     let project: PolicyAction | undefined;
     for (const key of keys) project ??= boundaryRule(input.projectPolicies, `${KORTIX_CONNECTOR_SLUG}.${key}`);
     if (project && STRICTNESS[project] > STRICTNESS[decided]) decided = project;

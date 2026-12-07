@@ -16,7 +16,7 @@ import { unwrap } from './shared';
 // secrets/connectors grant subset. Manager-gated server-side
 // (project.agent.write). `editable` on the GET is the server's verdict; the UI
 // shows a read-only page when it is false. A block also carries the per-agent
-// grants of the project registries (`subagents`, `commands`, `extensions`).
+// grants of the project registries (`commands`, `extensions`).
 
 /** A Kortix governance grant on the wire: an allowlist, or the sentinels. */
 export type AgentGrantSetV2 = 'all' | 'none' | string[];
@@ -123,7 +123,11 @@ export interface AgentConfigBlock {
   /** v3: what a full context does. `record` (omitted): the agent continues in a fresh context and
    *  searches the session's full record. `summary`: pi's own compaction writes a summary. */
   context?: 'record' | 'summary';
-  /** v3: the declared subagents this agent may start (`mode` `subagent` or `all`). */
+  /**
+   * @deprecated Since 2026-12-07 it grants nothing and the API never serves it:
+   * which agents an agent may call is a rule on its Kortix page (`@call`). The
+   * API accepts it from older clients and drops it on save.
+   */
   subagents?: AgentGrantSetV2;
   /** v3: the registered commands this agent may run. */
   commands?: AgentGrantSetV2;

@@ -29628,6 +29628,11 @@
     "configureOthers": "Andere Agenten konfigurieren",
     "configureOthersHelp": "Jeder andere Agent im Workspace. Blockiert, außer du erlaubst es hier.",
     "configureAgent": "{agent} konfigurieren",
+    "callTitle": "Agenten aufrufen",
+    "callDescription": "Welche anderen Agenten {agent} starten, anschreiben oder wecken darf: eine neue Sitzung, eine Nachricht an ihre Sitzung, ihren Trigger oder ein Ereignis. Jeder aufgerufene Agent arbeitet mit seinem eigenen Zugriff. Die API, die CLI und das Agent-Tool folgen diesen Regeln.",
+    "callOthers": "Andere Agenten aufrufen",
+    "callOthersHelp": "Jeder andere Agent im Workspace. Erlaubt, wenn eine Person hinter der Sitzung steht; ein Lauf ohne Person, etwa ein Trigger, ruft nur Agenten auf, die du hier erlaubst.",
+    "callAgent": "{agent} aufrufen",
     "addAgent": "Agenten hinzufügen",
     "boundaryUnsaved": "Nicht gespeichert"
   },

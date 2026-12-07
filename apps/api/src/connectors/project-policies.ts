@@ -105,12 +105,18 @@ export async function loadPlatformConnectorRules(
 }
 
 /**
- * May the agent `grant` names configure `targets` (agent names)? The agent
- * boundary outside the gate: a change-request merge and a push to the default
- * branch, which change agents through git. Reads the rules the gate reads.
+ * May the agent `grant` names configure (or, with `call`, call) `targets`
+ * (agent names)? The agent boundary outside the gate: a change-request merge
+ * and a push to the default branch, which change agents through git, and the
+ * session handlers' backstop for a call. Reads the rules the gate reads.
  * Runs (`always_run`) for a person, an empty list, and with the rules off.
  */
-export async function decideAgentBoundaryFor(projectId: string, grant: AgentGrant | null, targets: string[]): Promise<KortixRuleDecision> {
+export async function decideAgentBoundaryFor(
+  projectId: string,
+  grant: AgentGrant | null,
+  targets: string[],
+  call?: { unattended: boolean },
+): Promise<KortixRuleDecision> {
   const run: KortixRuleDecision = { action: 'always_run', source: 'default' };
   if (!grant?.agent || targets.length === 0 || config.KORTIX_AGENT_RULES === false) return run;
   const [stored, own] = await Promise.all([
@@ -122,7 +128,7 @@ export async function decideAgentBoundaryFor(projectId: string, grant: AgentGran
       projectPolicies: stored.filter(isKortixPolicy),
       setPolicies: own.setPolicies,
       connectorPolicies: own.connectorPolicies,
-      boundary: { caller: grant.agent, targets },
+      boundary: { caller: grant.agent, targets, ...(call ? { kind: 'call' as const, unattended: call.unattended } : {}) },
     }) ?? run
   );
 }

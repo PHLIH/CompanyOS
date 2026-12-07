@@ -361,6 +361,18 @@ export const DEPRECATIONS: readonly Deprecation[] = [
       }),
   },
   {
+    id: 'agent-subagents',
+    since: '2026-12-07',
+    summary:
+      "`subagents` changes nothing: an agent may call any agent, and a person limits which ones under Call other agents on the agent's Kortix page. Delete this line.",
+    apply: (doc) =>
+      agentBlocks(doc).flatMap(([name, block]) => {
+        if (!block.has('subagents')) return [];
+        deleteKeepingComments(block, 'subagents');
+        return [`agents.${name}.subagents`];
+      }),
+  },
+  {
     id: 'drop-kortix-version',
     since: '2026-10-30',
     summary: '`kortix_version` is obsolete: the format has no version. Delete the line.',

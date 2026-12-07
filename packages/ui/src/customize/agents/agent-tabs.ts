@@ -30,7 +30,6 @@ export type AgentTab = (typeof AGENT_TABS)[number];
 export const ACCESS_VIEWS = [
   'tools',
   'skills',
-  'subagents',
   'commands',
   'extensions',
   'connectors',
@@ -149,7 +148,8 @@ export const YAML_KEY_ROW = {
   context: 'tools',
   permission: 'tools',
   skills: 'skills',
-  subagents: 'subagents',
+  // Deprecated: which agents this one calls is a rule on its Kortix page.
+  subagents: 'actions',
   commands: 'commands',
   extensions: 'extensions',
   connectors: 'connectors',

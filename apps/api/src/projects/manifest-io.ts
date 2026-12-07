@@ -242,7 +242,6 @@ export function synthesizeBlankManifest(project: {
           primary: true,
           // `"*"`: every name, kortix.yaml's canonical spelling (a first write commits this block).
           skills: EVERY_GRANT,
-          subagents: EVERY_GRANT,
           commands: EVERY_GRANT,
           extensions: EVERY_GRANT,
           connectors: EVERY_GRANT,

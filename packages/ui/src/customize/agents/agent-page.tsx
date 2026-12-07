@@ -477,8 +477,6 @@ function useRailGroups(
       ? tRole('title')
       : key === 'tools'
       ? tCapabilities('toolsTitle')
-      : key === 'subagents'
-      ? tI18nComplete.raw('agentsListSubagentsTitle')
       : (catalog.sections.find((s) => s.key === key)?.label ?? key);
   const viewRows = (keys: readonly AgentConfigSectionKey[]): AgentRailItem[] =>
     keys
@@ -513,7 +511,7 @@ function useRailGroups(
  * how to do. The URLs keep their tabs (`agent-tabs.ts`); only the rail groups.
  */
 const RAIL_ACCESS = ['actions', 'connectors', 'secrets', 'apps', 'drives'] as const satisfies readonly AgentConfigSectionKey[];
-const RAIL_ABILITIES = ['skills', 'subagents', 'commands', 'extensions', 'tools'] as const satisfies readonly AgentConfigSectionKey[];
+const RAIL_ABILITIES = ['skills', 'commands', 'extensions', 'tools'] as const satisfies readonly AgentConfigSectionKey[];
 
 /** The rail beside the one scroller. */
 function RailLayout({ rail, children }: { rail: ReactNode; children: ReactNode }) {

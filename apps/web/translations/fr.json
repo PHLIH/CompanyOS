@@ -29628,6 +29628,11 @@
     "configureOthers": "Configurer les autres agents",
     "configureOthersHelp": "Tout autre agent de l’espace de travail. Bloqué sauf si vous l’autorisez ici.",
     "configureAgent": "Configurer {agent}",
+    "callTitle": "Appeler des agents",
+    "callDescription": "Quels autres agents {agent} peut démarrer, solliciter ou réveiller : une nouvelle session, un message à sa session, son déclencheur ou un événement. Chaque agent appelé travaille avec ses propres accès. L'API, la CLI et l'outil d'agent suivent ces règles.",
+    "callOthers": "Appeler d'autres agents",
+    "callOthersHelp": "Tout autre agent de l'espace de travail. Autorisé lorsqu'une personne est derrière la session ; une exécution sans personne, comme un déclencheur, n'appelle que les agents que vous autorisez ici.",
+    "callAgent": "Appeler {agent}",
     "addAgent": "Ajouter un agent",
     "boundaryUnsaved": "Non enregistré"
   },

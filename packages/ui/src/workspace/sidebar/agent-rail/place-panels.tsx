@@ -159,7 +159,6 @@ function useAgentSettingsLabel(): (key: AgentSettingsKey) => string {
       case 'connectors':
       case 'skills':
       case 'apps':
-      case 'subagents':
       case 'people':
         return tRows(key);
       default:

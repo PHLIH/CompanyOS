@@ -29628,6 +29628,11 @@
     "configureOthers": "Configurar otros agentes",
     "configureOthersHelp": "Cualquier otro agente del espacio de trabajo. Bloqueado salvo que lo permitas aquí.",
     "configureAgent": "Configurar {agent}",
+    "callTitle": "Llamar a agentes",
+    "callDescription": "Qué otros agentes puede iniciar, escribir o despertar {agent}: una sesión nueva, un mensaje a su sesión, su disparador o un evento. Cada agente llamado trabaja con su propio acceso. La API, la CLI y la herramienta de agentes siguen estas reglas.",
+    "callOthers": "Llamar a otros agentes",
+    "callOthersHelp": "Cualquier otro agente del espacio de trabajo. Permitido cuando hay una persona detrás de la sesión; una ejecución sin persona, como un disparador, solo llama a los agentes que permitas aquí.",
+    "callAgent": "Llamar a {agent}",
     "addAgent": "Añadir un agente",
     "boundaryUnsaved": "Sin guardar"
   },

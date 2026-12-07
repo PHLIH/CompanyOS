@@ -100,7 +100,7 @@ function writeEveryGrant(block: Record<string, unknown>, key: string, current: u
 }
 
 /** The grant keys the editor's wire spells `all` for "every name" (`GrantSetV2`). The file spells it `"*"`. */
-const EVERY_GRANT_WIRE_KEYS: readonly string[] = ['tools', 'skills', 'subagents', 'commands', 'extensions', 'connectors', 'secrets', 'apps', 'kortix_permissions', 'kortix_cli'];
+const EVERY_GRANT_WIRE_KEYS: readonly string[] = ['tools', 'skills', 'commands', 'extensions', 'connectors', 'secrets', 'apps', 'kortix_permissions', 'kortix_cli'];
 
 function normalizeConnectorList(value: unknown, field: string): string[] | string {
   if (!Array.isArray(value)) return `${field} must be a list of connector slugs`;
@@ -526,7 +526,6 @@ const GOVERNANCE_KEYS_V3: readonly string[] = [
 /** Grant sets. `none` is the default, so it is written by omitting the key. */
 const GRANT_KEYS_V3: readonly string[] = [
   'skills',
-  'subagents',
   'commands',
   'extensions',
   'connectors',
@@ -545,7 +544,6 @@ const BLOCK_ORDER_V3: readonly string[] = [
   'enabled',
   'tools',
   'skills',
-  'subagents',
   'commands',
   'extensions',
   'codemode',
@@ -583,6 +581,8 @@ export function agentConfigViewV3(
     if (key === 'permission') behavior[key] = normalizePermissionConfig(value);
     else if (BEHAVIOR_KEYS_V3.includes(key) || key === 'prompt') behavior[key] = value;
     else if (key === 'prompt_file') governance.file = value;
+    // Deprecated and inert (`agent-subagents`): never served, dropped on the next save.
+    else if (key === 'subagents') continue;
     else governance[key] = EVERY_GRANT_WIRE_KEYS.includes(key) && isEveryGrant(value) ? 'all' : value;
   }
   if (block.prompt_file !== undefined && promptText?.trim()) behavior.prompt = promptText;
@@ -603,7 +603,7 @@ export type ApplyAgentConfigV3Result =
 
 /**
  * Write the editor's draft onto a v3 agent block. `governance` replaces the
- * governance keys; a v3-only grant (`subagents`, `commands`, `extensions`,
+ * governance keys; a v3-only grant (`commands`, `extensions`,
  * `codemode`, `context`) it omits is kept, so an editor that predates them never drops
  * them, and `none` clears one. `behavior`, when sent, replaces the behavior
  * keys and the prompt: the prompt goes to the existing `prompt_file`
@@ -663,12 +663,13 @@ export function applyAgentConfigV3(
       promptWrite = { path, content: text };
     }
   }
-  // `primary: true` is the one visibility switch. A write drops the deprecated `mode` and
-  // `hidden`; a body without `primary` maps an old client's `mode`, else keeps the agent's.
+  // `primary: true` is the one visibility switch. A write drops the deprecated `mode`,
+  // `hidden` and `subagents`; a body without `primary` maps an old client's `mode`, else keeps the agent's.
   const sent = input.behavior ?? {};
   const primary = typeof sent.primary === 'boolean' ? sent.primary : typeof sent.mode === 'string' ? sent.mode === 'primary' : isPrimaryBlock(current);
   delete next.mode;
   delete next.hidden;
+  delete next.subagents;
   delete next.primary;
   if (primary) next.primary = true;
   for (const key of GRANT_KEYS_V3) {

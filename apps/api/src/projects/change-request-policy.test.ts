@@ -388,6 +388,23 @@ triggers:
     expect(agentsChangedByConfig(base, base.replace("cron: '0 * * * *', prompt: p }", "cron: '5 * * * *', prompt: p }"), [])).toEqual(['worker']);
   });
 
+  test('a trigger in the on:/run: form configures the agent its run names, never the default agent', () => {
+    const runForm = yaml(`
+default_agent: worker
+agents:
+  worker: { skills: none }
+  sales: { skills: none }
+triggers:
+  - { slug: nightly, on: { cron: '0 * * * *' }, run: { agent: sales, prompt: p } }
+  - { slug: site, on: { cron: '0 * * * *' }, run: { app: site, path: /hook } }
+`);
+    expect(agentsChangedByConfig(runForm, runForm.replace('prompt: p }', 'prompt: p2 }'), [])).toEqual(['sales']);
+    // An app target runs no agent.
+    expect(agentsChangedByConfig(runForm, runForm.replace('path: /hook', 'path: /hook2'), [])).toEqual([]);
+    // An `agent` that is not a name may be any agent's.
+    expect(agentsChangedByConfig(runForm, runForm.replace('agent: sales', 'agent: [sales]'), [])).toEqual(['*', 'sales']);
+  });
+
   test('an unreadable side fails closed with null', () => {
     expect(agentsChangedByConfig(base, 'agents: [unclosed', [])).toBeNull();
   });
@@ -418,8 +435,31 @@ agents:
     expect(agentsChangedByConfig(registries, registries.replace('default_agent: worker', 'default_agent: sales'), [])).toEqual(['*']);
     expect(agentsChangedByConfig(registries, registries, ['skills/unregistered/SKILL.md'])).toEqual(['*']);
     expect(agentsChangedByConfig(registries, registries, ['.agents/notes.md'])).toEqual(['*']);
-    // A code repository's own folders are not config.
-    expect(agentsChangedByConfig(registries, registries, ['src/tools/x.ts', 'README.md'])).toEqual([]);
+    // Root instructions reach every agent; so do the other fixed config folders.
+    expect(agentsChangedByConfig(registries, registries, ['AGENTS.md'])).toEqual(['*']);
+    expect(agentsChangedByConfig(registries, registries, ['CLAUDE.md'])).toEqual(['*']);
+    expect(agentsChangedByConfig(registries, registries, ['workflows/ship.md'])).toEqual(['*']);
+    // A code file anywhere outside workspace content may be a local tool's import.
+    expect(agentsChangedByConfig(registries, registries, ['src/lib/lookup-client.ts'])).toEqual(['*']);
+    expect(agentsChangedByConfig(registries, registries, ['apps/site/src/x.ts', 'README.md'])).toEqual([]);
+  });
+
+  test('without a local tool or extension module, a code repository\'s own files are not config', () => {
+    const plain = yaml(`
+agents:
+  worker: { skills: none }
+`);
+    expect(agentsChangedByConfig(plain, plain, ['src/tools/x.ts', 'README.md', 'package.json'])).toEqual([]);
+  });
+
+  test('a file the manifest references by path configures every agent unless an agent entry names it', () => {
+    const referenced = yaml(`
+environments:
+  base: { dockerfile: infra/Dockerfile }
+agents:
+  worker: { skills: none }
+`);
+    expect(agentsChangedByConfig(referenced, referenced, ['infra/Dockerfile'])).toEqual(['*']);
   });
 
   test('an extension in pi\'s object form traces to its module folder and configures each holder', () => {

@@ -29628,6 +29628,11 @@
     "configureOthers": "Configure other agents",
     "configureOthersHelp": "Any other agent in the workspace. Blocked unless you allow it here.",
     "configureAgent": "Configure {agent}",
+    "callTitle": "Calling agents",
+    "callDescription": "Which other agents {agent} may start, prompt or wake: a new session, a message to its session, its trigger or an event. Each called agent runs with its own access. The API, the CLI and the agent tool follow these rules.",
+    "callOthers": "Call other agents",
+    "callOthersHelp": "Any other agent in the workspace. Allowed when a person is behind the session; a run with no person behind it, such as a trigger, calls only agents you allow here.",
+    "callAgent": "Call {agent}",
     "addAgent": "Add an agent",
     "boundaryUnsaved": "Unsaved"
   },

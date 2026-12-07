@@ -4648,12 +4648,6 @@ export interface AgentGrant {
    *  not define blocks that connector (`policy_set_missing`). Read through
    *  `agentPolicySet` (apps/api iam/agent-scope.ts). JSON only, no column. */
   policySets?: Record<string, string>;
-  /** The agents `agents.<a>.subagents` names as an explicit list. A session
-   *  with no person behind it (a trigger run) may start a separate session of
-   *  each (apps/api iam/agent-principal.ts `agentDelegationAllowed`). ABSENT =
-   *  none: `all`, `{ exclude }`, and grants minted before this field existed
-   *  name no agent, so they start only their own agent. */
-  subagents?: string[];
   /**
    * The agent's access rows (`agent_connector_access`): per connector, the
    * accounts it may run as, each with its rule set. Joined onto the grant

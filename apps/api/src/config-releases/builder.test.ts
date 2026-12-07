@@ -680,7 +680,7 @@ describe('buildConfigRelease', () => {
   });
 
   // The per-agent release of a session WITH repository access: whole folders
-  // around the agent's tools, the module-resolution config above them, the
+  // around the agent's own tools (never another agent's), the module-resolution config above them, the
   // root manifest, and every path a skill links to. #9197 replaced a release
   // that dropped such files.
   test('the repo-agent variant ships what its agents use with whole tool folders, and nothing the agents do not name', async () => {
@@ -706,7 +706,6 @@ describe('buildConfigRelease', () => {
           '    prompt: Operate.',
           '    tools: [report, root_tool]',
           '    skills: [writing]',
-          '    subagents: [researcher]',
           '  researcher:',
           '    description: researches',
           '    mode: subagent',
@@ -753,8 +752,6 @@ describe('buildConfigRelease', () => {
       'ops/tools/report.ts',
       'ops/tools/template.md',
       'package.json',
-      'research/notes.txt',
-      'research/scan.ts',
       'root-tool.ts',
       'shared/assets/logo.svg',
       'shared/style.md',
@@ -770,7 +767,8 @@ describe('buildConfigRelease', () => {
     expect(run('find', ['.', '-type', 'f'], dir).split('\n').map((path) => path.slice(2)).sort()).toEqual(release.files!.map(([path]) => path));
     for (const [path, , blob] of release.files!) expect(blobOf(join(dir, path))).toBe(blob);
     const agents = Object.entries(JSON.parse(release.compiled_governance!).agent).filter(([, agent]) => !(agent as { disable?: boolean }).disable).map(([name]) => name);
-    expect(agents.sort()).toEqual(['ops', 'researcher']);
+    // Only the session's agent: another agent it calls runs in its own session with its own release.
+    expect(agents.sort()).toEqual(['ops']);
 
     // A file the agent does not use leaves the release as it is; a file beside its tool moves it.
     const still = await buildConfigRelease(project, commit({ 'src/app.ts': 'console.log(2)\n', 'shared/unlinked.md': 'Edited.\n' }, 'unrelated'), 'repo-agent:ops', { store });

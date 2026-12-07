@@ -206,9 +206,8 @@ export function SecretsSection({ draft, set, options }: GrantSectionProps) {
 }
 
 /**
- * A grant over a project registry: the declared subagents
- * this agent may start, the registered commands it may run, the registered
- * extensions a session of it loads. One card, the same All · Pick · None
+ * A grant over a project registry: the registered commands it may run, the
+ * registered extensions a session of it loads. One card, the same All · Pick · None
  * control as Skills.
  */
 export function RegistryGrantSection({
@@ -216,7 +215,7 @@ export function RegistryGrantSection({
   draft,
   set,
   options,
-}: GrantSectionProps & { grant: 'subagents' | 'commands' | 'extensions' }) {
+}: GrantSectionProps & { grant: 'commands' | 'extensions' }) {
   const t = useI18nTranslations('agents.grants');
   return (
     <EditorSection

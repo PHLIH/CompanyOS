@@ -20,4 +20,15 @@ describe('agent boundary rows', () => {
     ];
     expect(namedAgents(rules, agents)).toEqual(['sales', 'support', 'gone']);
   });
+
+  test('configure and call rules are separate lists: each reads only its own prefix', () => {
+    const rules = [
+      { match: '@agents.sales', action: 'always_run' as const },
+      { match: '@call.support', action: 'block' as const },
+      { match: '@call', action: 'always_run' as const },
+    ];
+    expect(namedAgents(rules, agents)).toEqual(['sales']);
+    expect(namedAgents(rules, agents, '@call')).toEqual(['support']);
+    expect(boundaryChoice(rules, '@call')).toBe('always_run');
+  });
 });

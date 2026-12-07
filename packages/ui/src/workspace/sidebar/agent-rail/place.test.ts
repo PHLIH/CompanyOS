@@ -69,7 +69,6 @@ describe("an agent's settings rows", () => {
       apps: `${path}?tab=access&view=apps`,
       basics: `${path}?tab=basics`,
       people: `${path}?tab=people`,
-      subagents: `${path}?tab=access&view=subagents`,
       commands: `${path}?tab=access&view=commands`,
       extensions: `${path}?tab=access&view=extensions`,
       secrets: `${path}?tab=access&view=secrets`,

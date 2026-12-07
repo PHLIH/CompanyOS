@@ -1,9 +1,12 @@
 /**
- * The agent boundary (iam/kortix-rules.ts decideBoundary): an agent changes its
- * own config freely and another agent's config only as a person allows —
+ * The agent boundary (iam/kortix-rules.ts decideAgentBoundary): an agent changes
+ * its own config freely and another agent's config only as a person allows —
  * by default it is refused; the Kortix connector's `@agents` and `@agents.<name>`
- * rules decide, and a workspace `kortix.@agents` rule only tightens them.
- * Only the gate's answer is asserted: the handler behind it writes kortix.yaml.
+ * rules decide, and a workspace `kortix.@agents` rule only tightens them. The
+ * agent's own resources (its channels, its session's loops, every automation)
+ * are its config too. With no person behind the session it calls another agent
+ * only where a person allowed it (`@call`).
+ * Only the gate's answer is asserted: the handler behind it does the write.
  */
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { accountMembers, accounts, connectorProjectPolicies, projectSessions, projects, sessionSandboxes } from '@kortix/db';
@@ -14,6 +17,7 @@ const accountId = crypto.randomUUID();
 const projectId = crypto.randomUUID();
 const userId = crypto.randomUUID();
 const sessionId = crypto.randomUUID();
+const salesSessionId = crypto.randomUUID();
 let headers: Record<string, string> = {};
 
 beforeAll(async () => {
@@ -21,7 +25,9 @@ beforeAll(async () => {
   await db.insert(projects).values({ projectId, accountId, name: 'synthetic', repoUrl: 'file:///nonexistent/agent-boundary.git' });
   const { insertIntoView } = await import('./helpers/compat-views');
   await insertIntoView(db, accountMembers, { userId, accountId, accountRole: 'owner' });
-  await db.insert(projectSessions).values({ sessionId, projectId, accountId, branchName: sessionId, createdBy: userId, visibility: 'private', status: 'running', origin: 'backend' });
+  await db.insert(projectSessions).values({ sessionId, projectId, accountId, branchName: sessionId, createdBy: userId, visibility: 'private', status: 'running', origin: 'backend', agentName: 'worker' });
+  // Another agent's session, launched by the same person.
+  await db.insert(projectSessions).values({ sessionId: salesSessionId, projectId, accountId, branchName: salesSessionId, createdBy: userId, visibility: 'project', status: 'running', origin: 'backend', agentName: 'sales' });
   await db.insert(sessionSandboxes).values({ sandboxId: sessionId, sessionId, accountId, projectId, status: 'active', config: {}, metadata: {} });
   const { createAccountToken } = await import('../repositories/account-tokens');
   const { ensureAgentServiceAccount } = await import('../repositories/service-accounts');
@@ -72,4 +78,38 @@ test('a workspace rule only tightens: `kortix.@agents.sales: allow` in kortix.ya
   await rule('kortix.@agents.sales', 'always_run');
   const sales = await setConfig('sales');
   expect([sales.status, sales.body?.code]).toEqual([403, 'agent_boundary']);
+});
+
+const call = async (method: string, path: string, body: unknown) => {
+  const { app } = await import('../index');
+  const res = await app.request(`/v1/workspaces/${projectId}${path}`, { method, headers, body: JSON.stringify(body) });
+  return { status: res.status, body: (await res.json().catch(() => null)) as Record<string, unknown> | null };
+};
+
+test("another agent's resources are its config: its session's loops, a channel the gate cannot place, every automation → 403 agent_boundary", async () => {
+  const loop = await call('POST', `/sessions/${salesSessionId}/reminders`, { prompt: 'synthetic', every: '1h' });
+  expect([loop.status, loop.body?.code]).toEqual([403, 'agent_boundary']);
+  // A number the gate cannot find may be any agent's: refused before the handler.
+  const number = await call('PATCH', `/channels/phone/numbers/${crypto.randomUUID()}`, { agent_name: 'worker' });
+  expect([number.status, number.body?.code]).toEqual([403, 'agent_boundary']);
+  const inbox = await call('DELETE', `/channels/email/inboxes/${crypto.randomUUID()}`, {});
+  expect([inbox.status, inbox.body?.code]).toEqual([403, 'agent_boundary']);
+  const automations = await call('PATCH', '/automations', { paused: true });
+  expect([automations.status, automations.body?.code]).toEqual([403, 'agent_boundary']);
+});
+
+test('its own session\'s loops pass the gate', async () => {
+  const loop = await call('POST', `/sessions/${sessionId}/reminders`, { prompt: 'synthetic', every: '1h' });
+  expect(loop.body?.code).not.toBe('agent_boundary');
+});
+
+test('with no person behind the session, starting another agent is refused by default; a workspace rule never allows it', async () => {
+  const start = await call('POST', '/sessions', { agent_name: 'sales' });
+  expect([start.status, start.body?.code]).toEqual([403, 'agent_boundary']);
+  await rule('kortix.@call.sales', 'always_run');
+  const still = await call('POST', '/sessions', { agent_name: 'sales' });
+  expect([still.status, still.body?.code]).toEqual([403, 'agent_boundary']);
+  // Prompting another agent's session is a call too.
+  const prompt = await call('POST', `/sessions/${salesSessionId}/prompts`, { text: 'synthetic' });
+  expect([prompt.status, prompt.body?.code]).toEqual([403, 'agent_boundary']);
 });

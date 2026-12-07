@@ -1080,8 +1080,10 @@ export function registerProjectSessionsRoutes(): void {
 
     // Seeing a session is not owning it: an owner-managed key changes what the
     // server decides for this session, so only its creator or its own token may set it.
+    // `isOwner` is an agent's own standing (its session and the ones it started),
+    // never its person's: another agent's session of the same person is not its own.
     const ownerKey = metadata && OWNER_MANAGED_SESSION_METADATA_KEYS.find((key) => hasOwn(metadata, key));
-    if (ownerKey && loaded.userId !== visible.row.createdBy && callerKortixSessionId(c) !== sessionId) {
+    if (ownerKey && !visible.isOwner && callerKortixSessionId(c) !== sessionId) {
       return c.json({ error: `metadata key ${ownerKey} can be set only by the session's owner or the session itself` }, 403);
     }
 
@@ -1101,7 +1103,7 @@ export function registerProjectSessionsRoutes(): void {
     // turn; the key would only rewrite what the transcript shows as that turn
     // (sent-prompts.ts), so it is refused.
     if (metadata && hasOwn(metadata, 'initial_prompt')) {
-      if (loaded.userId !== visible.row.createdBy) {
+      if (!visible.isOwner) {
         return c.json({ error: "Only the session's creator sets its first prompt; prompt it once it runs", code: 'session_owner_only' }, 403);
       }
       const mayPrompt = (await mayPromptSessions(loaded.userId, loaded.row.accountId, [sessionId])).has(sessionId);

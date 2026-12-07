@@ -1,13 +1,15 @@
 /**
- * The agents a write configures, for the agent boundary
- * (`iam/kortix-rules.ts` `decideBoundary`): an agent changes its own
- * config freely and another agent's only as its settings allow
- * (`kortix.@self`, `kortix.@agents`, `kortix.@agents.<name>`).
+ * The agents a write configures or calls, for the agent boundary
+ * (`iam/kortix-rules.ts` `decideAgentBoundary`): an agent changes its own
+ * config freely and another agent's only as its settings allow (`@self`,
+ * `@agents`, `@agents.<name>`), and calls another agent unless they forbid
+ * it (`@call`, `@call.<name>`).
  *
  * One entry per operation that configures an agent: its config and scope, a
  * secret granted to it, a trigger that runs it (created, moved, changed or
- * removed), a skill it holds (created or removed), the default agent, and
- * any file committed straight to the default branch (every agent). Using an
+ * removed), a skill it holds (created or removed), the default agent, any
+ * file committed straight to the default branch, and any write to the config
+ * head (every agent). Using an
  * agent (firing a trigger, starting a session) is not configuring it and is
  * not listed. `null`: the operation names no agent.
  *
@@ -16,6 +18,7 @@
  *
  * The heavy readers load on first use: the agent gate imports this module.
  */
+import type { AgentBoundaryKind } from '../../iam/kortix-rules';
 import type { ProjectRow } from './serializers';
 
 type Args = Record<string, unknown>;
@@ -40,11 +43,10 @@ async function triggerAgent(value: unknown, project: () => Promise<ProjectRow | 
  */
 async function manifestTriggerAgent(slug: unknown, project: () => Promise<ProjectRow | null>): Promise<string[]> {
   if (typeof slug !== 'string') return ['*'];
-  const row = await project();
-  if (!row) return ['*'];
-  const [{ readManifest, extractTriggers }, { withProjectGitAuth }] = await Promise.all([import('../triggers'), import('./git')]);
-  const manifest = await readManifest(await withProjectGitAuth(row));
-  const spec = manifest ? extractTriggers(manifest).specs.find((s) => s.slug === slug) : undefined;
+  const manifest = await servedManifest(project);
+  if (manifest === UNREADABLE || !manifest) return ['*'];
+  const { extractTriggers } = await import('../triggers');
+  const spec = extractTriggers(manifest).specs.find((s) => s.slug === slug);
   return spec ? triggerAgent(spec.agent, project) : ['*'];
 }
 
@@ -90,15 +92,26 @@ async function runtimeTriggerAgent(id: unknown, project: () => Promise<ProjectRo
   return triggerAgent(target.agent, project);
 }
 
-/** The default branch's manifest, or null. */
-async function defaultManifest(project: () => Promise<ProjectRow | null>): Promise<Record<string, unknown> | null> {
+const UNREADABLE = Symbol('unreadable');
+
+/**
+ * The manifest the workspace serves (git or its config volume), read
+ * strictly: null when it has none, `UNREADABLE` when the read fails or the
+ * workspace is not found. A caller answers every agent (`*`) for
+ * `UNREADABLE`, so a failed read never lets a write skip the boundary.
+ */
+async function servedManifest(project: () => Promise<ProjectRow | null>) {
   const row = await project();
-  if (!row) return null;
-  const [{ readManifest }, { withProjectGitAuth }] = await Promise.all([import('../triggers'), import('./git')]);
-  return (await readManifest(await withProjectGitAuth(row)))?.raw ?? null;
+  if (!row) return UNREADABLE;
+  const { configSourceFor } = await import('../config-source');
+  try {
+    return await configSourceFor(row).readManifest({ rethrowReadErrors: true });
+  } catch {
+    return UNREADABLE;
+  }
 }
 
-function agentBlocks(raw: Record<string, unknown> | null): [string, Record<string, unknown>][] {
+function agentBlocks(raw: Record<string, unknown> | null | undefined): [string, Record<string, unknown>][] {
   const agents = raw?.agents;
   if (!agents || typeof agents !== 'object' || Array.isArray(agents)) return [];
   return Object.entries(agents as Record<string, unknown>).map(([name, block]) => [name, block && typeof block === 'object' ? (block as Record<string, unknown>) : {}]);
@@ -114,10 +127,12 @@ export function holdsSkill(grant: unknown, skill: string): boolean {
   return false;
 }
 
-/** The agents that hold a skill: a change to it changes each of them. */
+/** The agents that hold a skill: a change to it changes each of them. Every agent when the manifest cannot be read. */
 async function skillHolders(skill: string, project: () => Promise<ProjectRow | null>): Promise<string[]> {
-  if (!skill) return [];
-  return agentBlocks(await defaultManifest(project)).filter(([, block]) => holdsSkill(block.skills, skill)).map(([name]) => name);
+  if (!skill) return ['*'];
+  const manifest = await servedManifest(project);
+  if (manifest === UNREADABLE) return ['*'];
+  return agentBlocks(manifest?.raw).filter(([, block]) => holdsSkill(block.skills, skill)).map(([name]) => name);
 }
 
 /** A skill folder's name: its last segment (`.agents/skills/report` → `report`). */
@@ -139,6 +154,69 @@ async function fileTargets(args: Args, project: () => Promise<ProjectRow | null>
   return ref === row.defaultBranch ? ['*'] : [];
 }
 
+/** A session's agent, from the path's `sessionId`. */
+const pathSession: Resolver = async (args, project) => sessionAgent(args.sessionId, project);
+
+/** A string id, else null. */
+const idOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
+/**
+ * A channel an agent answers on (a phone number, an email inbox, a Slack or
+ * Teams binding) belongs to that agent: a change to it, or moving it to
+ * another agent, configures both. No agent named is the default agent; a
+ * channel that is not found is any agent's.
+ */
+async function channelAgents(current: string | null | undefined, next: unknown, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  if (current === undefined) return ['*'];
+  const moved = typeof next === 'string' && next.trim() ? await triggerAgent(next, project) : [];
+  return [...(await triggerAgent(current ?? undefined, project)), ...moved];
+}
+
+async function phoneNumberAgents(args: Args, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  const row = await project();
+  const id = idOf(args.connectionId);
+  if (!row || !id) return ['*'];
+  const { loadPhoneNumberAccount } = await import('../../channels/phone/numbers');
+  const account = await loadPhoneNumberAccount(row.projectId, id);
+  return channelAgents(account ? account.agentName : undefined, args.agent_name, project);
+}
+
+async function emailInboxAgents(args: Args, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  const row = await project();
+  const id = idOf(args.connectionId);
+  if (!row || !id) return ['*'];
+  const { loadEmailInboxAccount } = await import('../../channels/email/installs');
+  const account = await loadEmailInboxAccount(row.projectId, id);
+  return channelAgents(account ? account.agentName : undefined, args.agent_name, project);
+}
+
+async function bindingAgents(args: Args, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  const row = await project();
+  const id = idOf(args.bindingId);
+  if (!row || !id) return ['*'];
+  const { getChannelBindingById } = await import('../../channels/slack/selection');
+  const binding = await getChannelBindingById(row.projectId, id);
+  // `default` or null resets the binding to the default agent.
+  const next = typeof args.agentName === 'string' && args.agentName.trim().toLowerCase() !== 'default' ? args.agentName : args.agentName === undefined ? undefined : 'default';
+  return channelAgents(binding ? binding.agentName : undefined, next, project);
+}
+
+/** The agent a Files folder grant gives access: its service account's agent; none for a person or a group. */
+async function folderGrantAgent(args: Args, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  const id = idOf(args.grantId);
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return ['*'];
+  const [{ db }, { roleAssignments, serviceAccounts }, { eq }] = await Promise.all([import('../../shared/db'), import('@kortix/db'), import('drizzle-orm')]);
+  const [grant] = await db
+    .select({ principalType: roleAssignments.principalType, agentName: serviceAccounts.agentName })
+    .from(roleAssignments)
+    .leftJoin(serviceAccounts, eq(serviceAccounts.serviceAccountId, roleAssignments.principalId))
+    .where(eq(roleAssignments.assignmentId, id))
+    .limit(1);
+  if (!grant) return ['*'];
+  if (grant.principalType !== 'service_account') return [];
+  return grant.agentName ? triggerAgent(grant.agentName, project) : ['*'];
+}
+
 const RESOLVERS: Record<string, Resolver> = {
   'agents.config.set': async (args) => named(args.agentName),
   'agents.scope.set': async (args) => named(args.agentName),
@@ -155,22 +233,154 @@ const RESOLVERS: Record<string, Resolver> = {
   'skills.create': async (args, project) => skillHolders(typeof args.name === 'string' ? args.name.trim() : '', project),
   'skills.remove': async (args, project) => skillHolders(skillOfFolder(args.folder), project),
   'files.content.set': fileTargets,
+  // The config head is live at once and can hold any agent's config.
+  'config.changes.create': async () => ['*'],
+  'config.restore': async () => ['*'],
+  'config.versions.revert': async () => ['*'],
+  // A new repository replaces every agent's config at once.
+  'git.repository.replace': async () => ['*'],
+  // An agent's channels: a number, an inbox or a channel binding answers as that agent.
+  'channels.phone.numbers.create': async (args, project) => triggerAgent(args.agent_name, project),
+  'channels.phone.numbers.update': phoneNumberAgents,
+  'channels.phone.numbers.delete': phoneNumberAgents,
+  'channels.email.inboxes.create': async (args, project) => triggerAgent(args.agent_name, project),
+  'channels.email.inboxes.update': emailInboxAgents,
+  'channels.email.inboxes.delete': emailInboxAgents,
+  'channels.bindings.update': bindingAgents,
+  // A session's reminders are runtime triggers of its agent.
+  'sessions.reminders.create': pathSession,
+  'sessions.reminders.update': pathSession,
+  'sessions.reminders.delete': pathSession,
+  // Pausing every automation stops every agent's triggers, as `triggers.activation.set` does.
+  'automations.update': async () => ['*'],
+  // A Files folder an agent mounts: sharing it with an agent, or taking it back, configures that agent.
+  'drives.access.set': async (args, project) => (idOf(args.principalId) ? triggerAgent(args.principalId, project) : ['*']),
+  'drives.access.delete': folderGrantAgent,
   // The default agent runs every unnamed session and `agent: default` trigger; pausing triggers stops every agent's.
   'default_agent.set': async () => ['*'],
   'triggers.activation.set': async () => ['*'],
 };
 
-/** The operations that configure an agent. */
-export const AGENT_BOUNDARY_OPERATIONS: ReadonlySet<string> = new Set(Object.keys(RESOLVERS));
+/**
+ * The agent a new session runs: `agent_name`, the session it forks, else the
+ * default agent. A session in a space may run that space's agent: any agent.
+ */
+async function newSessionAgent(args: Args, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  if (args.space_id !== undefined) return ['*'];
+  const named = args.agent_name ?? args.agentName;
+  if (named !== undefined) return typeof named === 'string' && named.trim() ? triggerAgent(named, project) : ['*'];
+  if (args.fork_from_session_id !== undefined) return sessionAgent(args.fork_from_session_id, project);
+  return triggerAgent(undefined, project);
+}
 
-/** The agents `operationId` configures with these arguments, or null when it configures none. */
-export async function agentBoundaryTargets(operationId: string, args: Args, projectId: string | null): Promise<string[] | null> {
-  const resolve = RESOLVERS[operationId];
-  if (!resolve || !projectId) return null;
+/**
+ * The operations that make an agent run: start, prompt, wake or switch a
+ * session, fire a trigger, emit an event any trigger may hear. Each names the
+ * agents it runs. Every agent-exposed write under `project.session.start` or
+ * `project.trigger.fire` is listed (agent-boundary-targets.test.ts).
+ */
+const CALL_RESOLVERS: Record<string, Resolver> = {
+  'sessions.create': newSessionAgent,
+  'sessions.start': pathSession,
+  'sessions.restart': pathSession,
+  'sessions.recover': pathSession,
+  'sessions.reload': pathSession,
+  'sessions.reload_stream': pathSession,
+  'sessions.restore': pathSession,
+  'sessions.prompts.send': pathSession,
+  'sessions.prompts.hold': pathSession,
+  'sessions.prompts.retry': pathSession,
+  'sessions.prompts.update': pathSession,
+  'sessions.reminders.run': pathSession,
+  'sessions.question.answer': pathSession,
+  'sessions.inbound.set': pathSession,
+  // The session then runs the new agent.
+  'sessions.agent.set': async (args, project) => (typeof args.agent_name === 'string' && args.agent_name.trim() ? triggerAgent(args.agent_name, project) : ['*']),
+  // An answer to the session that started this one calls no new agent; `to` as a session id calls that session's agent.
+  'sessions.peer_messages.send': async (args, project) => {
+    if (args.to === 'parent') return [];
+    return typeof args.to === 'string' && UUID.test(args.to) ? sessionAgent(args.to, project) : ['*'];
+  },
+  'triggers.fire': async (args, project) => manifestTriggerAgent(args.slug, project),
+  'triggers.runs.replay': async (args, project) => manifestTriggerAgent(args.slug, project),
+  'triggers.runtime.run': async (args, project) => runtimeTriggerAgent(args.id, project),
+  // Any trigger may hear the event.
+  'events.emit': async () => ['*'],
+  // A goal's owner session runs its agent; an edit may move it to another.
+  'goals.create': async (args, project) => (typeof args.agent === 'string' && args.agent.trim() ? triggerAgent(args.agent, project) : ['*']),
+  'goals.update': async (args, project) => (typeof args.agent === 'string' && args.agent.trim() ? triggerAgent(args.agent, project) : []),
+  // A job's trials run the agents its config names.
+  'evals.jobs.create': async () => ['*'],
+  'evals.jobs.rerun': async () => ['*'],
+  'evals.jobs.trials.retry': async () => ['*'],
+  // A post can ask a thread's agent, or mention one.
+  'spaces.posts.create': async () => ['*'],
+};
+
+/**
+ * Writes under `project.session.start` that run no agent: they change a
+ * session, space, goal, memory or upload without starting a turn. Each was
+ * read; a new operation under the action is classified in one of the two lists.
+ */
+export const AGENT_CALL_EXEMPT: ReadonlySet<string> = new Set([
+  'attachments.create',
+  'attachments.complete',
+  'attachments.chunks.upload',
+  'attachments.delete',
+  'chat.threads.create',
+  'dictation.transcribe',
+  'evals.jobs.cancel',
+  'evals.jobs.trials.cancel',
+  'memory.layers.notes.create',
+  'memory.layers.pages.create',
+  'memory.me.agent.pages.delete',
+  'memory.me.agent.pages.set',
+  'memory.pages.delete',
+  'memory.pages.update',
+  'session_groups.create',
+  'session_groups.order.set',
+  'session_groups.tabs.set',
+  'session_groups.update',
+  'sessions.attachments.create',
+  'sessions.group.set',
+  'sessions.prompts.delete',
+  'sessions.update',
+  'spaces.dm.open',
+  'spaces.links.create',
+  'spaces.links.delete',
+  'spaces.links.update',
+  'spaces.members.add',
+  'spaces.members.remove',
+  'spaces.tabs.set',
+  'spaces.update',
+]);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The operations that configure an agent, and those that call one. */
+export const AGENT_BOUNDARY_OPERATIONS: ReadonlySet<string> = new Set(Object.keys(RESOLVERS));
+export const AGENT_CALL_OPERATIONS: ReadonlySet<string> = new Set(Object.keys(CALL_RESOLVERS));
+
+/** The kind of boundary `operationId` crosses, or null for none. */
+export function agentBoundaryKind(operationId: string): AgentBoundaryKind | null {
+  if (RESOLVERS[operationId]) return 'configure';
+  if (CALL_RESOLVERS[operationId]) return 'call';
+  return null;
+}
+
+/** The agents `operationId` configures or calls with these arguments, or null when it crosses no boundary. */
+export async function agentBoundaryTargets(
+  operationId: string,
+  args: Args,
+  projectId: string | null,
+): Promise<{ kind: AgentBoundaryKind; targets: string[] } | null> {
+  const kind = agentBoundaryKind(operationId);
+  if (!kind || !projectId) return null;
+  const resolve = (kind === 'configure' ? RESOLVERS : CALL_RESOLVERS)[operationId]!;
   let loaded: Promise<ProjectRow | null> | null = null;
   const project = () => {
     loaded ??= import('./project-access').then(({ loadProjectRow }) => loadProjectRow(projectId) as Promise<ProjectRow | null>);
     return loaded;
   };
-  return resolve(args, project);
+  return { kind, targets: await resolve(args, project) };
 }

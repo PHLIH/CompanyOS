@@ -29628,6 +29628,11 @@
     "configureOthers": "Podešava druge agente",
     "configureOthersHelp": "Сваки други агент у радном простору. Блокирано осим ако то овде не дозволите.",
     "configureAgent": "Podešava agenta {agent}",
+    "callTitle": "Pozivanje agenata",
+    "callDescription": "Koje druge agente {agent} sme da pokrene, kontaktira ili probudi: nova sesija, poruka u njegovoj sesiji, njegov okidač ili događaj. Svaki pozvani agent radi sa sopstvenim pristupom. API, CLI i alat za agente prate ova pravila.",
+    "callOthers": "Pozivanje drugih agenata",
+    "callOthersHelp": "Svaki drugi agent u radnom prostoru. Dozvoljeno kada iza sesije stoji osoba; pokretanje bez osobe, kao što je okidač, poziva samo agente koje ovde dozvoliš.",
+    "callAgent": "Pozovi {agent}",
     "addAgent": "Dodaj agenta",
     "boundaryUnsaved": "Nije sačuvano"
   },

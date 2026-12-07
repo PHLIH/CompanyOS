@@ -29628,6 +29628,11 @@
     "configureOthers": "Configurare altri agenti",
     "configureOthersHelp": "Qualsiasi altro agente del workspace. Bloccato a meno che tu non lo consenta qui.",
     "configureAgent": "Configurare {agent}",
+    "callTitle": "Chiamare agenti",
+    "callDescription": "Quali altri agenti {agent} può avviare, contattare o risvegliare: una nuova sessione, un messaggio alla sua sessione, il suo trigger o un evento. Ogni agente chiamato lavora con i propri accessi. L'API, la CLI e lo strumento agente seguono queste regole.",
+    "callOthers": "Chiamare altri agenti",
+    "callOthersHelp": "Qualsiasi altro agente dello spazio di lavoro. Consentito quando dietro la sessione c'è una persona; un'esecuzione senza persona, come un trigger, chiama solo gli agenti che consenti qui.",
+    "callAgent": "Chiamare {agent}",
     "addAgent": "Aggiungi un agente",
     "boundaryUnsaved": "Non salvato"
   },

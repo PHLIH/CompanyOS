@@ -86,7 +86,6 @@ export const AGENT_SETTINGS_ROWS: readonly AgentSettingsKey[] = ['overview', 'tr
 export const AGENT_SETTINGS_MORE: readonly AgentSettingsKey[] = [
   'drives',
   'apps',
-  'subagents',
   'people',
   'model',
   'secrets',

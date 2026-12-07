@@ -17,6 +17,7 @@ import {
   triggerEntryEnabled,
   type TriggerSource,
 } from './events/capability-events';
+import { configPathClass, configReferences, isContentPath } from './config-source/config-paths';
 import { describeSecretFindings, type SecretFinding, type SecretScan } from './secret-scan';
 
 // The git proxy reads the capability events through this module
@@ -236,11 +237,17 @@ export function requiredManifestActions(baseText: string | null, headText: strin
  * whose `prompt_file` (before or after) is among `changedPaths`, that a
  * changed trigger runs (before or after; no `agent` = the default agent), or
  * that holds a skill, tool, extension or command the change edits (its
- * registry entry or a file under it). A changed `default_agent`, and a changed
- * file in a config folder no registry names, configure every agent (`*`).
+ * registry entry or a file under it). Any other changed top-level key, and a
+ * changed config file no entry names (`configuresEveryAgent`), configure every
+ * agent (`*`).
  * `null` when a side does not parse: the caller fails closed.
  */
-export function agentsChangedByConfig(baseText: string | null, headText: string | null, changedPaths: readonly string[]): string[] | null {
+export function agentsChangedByConfig(
+  baseText: string | null,
+  headText: string | null,
+  changedPaths: readonly string[],
+  manifestPath?: string | null,
+): string[] | null {
   const read = (text: string | null): Record<string, unknown> | null => {
     if (text === null || !text.trim()) return {};
     try {
@@ -266,15 +273,23 @@ export function agentsChangedByConfig(baseText: string | null, headText: string 
     for (const file of [promptFile(was[name]), promptFile(now[name])]) if (file && paths.has(file)) changed.add(name);
   }
   const defaultAgent = (raw: Record<string, unknown>) => (typeof raw.default_agent === 'string' && raw.default_agent.trim() ? raw.default_agent.trim() : 'default');
-  const agentOf = (json: string | undefined, raw: Record<string, unknown>): string | null => {
-    if (json === undefined) return null;
-    const agent = (JSON.parse(json) as Record<string, unknown> | null)?.agent;
-    return typeof agent === 'string' && agent.trim() && agent.trim() !== 'default' ? agent.trim() : defaultAgent(raw);
+  // Read as the trigger parser reads it (`normalizeTriggerEntry` flattens
+  // `on:` and `run:`). An app target runs no agent; an `agent` that is not a
+  // name may be any agent's (`*`); no `agent` is the default agent.
+  const agentOf = (entry: { item: unknown } | undefined, raw: Record<string, unknown>): string | null => {
+    if (entry === undefined) return null;
+    const trigger = normalizeTriggerEntry(entry.item);
+    if (!isRow(trigger)) return '*';
+    if (isRow(trigger.target) && trigger.target.app !== undefined && trigger.agent === undefined) return null;
+    const agent = trigger.agent;
+    if (agent === undefined || agent === null) return defaultAgent(raw);
+    if (typeof agent !== 'string' || !agent.trim()) return '*';
+    return agent.trim() === 'default' ? defaultAgent(raw) : agent.trim();
   };
   const [triggersWere, triggersNow] = [triggersByKey(before.triggers), triggersByKey(after.triggers)];
   for (const key of new Set([...triggersWere.keys(), ...triggersNow.keys()])) {
     if (triggersWere.get(key)?.json === triggersNow.get(key)?.json) continue;
-    for (const agent of [agentOf(triggersWere.get(key)?.json, before), agentOf(triggersNow.get(key)?.json, after)]) if (agent) changed.add(agent);
+    for (const agent of [agentOf(triggersWere.get(key), before), agentOf(triggersNow.get(key), after)]) if (agent) changed.add(agent);
   }
   // Every other top-level key (`default_agent`, `builtin_agents`, connectors
   // and their rules, the workspace's rules, and any key added later) may
@@ -312,8 +327,42 @@ export function agentsChangedByConfig(baseText: string | null, headText: string 
     const file = promptFile(spec);
     if (file) attributed.add(file);
   }
-  if ([...paths].some((path) => !attributed.has(path) && CONFIG_FOLDER.test(path))) changed.add('*');
+  if ([...paths].some((path) => !attributed.has(path) && configuresEveryAgent(path, before, after, manifestPath))) changed.add('*');
   return [...changed].sort();
+}
+
+/**
+ * A changed file no agent entry or registry names configures every agent when
+ * a config reader needs it (`config-source/config-paths.ts`: the root
+ * `AGENTS.md` and `CLAUDE.md`, the fixed config folders, a file either side's
+ * manifest references), or when it is a module or module-resolution file and
+ * either side runs a local tool or extension module: a tool's imports can sit
+ * anywhere outside workspace content. The manifest itself is read key by key
+ * above.
+ */
+function configuresEveryAgent(path: string, before: Record<string, unknown>, after: Record<string, unknown>, manifestPath: string | null | undefined): boolean {
+  if (isContentPath(path)) return false;
+  const refsOf = (raw: Record<string, unknown>) => configReferences(raw);
+  const [was, now] = [refsOf(before), refsOf(after)];
+  const references = { files: new Set([...was.files, ...now.files]), folders: [...was.folders, ...now.folders] };
+  const kind = configPathClass(path, { manifestPath, references });
+  if (kind === 'manifest') return false;
+  if (kind !== null || AGENT_HOME_FOLDER.test(path)) return true;
+  return MODULE_FILE.test(path) && (runsLocalModules(before) || runsLocalModules(after));
+}
+
+/** Folders a harness reads agent config from by convention (`.agents/skills`, `.kortix/`, `extensions/`). */
+const AGENT_HOME_FOLDER = /^(?:\.agents|\.kortix|extensions)\//;
+
+/** A file a tool or extension module's resolution can read: source, JSON, lock and package files. */
+const MODULE_FILE = /(?:\.(?:[cm]?[jt]sx?|json)|(?:^|\/)(?:bunfig\.toml|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock|\.npmrc))$/;
+
+/** Does the manifest register a tool or extension whose module is a repository file? */
+function runsLocalModules(raw: Record<string, unknown>): boolean {
+  return ['tools', 'extensions'].some((registry) => {
+    const value = raw[registry];
+    return isRow(value) && Object.values(value).some((entry) => registryRoot(entry) !== null);
+  });
 }
 
 /** The top-level keys whose changes are named agent by agent above; any other key's change configures every agent. */
@@ -326,13 +375,6 @@ const REGISTRIES: readonly (readonly [string, string, boolean])[] = [
   ['extensions', 'extensions', false],
   ['commands', 'commands', false],
 ];
-
-/**
- * A file in a top-level folder that holds agent config: a change there that no
- * registry names configures any agent. Top level only: a workspace that is a
- * code repository may have its own `src/tools/`.
- */
-const CONFIG_FOLDER = /^(?:\.agents|\.kortix|agents|skills|tools|extensions|commands)\//;
 
 /** The repo folder or file a registry entry points at: a path string, a command's `prompt_file`, or an extension's `pi` (a path or `{ source }`) or `opencode` module. */
 function registryRoot(entry: unknown): string | null {

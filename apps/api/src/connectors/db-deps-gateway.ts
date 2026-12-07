@@ -828,6 +828,7 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     // Untrusted rules apply only where the workspace turned `untrusted_sessions` on.
     sessionTrust: (sessionId) => enforcedSessionTrust(principal.projectId, sessionId),
     callerAgent: principal.agentGrant?.agent ?? null,
+    callerUnattended: principal.agentPrincipal ? principal.agentPrincipal.onBehalfOfUserId === null : false,
     boundaryTargets: async (operationId, args) => (await import('../projects/surface')).agentBoundaryTargets(operationId, args, principal.projectId),
     // The link expires with the approval it points at (`expires_at`). A failed
     // read still mints the link, with the default 24 h token.

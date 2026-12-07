@@ -59,7 +59,6 @@ export function grantOf(block: AgentConfigBlock, view: AgentConfigSectionKey): A
     case 'connectors':
     case 'secrets':
     case 'apps':
-    case 'subagents':
     case 'commands':
     case 'extensions':
       return block[view];

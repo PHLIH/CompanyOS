@@ -17,12 +17,13 @@ import type { CallResult } from '../connectors/gateway';
 import { loadPlatformConnectorRules, loadProjectPoliciesFor } from '../connectors/project-policies';
 import type { Policy } from '../connectors/policy';
 import { config } from '../config';
-import { KORTIX_CONNECTOR_SLUG, type KortixRuleDecision, decideKortixOperation, decideListOnly, isKortixPolicy } from '../iam/kortix-rules';
+import { type AgentBoundary, KORTIX_CONNECTOR_SLUG, type KortixRuleDecision, decideKortixOperation, decideListOnly, isKortixPolicy } from '../iam/kortix-rules';
 import { type Operation, operationById, pathParams, requestOperation } from '../shared/operation-registry';
 import { enforcedSessionTrust } from '../iam/enforced-session-trust';
 import { agentPolicySet } from '../iam/agent-scope';
 import { isHumanOnlyAction } from '@kortix/shared/workspace-actions';
 import { getAgentGrant } from './agent-scope';
+import { getRequestOnBehalfOf } from './on-behalf-of';
 
 /** What the agent tells the approver about a held call (the gateway's `approval_context`). */
 export const APPROVAL_CONTEXT_HEADER = 'x-kortix-approval-context';
@@ -67,8 +68,10 @@ async function boundaryArgs(c: Context, routePath: string): Promise<Record<strin
   const params = pathParams(routePath, c.req.path);
   const method = c.req.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD') return params;
+  // The body itself, not its headers: an HTTP/2 or in-process request carries
+  // one with neither `content-length` nor `transfer-encoding`.
   const length = c.req.header('content-length');
-  const hasBody = (length !== undefined && length !== '0') || c.req.header('transfer-encoding') !== undefined;
+  const hasBody = c.req.raw.body !== null && length !== '0';
   if (!hasBody) return params;
   const parsed = await c.req.json().catch(() => undefined);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
@@ -269,16 +272,21 @@ async function askThroughGateway(c: Context, operation: Operation, routePath: st
 }
 
 /**
- * The agents an agent-config write names, for the boundary. Loaded on first
+ * The agents a write configures or calls, for the boundary. Loaded on first
  * use: the target readers (manifest, runtime triggers) are a large graph that
  * every request through auth would otherwise load.
  */
-async function boundaryOf(operationId: string, caller: string, c: Context, path: string, projectId: string | null) {
-  const { AGENT_BOUNDARY_OPERATIONS, agentBoundaryTargets } = await import('../projects/surface');
-  if (!AGENT_BOUNDARY_OPERATIONS.has(operationId)) return undefined;
+async function boundaryOf(operationId: string, caller: string, c: Context, path: string, projectId: string | null): Promise<AgentBoundary | undefined> {
+  const { agentBoundaryKind, agentBoundaryTargets } = await import('../projects/surface');
+  const kind = agentBoundaryKind(operationId);
+  if (!kind) return undefined;
   const args = await boundaryArgs(c, path);
-  const targets = args ? await agentBoundaryTargets(operationId, args, projectId) : ['*'];
-  return targets ? { caller, targets } : undefined;
+  const resolved = args ? await agentBoundaryTargets(operationId, args, projectId) : { kind, targets: ['*'] };
+  if (!resolved) return undefined;
+  // No person behind the request (a trigger run, an agent's workspace key): it
+  // calls another agent only where a person allowed it.
+  const unattended = resolved.kind === 'call' && getRequestOnBehalfOf(c) === null;
+  return { caller, ...resolved, ...(unattended ? { unattended } : {}) };
 }
 
 /** Decide the request: nothing for allow, a Response for ask, a thrown 403 for block. */

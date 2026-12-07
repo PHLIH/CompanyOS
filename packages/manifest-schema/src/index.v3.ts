@@ -175,7 +175,7 @@ export interface AgentBlockV3 {
   run?: string;
   /** A program agent's run limit, a duration (`"30m"`, `"2h"`). Default `30m`, at most `6h`. */
   timeout?: string;
-  /** Tool policy. Omitted: `allow`. `skill` and `task` belong to `skills` / `subagents`. */
+  /** Tool policy. Omitted: `allow`. `skill` belongs to `skills`; `task` is no rule (which agents an agent calls is the agent boundary's `@call`). */
   permission?: PermissionConfigV2;
   /** Default `true`. */
   enabled?: boolean;
@@ -185,6 +185,7 @@ export interface AgentBlockV3 {
   context?: ContextV3;
   tools?: AgentToolsV3;
   skills?: ExcludableGrantSetV3;
+  /** @deprecated Changes nothing: deprecation `agent-subagents`. Which agents an agent calls is a Kortix rule (`@call`). */
   subagents?: GrantSetV2;
   commands?: GrantSetV2;
   extensions?: ExcludableGrantSetV3;
@@ -788,10 +789,8 @@ function validateAgentsV3(node: unknown, path: string, registry: RegistryV3, iss
     const block = isTable(entry) ? entry : {};
     agents.set(name, { enabled: block.enabled !== false });
   }
-  // The agents any agent may start: built once, so the check grows with the agents, not agents × agents.
-  const pool = new Set([...agents].filter(([, scan]) => scan.enabled).map(([name]) => name));
   for (const [name, entry] of Object.entries(node)) {
-    if (agents.has(name)) validateAgentBlockV3(name, entry, `${path}.${name}`, registry, pool, issues);
+    if (agents.has(name)) validateAgentBlockV3(name, entry, `${path}.${name}`, registry, issues);
   }
   return agents;
 }
@@ -801,8 +800,6 @@ function validateAgentBlockV3(
   entry: unknown,
   where: string,
   registry: RegistryV3,
-  /** The declared, enabled agents. */
-  pool: ReadonlySet<string>,
   issues: ManifestIssue[],
 ): void {
   if (!isTable(entry)) {
@@ -825,10 +822,11 @@ function validateAgentBlockV3(
   for (const key of BEHAVIOR_KEYS_V3) if (entry[key] !== undefined) behavior[key] = entry[key];
   validateAgentMdFrontmatter(behavior, where, issues);
   if (isTable(entry.permission)) {
-    for (const owned of [['skill', 'skills'], ['task', 'subagents']] as const) {
-      if (entry.permission[owned[0]] !== undefined) {
-        issues.push({ path: `${where}.permission.${owned[0]}`, message: `use \`${owned[1]}\` on the agent instead.`, severity: 'error' });
-      }
+    if (entry.permission.skill !== undefined) {
+      issues.push({ path: `${where}.permission.skill`, message: 'use `skills` on the agent instead.', severity: 'error' });
+    }
+    if (entry.permission.task !== undefined) {
+      issues.push({ path: `${where}.permission.task`, message: "changes nothing: which agents an agent calls is set under Call other agents on the agent's Kortix page.", severity: 'error' });
     }
   }
 
@@ -867,7 +865,6 @@ function validateAgentBlockV3(
   validateNamedGrantV3(entry.skills, `${where}.skills`, 'skills', registry.skills, issues, true);
   validateNamedGrantV3(entry.commands, `${where}.commands`, 'commands', registry.commands, issues);
   validateNamedGrantV3(entry.extensions, `${where}.extensions`, 'extensions', registry.extensions, issues, true);
-  validateNamedGrantV3(entry.subagents, `${where}.subagents`, 'subagents', { has: (other) => other !== name && pool.has(other) }, issues);
 
   // Kortix governance: the v2 rules.
   validateGrantList(entry.connectors, `${where}.connectors`, 'connectors', issues, false);
@@ -907,9 +904,7 @@ function validateNamedGrantV3(value: unknown, where: string, label: string, know
   if (unknown.length > 0) {
     issues.push({
       path: where,
-      message: label === 'subagents'
-        ? `not a declared, enabled agent (not this agent): ${unknown.join(', ')}.`
-        : `not registered under \`${label}\`: ${unknown.join(', ')}.`,
+      message: `not registered under \`${label}\`: ${unknown.join(', ')}.`,
       severity: 'error',
     });
   }

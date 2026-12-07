@@ -122,8 +122,9 @@ const AgentBlockSchema = z
     // Kortix Apps (by slug) this agent may open when restricted/private (§2.5).
     apps: GrantSetSchema.optional(),
     kortix_permissions: GrantSetSchema.optional(),
-    // A PUT that omits one of these grants keeps the declared value.
+    // Deprecated (`agent-subagents`): accepted from older clients and dropped on save.
     subagents: GrantSetSchema.optional(),
+    // A PUT that omits one of these grants keeps the declared value.
     commands: GrantSetSchema.optional(),
     extensions: ExcludableGrantSetSchema.optional(),
     codemode: z.enum(['on', 'only', 'off']).optional(),
