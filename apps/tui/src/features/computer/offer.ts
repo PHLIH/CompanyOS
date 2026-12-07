@@ -12,7 +12,11 @@
  * at boot.
  */
 
-import type { ComputerHere } from '@kortix/cli/src/commands/computer.ts';
+import type {
+  ComputerAccessRequest,
+  ComputerAction,
+  ComputerHere,
+} from '@kortix/cli/src/commands/computer.ts';
 import { ACCESS_NAMES, CAPABILITY_NAMES } from '@kortix/cli/src/commands/computer.ts';
 import type { SessionComputerStatus } from '@kortix/sdk';
 
@@ -100,6 +104,14 @@ function sessionLine(
   );
 }
 
+/** "allowed for 24 h", "allowed for 40 min": what is left of an allow. */
+function allowLeft(grantedUntil: string | null, nowMs: number): string | null {
+  const until = grantedUntil ? Date.parse(grantedUntil) : Number.NaN;
+  if (Number.isNaN(until) || until <= nowMs) return null;
+  const minutes = Math.round((until - nowMs) / 60_000);
+  return minutes >= 60 ? `allowed for ${Math.round(minutes / 60)} h` : `allowed for ${Math.max(minutes, 1)} min`;
+}
+
 /** The rows of `/computer`. */
 export function computerStatusLines(input: {
   here: ComputerHere;
@@ -107,6 +119,7 @@ export function computerStatusLines(input: {
   /** `useSessionComputer(...).status` for the open session. */
   session: SessionComputerStatus | null | undefined;
   hasSession: boolean;
+  nowMs?: number;
 }): { label: string; value: string }[] {
   const { here } = input;
   const session = { label: 'this session', value: sessionLine(input.session, input.hasSession) };
@@ -140,11 +153,83 @@ export function computerStatusLines(input: {
       value: `Connected · ${STATE_NAMES[here.state ?? 'offline'] ?? 'Offline'}`,
     },
     { label: 'API', value: here.apiUrl ?? input.hostOrigin },
-    { label: 'access', value: here.access ? (ACCESS_NAMES[here.access] ?? here.access) : 'Always' },
+    {
+      label: 'access',
+      value: [
+        here.access ? (ACCESS_NAMES[here.access] ?? here.access) : 'Always',
+        allowLeft(here.grantedUntil, input.nowMs ?? Date.now()),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    },
+    { label: 'keep awake', value: here.keepAwake ? 'On' : 'Off' },
     {
       label: 'switches',
       value: here.capabilities.map((key) => CAPABILITY_NAMES[key] ?? key).join(', ') || 'none on',
     },
     session,
   ];
+}
+
+const NEXT_ACCESS: Record<string, 'ask' | 'always' | 'off'> = { ask: 'always', always: 'off', off: 'ask' };
+
+/**
+ * The tray action a key runs in `/computer`, or null. The same agent commands
+ * the desktop app's tray runs (`runComputerAction`), so both change one agent.
+ */
+export function computerKeyAction(key: string, here: ComputerHere): ComputerAction | null {
+  if (here.kind !== 'connected') return null;
+  switch (key) {
+    case 'a':
+      // No access file means the agent behaves as Always: the next mode is Off.
+      return { kind: 'access', mode: NEXT_ACCESS[here.access ?? 'always'] ?? 'ask' };
+    case 'g':
+      return { kind: 'allow', minutes: 1440 };
+    case 'r':
+      return { kind: 'revoke' };
+    case 'w':
+      return { kind: 'keep-awake', on: !here.keepAwake };
+    case 'p':
+      return here.state === 'online' || here.state === 'connecting' ? { kind: 'pause' } : { kind: 'resume' };
+    case 'd':
+      return { kind: 'disconnect' };
+    default:
+      return null;
+  }
+}
+
+export const COMPUTER_KEYS_HINT = 'a access · g allow 24 h · r revoke · w awake · p pause · d disconnect · Esc';
+
+/** What the toast says after an action worked. */
+export function computerActionDone(action: ComputerAction): string {
+  switch (action.kind) {
+    case 'access':
+      return `Access: ${ACCESS_NAMES[action.mode] ?? action.mode}`;
+    case 'allow':
+      return 'Allowed for 24 h';
+    case 'deny':
+      return 'Refused for 10 minutes';
+    case 'revoke':
+      return 'Allow ended';
+    case 'keep-awake':
+      return action.on ? 'Keeps this computer awake' : 'Lets this computer sleep';
+    case 'pause':
+      return 'Paused. p resumes it';
+    case 'resume':
+      return 'Resumed';
+    case 'disconnect':
+      return 'Computer disconnected';
+  }
+}
+
+const REQUEST_WHAT: Record<string, string> = {
+  filesystem: "this computer's files",
+  shell: "this computer's terminal",
+  desktop: "this computer's screen and keyboard",
+};
+
+/** The one line of an approval sheet. */
+export function computerRequestLine(request: ComputerAccessRequest): string {
+  if (request.change) return 'Kortix asks to change when it may use this computer.';
+  return `A Kortix session asks to use ${REQUEST_WHAT[request.capability ?? ''] ?? 'this computer'}.`;
 }

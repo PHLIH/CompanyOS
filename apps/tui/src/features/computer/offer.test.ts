@@ -6,7 +6,9 @@ import type { SessionComputerStatus } from '@kortix/sdk';
 import {
   COMPUTER_OFFER,
   computerConnectToast,
+  computerKeyAction,
   computerStatusLines,
+  computerRequestLine,
   notNow,
   shouldOfferComputer,
 } from './offer.ts';
@@ -31,6 +33,8 @@ describe('shouldOfferComputer', () => {
       apiUrl: `${ORIGIN}/v1/tunnel`,
       state: 'online',
       access: 'ask',
+      grantedUntil: null,
+      keepAwake: false,
       capabilities: [],
     };
     expect(shouldOfferComputer({ ...base, here })).toBe(false);
@@ -93,6 +97,8 @@ describe('the copy', () => {
       apiUrl: null,
       state: 'online',
       access: null,
+      grantedUntil: null,
+      keepAwake: false,
       capabilities: [],
     };
     expect(computerConnectToast({ code: 0, error: null }, connected)).toEqual({
@@ -148,6 +154,8 @@ describe('/computer', () => {
       apiUrl: `${ORIGIN}/v1/tunnel`,
       state: 'online',
       access: 'ask',
+      grantedUntil: null,
+      keepAwake: false,
       capabilities: ['filesystem', 'shell'],
     };
     const session: SessionComputerStatus = {
@@ -163,6 +171,7 @@ describe('/computer', () => {
       { label: 'this computer', value: 'Connected · Online' },
       { label: 'API', value: `${ORIGIN}/v1/tunnel` },
       { label: 'access', value: 'Ask each time' },
+      { label: 'keep awake', value: 'Off' },
       { label: 'switches', value: 'Files, Terminal' },
       { label: 'this session', value: 'Linked to Synthetic Mac · files, write, clipboard, open' },
     ]);
@@ -204,5 +213,66 @@ describe('/computer', () => {
       label: 'this computer',
       value: 'Connected to https://other.test/v1/tunnel, not to this host',
     });
+  });
+});
+
+describe('/computer keys: the tray actions', () => {
+  const connected = (over: Partial<Extract<ComputerHere, { kind: 'connected' }>> = {}): ComputerHere => ({
+    kind: 'connected',
+    apiUrl: `${ORIGIN}/v1/tunnel`,
+    state: 'online',
+    access: 'ask',
+    grantedUntil: null,
+    keepAwake: false,
+    capabilities: ['filesystem'],
+    ...over,
+  });
+
+  test('a cycles the access mode: ask → always → off → ask', () => {
+    expect(computerKeyAction('a', connected({ access: 'ask' }))).toEqual({ kind: 'access', mode: 'always' });
+    expect(computerKeyAction('a', connected({ access: 'always' }))).toEqual({ kind: 'access', mode: 'off' });
+    expect(computerKeyAction('a', connected({ access: 'off' }))).toEqual({ kind: 'access', mode: 'ask' });
+    expect(computerKeyAction('a', connected({ access: null }))).toEqual({ kind: 'access', mode: 'off' });
+  });
+
+  test('g allows for 24 h, r revokes, w toggles keep awake, p pauses an online agent and resumes any other', () => {
+    expect(computerKeyAction('g', connected())).toEqual({ kind: 'allow', minutes: 1440 });
+    expect(computerKeyAction('r', connected())).toEqual({ kind: 'revoke' });
+    expect(computerKeyAction('w', connected({ keepAwake: true }))).toEqual({ kind: 'keep-awake', on: false });
+    expect(computerKeyAction('p', connected({ state: 'online' }))).toEqual({ kind: 'pause' });
+    expect(computerKeyAction('p', connected({ state: 'offline' }))).toEqual({ kind: 'resume' });
+    expect(computerKeyAction('d', connected())).toEqual({ kind: 'disconnect' });
+  });
+
+  test('not connected: no key changes anything (Enter connects)', () => {
+    expect(computerKeyAction('a', { kind: 'not_connected' })).toBeNull();
+    expect(computerKeyAction('p', { kind: 'other_host', apiUrl: null })).toBeNull();
+  });
+
+  test('the rows say the allow and keep awake when they are on', () => {
+    const now = Date.parse('2026-12-07T21:00:00.000Z');
+    const lines = computerStatusLines({
+      here: connected({ grantedUntil: '2026-12-08T21:00:00.000Z', keepAwake: true }),
+      hostOrigin: ORIGIN,
+      session: undefined,
+      hasSession: false,
+      nowMs: now,
+    });
+    expect(lines.find((line) => line.label === 'access')?.value).toBe('Ask each time · allowed for 24 h');
+    expect(lines.find((line) => line.label === 'keep awake')?.value).toBe('On');
+  });
+});
+
+describe('an approval request', () => {
+  test('names what the session asks for', () => {
+    expect(computerRequestLine({ id: 'r', requestedAt: '', capability: 'filesystem', method: 'computer.link', change: false })).toBe(
+      'A Kortix session asks to use this computer\'s files.',
+    );
+    expect(computerRequestLine({ id: 'r', requestedAt: '', capability: 'shell', method: 'x', change: false })).toBe(
+      'A Kortix session asks to use this computer\'s terminal.',
+    );
+    expect(computerRequestLine({ id: 'r', requestedAt: '', capability: null, method: null, change: true })).toBe(
+      'Kortix asks to change when it may use this computer.',
+    );
   });
 });

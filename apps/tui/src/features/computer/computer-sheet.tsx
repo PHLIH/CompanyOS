@@ -81,19 +81,32 @@ export function ComputerOfferSheet({
   );
 }
 
-/** `/computer`: this computer and this session's link. Enter connects while it is not connected. */
+/**
+ * `/computer`: this computer and this session's link. Enter connects while it
+ * is not connected; once connected, single keys run the tray's actions
+ * (`onKey`, `computerKeyAction`).
+ */
 export function ComputerStatusSheet({
   width,
   lines,
   canConnect,
   onConnect,
   onClose,
+  onKey,
+  hint,
+  note,
 }: {
   width: number;
   lines: readonly { label: string; value: string }[];
   canConnect: boolean;
   onConnect(): void;
   onClose(): void;
+  /** A plain letter key. True when it ran something. */
+  onKey?(name: string): boolean;
+  /** The bottom title. Default: the connect and close keys. */
+  hint?: string;
+  /** One line under the rows: what the last key did, or asks. */
+  note?: string | null;
 }) {
   useKeyboard((key) => {
     if (key.name === 'return') {
@@ -105,14 +118,16 @@ export function ComputerStatusSheet({
     if (matchesBinding(key, 'back')) {
       key.preventDefault();
       onClose();
+      return;
     }
+    if (!key.ctrl && !key.meta && key.name && key.name.length === 1 && onKey?.(key.name)) key.preventDefault();
   });
   const labelWidth = Math.max(...lines.map((line) => line.label.length), 0) + 2;
   const room = Math.max(width - 4 - labelWidth, 8);
   return (
     <Sheet
       title="Computer"
-      hint={canConnect ? 'Enter connect · Esc close' : 'Esc close'}
+      hint={hint ?? (canConnect ? 'Enter connect · Esc close' : 'Esc close')}
       width={width}
     >
       {lines.map((line) => (
@@ -123,6 +138,48 @@ export function ComputerStatusSheet({
           </span>
         </text>
       ))}
+      {note ? (
+        <text fg={theme.dim} wrapMode="none" height={1}>
+          {note.length > width - 4 ? `${note.slice(0, width - 5)}…` : note}
+        </text>
+      ) : null}
+    </Sheet>
+  );
+}
+
+/** "Ask each time": a session waits for this computer. y allows 24 h, n refuses. */
+export function ComputerRequestSheet({
+  width,
+  line,
+  onAllow,
+  onDeny,
+  onLater,
+}: {
+  width: number;
+  line: string;
+  onAllow(): void;
+  onDeny(): void;
+  onLater(): void;
+}) {
+  useKeyboard((key) => {
+    if (key.name === 'y') {
+      key.preventDefault();
+      onAllow();
+      return;
+    }
+    if (key.name === 'n') {
+      key.preventDefault();
+      onDeny();
+      return;
+    }
+    if (matchesBinding(key, 'back')) {
+      key.preventDefault();
+      onLater();
+    }
+  });
+  return (
+    <Sheet title="Use this computer?" hint="y allow 24 h · n deny · Esc later" width={width}>
+      <text fg={theme.fg}>{line}</text>
     </Sheet>
   );
 }

@@ -423,8 +423,27 @@ with one toast line: "Computer connected", or what failed and the fix.
 session.
 
 `/computer` shows this computer's state for the host (the API it is paired
-with, the access mode, its switches) and the open session's link
-(`GET /kortix/computer`), with `Enter` to connect while it is not connected.
+with, the access mode, an allow in force, keep awake, its switches) and the
+open session's link (`GET /kortix/computer`), with `Enter` to connect while it
+is not connected. Connected, it is the desktop app's tray. Each key runs the
+same agent command the tray runs, so the TUI, `kortix computer` and the app
+change one agent and one set of files (`~/.agent-tunnel`, or
+`AGENT_TUNNEL_HOME`). The rows read those files again every second:
+
+| Key | Action | Agent command |
+| --- | --- | --- |
+| `a` | Access: Ask each time → Always → Off | `access <mode>` |
+| `g` | Allow for 24 h | `access --allow-for 1440` |
+| `r` | End an allow | `access --revoke` |
+| `w` | Keep this computer awake, or let it sleep | `keep-awake on\|off` |
+| `p` | Pause (also after login), or resume | `stop` / `start` |
+| `d` `d` | Disconnect (the second `d` confirms) | `logout` |
+
+**Ask each time.** A session that needs this computer waits up to 20 s for an
+answer. While the TUI runs, a sheet shows the request over whatever is open:
+`y` allows for 24 h, `n` refuses for 10 minutes, `Esc` leaves it to the desktop
+app or to `kortix computer allow`. The same answers are
+`kortix computer allow [minutes]` and `kortix computer deny`.
 
 `kortix sessions shell` prints one dim line before an interactive attach when
 this computer is not connected: at most once a day per host, never in

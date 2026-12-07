@@ -35,6 +35,13 @@ Subcommands:
                              computers on the active host
   connect                    Connect this computer to the active host
   access <ask|always|off>    Set when Kortix may use this computer
+  allow [minutes]            Allow it now, for 1–1440 minutes (default 1440):
+                             answers a session waiting on "Ask each time"
+  deny                       Refuse calls for 10 minutes
+  revoke                     End an allow before its time
+  pause                      Stop the connection, also after login
+  resume                     Start it again
+  keep-awake <on|off>        Keep this computer from sleeping while connected
   disconnect                 Remove this computer from Kortix
 
 Options:
@@ -44,10 +51,19 @@ Options:
 Examples:
   kortix computer connect
   kortix computer access ask
+  kortix computer allow 60
   kortix computer status --json
 `;
 
 const ACCESS_MODES = ['ask', 'always', 'off'] as const;
+const ACTION_DONE: Record<string, string> = {
+  allow: 'Allowed.',
+  deny: 'Refused for 10 minutes.',
+  revoke: 'Allow ended.',
+  pause: 'Paused. `kortix computer resume` starts it again.',
+  resume: 'Resumed.',
+  'keep-awake': 'Keep awake changed.',
+};
 type AccessMode = (typeof ACCESS_MODES)[number];
 const NPX_PACKAGE = '@kortix/agent-tunnel@latest';
 const STATUS_TIMEOUT_MS = 5_000;
@@ -282,6 +298,7 @@ export function readAgentFiles(deps: Pick<ComputerDeps, 'readFile'>, home: strin
     state: agentState(state?.status),
     capabilities: strings(config?.enabledCapabilities),
     access: accessOf(access),
+    keepAwake: access?.keepAwake === true,
     any: Boolean(state || access || config),
   };
 }
@@ -348,6 +365,9 @@ export type ComputerHere =
       state: AgentState | null;
       /** `ask`, `always` or `off`. Null: the agent wrote no access file. */
       access: string | null;
+      /** An allow in force until then (ISO), from "Allow" or an answered request. */
+      grantedUntil: string | null;
+      keepAwake: boolean;
       capabilities: string[];
     }
   | { kind: 'other_host'; apiUrl: string | null }
@@ -369,6 +389,8 @@ export function readComputerHere(
     apiUrl: files.apiUrl,
     state: files.state,
     access: files.access?.mode ?? null,
+    grantedUntil: files.access?.grantedUntil ?? null,
+    keepAwake: files.keepAwake,
     capabilities: files.capabilities,
   };
 }
@@ -482,6 +504,102 @@ function agentFailure(runner: AgentRunner): string {
     : `Could not run the computer agent at ${runner.prefix[0]}.`;
 }
 
+// ── Control ─────────────────────────────────────────────────────────────────
+// The same agent commands the desktop app's tray runs, so the TUI, this CLI
+// and the app change one agent and one set of files (`agentHome`).
+
+export type ComputerAction =
+  | { kind: 'access'; mode: AccessMode }
+  /** Allow this computer for `minutes` (at most 1440): answers a waiting request. */
+  | { kind: 'allow'; minutes: number }
+  /** Refuse calls for 10 minutes: answers a waiting request. */
+  | { kind: 'deny' }
+  /** End a grant before its time. */
+  | { kind: 'revoke' }
+  | { kind: 'keep-awake'; on: boolean }
+  /** Stop the background service, and keep it stopped after login. */
+  | { kind: 'pause' }
+  | { kind: 'resume' }
+  /** Unpair: the credential, the access file and the service go. */
+  | { kind: 'disconnect' };
+
+export function computerActionArgv(action: ComputerAction): string[] {
+  switch (action.kind) {
+    case 'access':
+      return ['access', action.mode, '--json'];
+    case 'allow':
+      return ['access', '--allow-for', String(action.minutes), '--json'];
+    case 'deny':
+      return ['access', '--deny', '--json'];
+    case 'revoke':
+      return ['access', '--revoke', '--json'];
+    case 'keep-awake':
+      return ['keep-awake', action.on ? 'on' : 'off', '--json'];
+    case 'pause':
+      return ['stop'];
+    case 'resume':
+      return ['start'];
+    case 'disconnect':
+      return ['logout', '--json'];
+  }
+}
+
+/** The agent's own reason: a JSON `error` or `message`, else its last line. */
+function agentReason(stdout: string, code: number): string {
+  const lines = stdout.trim().split('\n').filter(Boolean);
+  for (const line of lines.reverse()) {
+    const parsed = parseJson(line);
+    const reason = str(parsed?.error) ?? str(parsed?.message);
+    if (reason) return reason;
+  }
+  return lines[0]?.trim() || `The computer agent exited with code ${code}.`;
+}
+
+/** Run one action. Never throws. */
+export async function runComputerAction(
+  deps: ComputerDeps,
+  action: ComputerAction,
+): Promise<{ ok: boolean; error: string | null }> {
+  if (deps.inSession) {
+    return { ok: false, error: 'This runs inside a Kortix session: change your computer from your own terminal.' };
+  }
+  const runner = agentRunner(deps);
+  const result = await deps.run([...runner.prefix, ...computerActionArgv(action)], {
+    env: runner.env,
+    inherit: false,
+    timeoutMs: runner.kind === 'npx' ? 120_000 : 30_000,
+  });
+  if (result.code === 0) return { ok: true, error: null };
+  return { ok: false, error: result.code === 127 ? agentFailure(runner) : agentReason(result.stdout, result.code) };
+}
+
+/** A session waiting for "Ask each time" to be answered (`access-request.json`). */
+export interface ComputerAccessRequest {
+  id: string;
+  requestedAt: string;
+  /** `filesystem`, `shell` or `desktop`. */
+  capability: string | null;
+  method: string | null;
+  /** Kortix asks to widen access, not a call to use it. */
+  change: boolean;
+}
+
+/** The agent shows a request this long (`REQUEST_FRESH_MS` in the agent). */
+const REQUEST_FRESH_MS = 60_000;
+
+export function readAccessRequest(
+  deps: Pick<ComputerDeps, 'env' | 'home' | 'readFile'>,
+  nowMs: number = Date.now(),
+): ComputerAccessRequest | null {
+  const raw = parseJson(deps.readFile(join(agentHome(deps), 'access-request.json')));
+  const id = str(raw?.id);
+  const requestedAt = str(raw?.requestedAt);
+  if (!id || !requestedAt) return null;
+  const at = Date.parse(requestedAt);
+  if (Number.isNaN(at) || nowMs - at > REQUEST_FRESH_MS) return null;
+  return { id, requestedAt, capability: str(raw?.capability), method: str(raw?.method), change: Boolean(raw?.change) };
+}
+
 /**
  * Pairs this computer with the host at `apiBase`: the desktop app's agent,
  * else `agent-tunnel` on PATH, else npm. The agent talks to the person's
@@ -524,6 +642,34 @@ export async function runComputer(argv: string[], deps: ComputerDeps = defaultDe
       process.stdout.write(formatStatus(result));
     }
     return 0;
+  }
+
+  const simple: Record<string, ComputerAction> = {
+    deny: { kind: 'deny' },
+    revoke: { kind: 'revoke' },
+    pause: { kind: 'pause' },
+    resume: { kind: 'resume' },
+  };
+  if (sub && (sub in simple || sub === 'allow' || sub === 'keep-awake')) {
+    let action: ComputerAction;
+    if (sub === 'allow') {
+      const minutes = rest.length > 0 ? Number(rest.shift()) : 1440;
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+        return fail('Pass minutes from 1 to 1440. Example: kortix computer allow 60');
+      }
+      action = { kind: 'allow', minutes };
+    } else if (sub === 'keep-awake') {
+      const value = rest.shift();
+      if (value !== 'on' && value !== 'off') return fail('Pass on or off. Example: kortix computer keep-awake on');
+      action = { kind: 'keep-awake', on: value === 'on' };
+    } else {
+      action = simple[sub]!;
+    }
+    if (rest.length > 0) return fail(`Unexpected argument "${rest[0]}". Run \`kortix computer --help\`.`);
+    const result = await runComputerAction(deps, action);
+    if (json) emitJson(result);
+    else if (result.ok) process.stdout.write(`${status.ok(ACTION_DONE[action.kind])}\n`);
+    return result.ok ? 0 : fail(result.error ?? 'The computer agent refused the change.');
   }
 
   if (sub !== 'connect' && sub !== 'access' && sub !== 'disconnect') {

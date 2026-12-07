@@ -71,7 +71,14 @@ import { type DraftPicks, NO_DRAFT_PICKS } from './features/session/pickers/use-
 import { focusHints } from './features/session/session-view.tsx';
 import { Sidebar, type SidebarNavItem, useRefreshSessions } from './features/sidebar/index.ts';
 import { ComputerPanel } from './features/computer/computer-panel.tsx';
-import { ComputerOfferSheet } from './features/computer/computer-sheet.tsx';
+import { ComputerOfferSheet, ComputerRequestSheet } from './features/computer/computer-sheet.tsx';
+import { computerRequestLine } from './features/computer/offer.ts';
+import {
+  type ComputerAccessRequest,
+  defaultDeps as computerDeps,
+  readAccessRequest,
+  runComputerAction,
+} from '@kortix/cli/src/commands/computer.ts';
 import { connectFromTui, offerComputerAtBoot, recordNotNow } from './features/computer/connect.ts';
 import {
   type FullTerminalOutcome,
@@ -571,6 +578,49 @@ export function App({
   }, [host.backendUrl]);
 
   const dismissComputerOffer = useCallback(() => setPanel(null), []);
+
+  // "Ask each time": a session waits up to 20 s for this computer. The agent
+  // writes the request to its files; the TUI answers it the way the desktop
+  // app's dialog does (`access --allow-for` / `--deny`), over whatever is open.
+  const [computerRequest, setComputerRequest] = useState<ComputerAccessRequest | null>(null);
+  const settledRequest = useRef<string | null>(null);
+  useEffect(() => {
+    const deps = computerDeps();
+    if (deps.inSession) return;
+    const read = () => {
+      let request: ComputerAccessRequest | null = null;
+      try {
+        request = readAccessRequest(deps);
+      } catch {
+        // A broken agent file asks nothing.
+      }
+      const next = request && request.id !== settledRequest.current ? request : null;
+      setComputerRequest((current) => (current?.id === next?.id ? current : next));
+    };
+    read();
+    const timer = setInterval(read, 1_000);
+    return () => clearInterval(timer);
+  }, []);
+  const answerComputerRequest = useCallback(
+    (answer: 'allow' | 'deny' | 'later') => {
+      if (!computerRequest) return;
+      settledRequest.current = computerRequest.id;
+      setComputerRequest(null);
+      if (answer === 'later') return;
+      const action = answer === 'allow' ? ({ kind: 'allow', minutes: 1440 } as const) : ({ kind: 'deny' } as const);
+      void runComputerAction(computerDeps(), action).then((result) =>
+        pushToast(
+          result.ok
+            ? answer === 'allow'
+              ? 'Allowed for 24 h. /computer changes it'
+              : 'Refused for 10 minutes'
+            : (result.error ?? 'The computer agent refused the change'),
+          result.ok ? 'info' : 'error',
+        ),
+      );
+    },
+    [computerRequest, pushToast],
+  );
   // The offer acts on Enter only over an empty prompt, and never opens over a draft.
   const [promptEmpty, setPromptEmpty] = useState(true);
 
@@ -1020,8 +1070,15 @@ export function App({
     setPanel(null);
     setFocus('composer');
   };
-  const panelNode =
-    panel?.kind === 'computer-offer' ? (
+  const panelNode = computerRequest ? (
+    <ComputerRequestSheet
+      width={panelWidth}
+      line={computerRequestLine(computerRequest)}
+      onAllow={() => answerComputerRequest('allow')}
+      onDeny={() => answerComputerRequest('deny')}
+      onLater={() => answerComputerRequest('later')}
+    />
+  ) : panel?.kind === 'computer-offer' ? (
       <ComputerOfferSheet
         width={panelWidth}
         onConnect={connectComputer}
@@ -1037,6 +1094,7 @@ export function App({
         width={panelWidth}
         onConnect={connectComputer}
         onClose={closePanel}
+        onToast={pushToast}
       />
     ) : panel?.kind === 'ui' ? (
       <UiPanel
@@ -1134,7 +1192,7 @@ export function App({
             onActivity={setActivity}
             onComposerMetrics={onComposerMetrics}
             panel={panelNode}
-            panelTakesKeyboard={panel?.kind !== 'computer-offer'}
+            panelTakesKeyboard={Boolean(computerRequest) || panel?.kind !== 'computer-offer'}
             seed={seed}
             borderless={borderless}
             overlay={
@@ -1181,7 +1239,7 @@ export function App({
             onToast={pushToast}
             onMetrics={onComposerMetrics}
             panel={panelNode}
-            panelTakesKeyboard={panel?.kind !== 'computer-offer'}
+            panelTakesKeyboard={Boolean(computerRequest) || panel?.kind !== 'computer-offer'}
             seed={seed}
           />
         ) : null}
