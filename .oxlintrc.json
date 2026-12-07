@@ -18,11 +18,25 @@
     }
   },
   "rules": {
-    "systomic/component-overrides": "warn",
+    "systomic/component-overrides": "off",
     "systomic/focus-visible": "warn",
     "systomic/no-conditional-overlay": "warn",
     "systomic/origin-aware-scale": "warn",
-    "systomic/required-parts": "warn",
+    "systomic/required-parts": [
+      "warn",
+      {
+        "parts": {
+          "Dialog": [["DialogContent", "DialogPopup"]],
+          "Sheet": ["SheetContent"],
+          "SplitSheet": ["SplitSheetContent", "SplitSheetTitle"],
+          "Select": ["SelectTrigger", "SelectContent"],
+          "Accordion": ["AccordionItem"],
+          "Tabs": ["TabsList"],
+          "DropdownMenu": ["DropdownMenuTrigger", "DropdownMenuContent"],
+          "Popover": [["PopoverTrigger", "PopoverAnchor"], "PopoverContent"]
+        }
+      }
+    ],
     "systomic/no-hardcoded-values": [
       "warn",
       {
@@ -42,7 +56,14 @@
         "ignore": ["src/features/icon/**"]
       }
     ],
-    "systomic/interactive-cursor": "off"
+    "systomic/interactive-cursor": "off",
+    "systomic/prefer-temporal": "off",
+    "systomic/prefer-temporal-over-libraries": [
+      "warn",
+      {
+        "allow": ["date-fns", "date-fns-tz", "@date-fns/*"]
+      }
+    ]
   },
   "overrides": [
     {
