@@ -2349,7 +2349,7 @@ export async function setConnectorSecretBinding(
   secretIdentifier: string | null,
 ) {
   return unwrap(
-    await backendApi.put<{ ok: boolean }>(
+    await backendApi.put<{ ok: boolean; sync?: ConnectorSyncResult }>(
       `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}/secret-binding`,
       { secret_identifier: secretIdentifier },
     ),

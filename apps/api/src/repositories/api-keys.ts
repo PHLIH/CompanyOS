@@ -22,6 +22,8 @@ type ApiKeyType = 'user' | 'sandbox';
 
 interface ApiKeyValidationResult {
   isValid: boolean;
+  /** The lookup itself failed (a database error): the auth middleware answers 503, not 401. */
+  unavailable?: boolean;
   accountId?: string;
   sandboxId?: string;
   keyId?: string;
@@ -197,6 +199,6 @@ export async function validateSecretKey(secretKey: string): Promise<ApiKeyValida
     };
   } catch (err) {
     console.error('API key validation error:', err);
-    return { isValid: false, error: 'Validation error' };
+    return { isValid: false, error: 'Validation error', unavailable: true };
   }
 }

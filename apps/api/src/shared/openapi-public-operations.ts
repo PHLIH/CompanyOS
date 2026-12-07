@@ -9,9 +9,7 @@
 export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'get /v1/connectors/oauth2/client-metadata.json',
   'post /v1/qualiloop/chat', // External evaluation protocol; verifies X-Agent-Secret, not a bearer token.
-  'get /health',
-  'get /health/live',
-  'get /health/ready',
+  'get /health', // The unversioned /health/live and /health/ready are plain probes, outside the spec.
   'get /v1/health',
   'get /v1/health/live',
   'get /v1/health/ready',
@@ -74,6 +72,7 @@ export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'post /v1/webhooks/discord',
   'post /v1/webhooks/email/resend',
   'post /v1/webhooks/phone/telnyx',
+  'post /v1/webhooks/imessage',
   'post /v1/webhooks/auth/send-email',
   'get /v1/access/signup-status',
   'get /v1/access/branding',

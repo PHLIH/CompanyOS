@@ -60,6 +60,7 @@ import { currentInstanceId } from '../../projects/instance-scope';
 import { isOpencodePort } from '../../shared/opencode-ports';
 import { logger } from '../../lib/logger';
 import { platinumFetch, platinumJson, platinumJsonResponse, type PlatinumHttpError } from '../../shared/platinum';
+import { listPlatinumSandboxesInState, platinumListOrigins } from '../../shared/platinum-list';
 import { isPlatinumNotRunningVerdict } from '../../shared/platinum-not-running';
 import { sandboxFrontendBaseUrl } from '../sandbox-frontend-url';
 import { serviceKeyForExternalId } from '../service-key';
@@ -190,14 +191,6 @@ interface PlatinumSandbox {
   via?: string;
 }
 
-/** `GET /v1/sandboxes?paginated=true` — Platinum's list envelope. */
-interface PlatinumSandboxPage {
-  rows?: PlatinumSandbox[];
-  total?: number;
-  has_more?: boolean;
-  /** Present on a merged multi-region list: the peers asked and the ones that did not answer. */
-  regions?: { asked?: string[]; unavailable?: Array<{ region: string; error?: string }> };
-}
 /**
  * A box created before `auto_resume: false` shipped (see create) still lets any
  * stray request wake it. The stop that parks it closes that, once, so no
@@ -1428,26 +1421,27 @@ export class PlatinumProvider implements SandboxProvider {
   > {
     const owner = await sandboxOwnershipMarker();
     const out: Array<{ externalId: string; createdAt: Date | null }> = [];
-    const limit = 200; // Platinum's maximum page size.
-    // `state=running` keeps the scan to the running set (tens of rows). An
-    // unfiltered list holds every archived box too (10k+ in the shared org),
-    // sorts newest first, and hid any running box past the page cap.
-    // `regions=all` merges every region; a merged scan above row 10000 is
-    // refused (`pagination_limit`), which the running set never reaches.
-    // Bounded page count as well as page size: a paginator that never reports
-    // `has_more: false` must not spin this sweep forever.
-    for (let offset = 0, page = 0; page < 50; offset += limit, page++) {
-      const body = await platinumJson<PlatinumSandboxPage>(
-        `/v1/sandboxes?paginated=true&limit=${limit}&offset=${offset}&state=running&regions=all`,
-      );
-      const unavailable = body.regions?.unavailable ?? [];
-      if (unavailable.length) {
-        logger.warn(
-          `[platinum] running-box scan missed regions: ${unavailable.map((r) => r.region).join(',')}`,
-        );
-      }
-      const rows = body.rows ?? [];
-      for (const sandbox of rows) {
+    // `state=running` keeps the scan to the running set (a handful of boxes; the
+    // org's stopped and archived boxes are thousands). Each region is listed on
+    // its own control plane (`regions=local`) with no total: a merged list made
+    // the home control plane re-read every earlier page from each peer, and
+    // `paginated=true` counted the whole org for every page
+    // (shared/platinum-list.ts). Bounded page count as well as page size.
+    const listings = await Promise.allSettled(
+      platinumListOrigins().map(async (region) => ({
+        region: region.name,
+        rows: await listPlatinumSandboxesInState<PlatinumSandbox>({ state: 'running', origin: region.origin, maxPages: 50 }),
+      })),
+    );
+    const failed = listings.filter((listing): listing is PromiseRejectedResult => listing.status === 'rejected');
+    // Every region failing is the provider failing (the reaper escalates it); one is a missed region.
+    if (failed.length === listings.length) throw failed[0]!.reason;
+    if (failed.length) {
+      logger.warn(`[platinum] running-box scan missed ${failed.length} region(s): ${failed.map((f) => String(f.reason)).join('; ').slice(0, 300)}`);
+    }
+    for (const listing of listings) {
+      if (listing.status !== 'fulfilled') continue;
+      for (const sandbox of listing.value.rows) {
         if (!sandbox.id) continue;
         const metadata = sandbox.metadata ?? {};
         if (metadata['kortix.managed'] !== owner) continue;
@@ -1464,7 +1458,6 @@ export class PlatinumProvider implements SandboxProvider {
           createdAt: createdAt && !Number.isNaN(createdAt.getTime()) ? createdAt : null,
         });
       }
-      if (!body.has_more || rows.length === 0) break;
     }
     return out;
   }

@@ -10,6 +10,11 @@
  * the last frame (the call to action), the scroll hint, reduced motion and
  * the frame loop. The scene owns its art. `ScrollStory` (../scroll-story.tsx)
  * renders the parts this file looks up by `data-part`.
+ *
+ * Progress: the first time the scroll passes 25, 50 or 75 percent of the way
+ * to the last frame, and when the last frame starts to show (100), the root
+ * dispatches a bubbling `storyprogress` event with `{ percent }`. The engine
+ * sends nothing anywhere; the shell turns it into analytics.
  */
 import { clamp, ramp, span } from './motion';
 
@@ -35,6 +40,11 @@ export type Frame = {
   DPR: number;
   reduced: boolean;
 };
+
+/** The bubbling DOM event the root dispatches at each progress mark. */
+export const STORY_PROGRESS_EVENT = 'storyprogress';
+export type StoryProgressDetail = { percent: 25 | 50 | 75 | 100 };
+const PROGRESS_MARKS = [25, 50, 75, 100] as const;
 
 export type Scene = {
   /** The stage changed size. Size canvases here. */
@@ -75,7 +85,8 @@ export function mountScrollStory(
     H = 0,
     DPR = 1;
   let queued = false,
-    lastSeg = -1;
+    lastSeg = -1,
+    marked = 0;
 
   function size() {
     DPR = Math.min(devicePixelRatio || 1, 2);
@@ -116,6 +127,15 @@ export function mountScrollStory(
     if (t >= timeline.final) active = timeline.captions.length;
     dots.forEach((d, i) => (d.dataset.on = String(i === active)));
     hint.style.opacity = (1 - ramp(raw, 0.04, 0.25)).toFixed(3);
+
+    while (
+      marked < PROGRESS_MARKS.length &&
+      raw >= (timeline.final * PROGRESS_MARKS[marked]!) / 100
+    ) {
+      const detail: StoryProgressDetail = { percent: PROGRESS_MARKS[marked]! };
+      root.dispatchEvent(new CustomEvent(STORY_PROGRESS_EVENT, { bubbles: true, detail }));
+      marked++;
+    }
   }
 
   const ask = () => {

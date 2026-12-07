@@ -17,16 +17,16 @@ import { appConnectorEventType } from './app-connector';
 import { defaultConnectionIdForConnector, resolveConnectionCredentialValue } from './credentials';
 
 /** At most this many events in one request. */
-export const CONNECTOR_EVENTS_MAX_BATCH = 50;
+const CONNECTOR_EVENTS_MAX_BATCH = 50;
 
-export interface PostedConnectorEvent {
+interface PostedConnectorEvent {
   type: string;
   id?: string | null;
   subject?: string | null;
   data?: Record<string, unknown>;
 }
 
-export interface ConnectorEventsResult {
+interface ConnectorEventsResult {
   connector: string;
   accepted: number;
   deduped: number;

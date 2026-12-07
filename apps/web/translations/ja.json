@@ -3432,6 +3432,11 @@
         "title": "このリンクは不完全です",
         "description": "サインインページから新しいメールをリクエストしてください。"
       }
+    },
+    "routeErrors": {
+      "crossSite": "クロスサイトリクエストが拒否されました",
+      "invalidRequest": "無効なリクエスト",
+      "missingSession": "認証後のセッションがありません"
     }
   },
   "onboarding": {
@@ -22522,8 +22527,8 @@
       },
       "channels": {
         "name": "チャンネル",
-        "depends": "Slack、Microsoft Teams、Telegram、Discord、メール、電話は引き続き使えます。メッセージは接続したサービスを経由します。保存場所はそのサービスとご契約のプランによって異なります。Kortixのメール受信箱と電話番号は米国で稼働しています。",
-        "open": "メッセージは接続したサービスを経由します。保存場所はそのサービスとご契約のプランによって異なります。Kortixのメール受信箱と電話番号は米国で稼働しています。"
+        "depends": "Slack、Microsoft Teams、Telegram、Discord、メール、電話、iMessageは引き続き使えます。メッセージは接続したサービスを経由します。保存場所はそのサービスとご契約のプランによって異なります。Kortixのメール受信箱と電話番号は米国で稼働しています。iMessageのKortix Botも米国で稼働しています。",
+        "open": "メッセージは接続したサービスを経由します。保存場所はそのサービスとご契約のプランによって異なります。Kortixのメール受信箱と電話番号は米国で稼働しています。iMessageのKortix Botも米国で稼働しています。"
       },
       "web_search": {
         "name": "ウェブ検索",
@@ -25913,7 +25918,8 @@
     "title": "アーティファクト",
     "type": {
       "doc": "ドキュメント",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "ファイル"
     },
     "scope": {
       "all": "すべて",
@@ -25942,7 +25948,6 @@
     "actions": "アクション",
     "actionsFor": "{name} の操作",
     "openNewTab": "新しいタブで開く",
-    "downloadOriginal": "元のファイルをダウンロード",
     "downloadFailed": "「{title}」をダウンロードできませんでした。もう一度お試しください。",
     "pin": "ピン留め",
     "unpin": "ピン留めを解除",
@@ -26073,7 +26078,19 @@
     "linkCopyFailed": "リンクをコピーできませんでした。フィールドで選択してコピーしてください。",
     "shareDropsPeople": "{count, plural, other {保存すると、追加した # 人が外れます。ユーザーの一覧を保持するのは「非公開」だけです。}}",
     "askAgentHistoryError": "以前のチャットを読み込めませんでした。",
-    "embedUnavailable": "このリンクにはプレビューがないため、リンクのままです。"
+    "embedUnavailable": "このリンクにはプレビューがないため、リンクのままです。",
+    "download": "ダウンロード",
+    "downloadAs": {
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (.pdf)",
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)",
+      "docx": "Word (.docx)",
+      "md": "Markdown (.md)",
+      "html": "HTMLページ (.html)"
+    },
+    "downloadZip": "すべてのファイル (.zip)",
+    "downloadPreparing": "ダウンロードを準備しています…"
   },
   "emailConnect": {
     "homeTitle": "受信箱の場所",
@@ -27887,6 +27904,7 @@
         "general": "一般",
         "branding": "ブランディング",
         "git": "Git",
+        "versions": "バージョン",
         "sandbox": "サンドボックス",
         "featureFlags": "機能フラグ",
         "apiKeys": "API キー",
@@ -28818,32 +28836,32 @@
       "pitchDeck": {
         "title": "ピッチ資料",
         "description": "課題、製品、実績、依頼事項を10枚のスライドで",
-        "prompt": "当社を10枚で紹介するスライド資料を作成してください。課題、製品、仕組み、実績、市場、チーム、依頼事項を含めてください。Filesにある事実を使ってください。アーティファクトとして公開してください。"
+        "prompt": "当社を10枚で紹介するスライド資料を作成してください。課題、製品、仕組み、実績、市場、チーム、依頼事項を含めてください。Filesにある事実を使ってください。PowerPointファイルとPDFコピーとしてライブラリに保存してください。"
       },
       "quarterlyReview": {
         "title": "四半期レビュー",
         "description": "目標に対する結果とグラフ、次の四半期の計画",
-        "prompt": "四半期レビューのスライド資料を作成してください。目標ごとの結果とグラフ、うまくいったこと、いかなかったこと、次の四半期の計画を含めてください。Filesや連携ツールの実際の数値を使ってください。アーティファクトとして公開してください。"
+        "prompt": "四半期レビューのスライド資料を作成してください。目標ごとの結果とグラフ、うまくいったこと、いかなかったこと、次の四半期の計画を含めてください。Filesや連携ツールの実際の数値を使ってください。PowerPointファイルとPDFコピーとしてライブラリに保存してください。"
       },
       "productLaunch": {
         "title": "製品ローンチ",
         "description": "リリース内容、対象ユーザー、告知方法",
-        "prompt": "製品ローンチのスライド資料を作成してください。リリース内容、対象ユーザー、解決する課題、デモの流れ、価格、告知計画を含めてください。アーティファクトとして公開してください。"
+        "prompt": "製品ローンチのスライド資料を作成してください。リリース内容、対象ユーザー、解決する課題、デモの流れ、価格、告知計画を含めてください。PowerPointファイルとPDFコピーとしてライブラリに保存してください。"
       },
       "budget": {
         "title": "予算",
         "description": "カテゴリ別の予定支出と実績、合計",
-        "prompt": "予算のシートを作成してください。カテゴリごとに1行で、予定支出、実績、差額、月別の列、合計行を含めてください。アーティファクトとして公開してください。"
+        "prompt": "予算のシートを作成してください。カテゴリごとに1行で、予定支出、実績、差額、月別の列、合計行を含めてください。Excelファイルとしてライブラリに保存してください。"
       },
       "salesPipeline": {
         "title": "営業パイプライン",
         "description": "ステージ別の商談と金額、担当者、次のアクション",
-        "prompt": "営業パイプラインのシートを作成してください。商談ごとに1行で、会社、ステージ、金額、担当者、次のアクション、成約予定日を含め、ステージ順に並べてください。連携しているCRMがあれば、その商談を使ってください。アーティファクトとして公開してください。"
+        "prompt": "営業パイプラインのシートを作成してください。商談ごとに1行で、会社、ステージ、金額、担当者、次のアクション、成約予定日を含め、ステージ順に並べてください。連携しているCRMがあれば、その商談を使ってください。Excelファイルとしてライブラリに保存してください。"
       },
       "contentCalendar": {
         "title": "コンテンツカレンダー",
         "description": "今月の投稿を日付、チャネル、担当者ごとに",
-        "prompt": "来月のコンテンツカレンダーのシートを作成してください。投稿ごとに1行で、日付、チャネル、テーマ、担当者、ステータスを含めてください。アーティファクトとして公開してください。"
+        "prompt": "来月のコンテンツカレンダーのシートを作成してください。投稿ごとに1行で、日付、チャネル、テーマ、担当者、ステータスを含めてください。Excelファイルとしてライブラリに保存してください。"
       },
       "projectBrief": {
         "title": "プロジェクト概要",
@@ -29040,8 +29058,8 @@
       "intro": {
         "hello": "こんにちは、{name}です。",
         "ask": "まず何から始めましょうか？",
-        "putToWork": "このボットに任せる",
-        "ownTitle": "自分で入力…",
+        "putToWork": "{name}に任せる",
+        "ownTitle": "自分で書く",
         "ownHint": "メッセージ欄にやりたいことを書いてください"
       },
       "examples": {
@@ -29063,7 +29081,8 @@
       "unarchive": "アーカイブを解除",
       "unarchiveFailed": "ボットのアーカイブを解除できませんでした",
       "rememberThis": "これを覚える",
-      "remembered": "メモリに保存しました",
+      "rememberedShared": "共有メモリーに保存しました。{name}を使う全員に表示されます。",
+      "rememberedMine": "あなたのメモリーに保存しました。あなただけに表示されます。",
       "rememberFailed": "メモリに保存できませんでした",
       "sendFailed": "メッセージを送信できませんでした",
       "reply": "返信",
@@ -29080,7 +29099,6 @@
       "discard": "破棄",
       "save": "保存",
       "saveFailed": "ボットを保存できませんでした",
-      "editDetails": "詳細を編集",
       "browser": "ブラウザ",
       "files": "ファイル",
       "terminal": "ターミナル"
@@ -29094,7 +29112,6 @@
     },
     "inbox": {
       "emptyTitle": "対応待ちはありません",
-      "emptyDescription": "{name} は判断が必要なときにここで尋ねます。",
       "loadFailed": "リクエストを読み込めませんでした",
       "kind": {
         "decision": "判断",
@@ -29102,7 +29119,7 @@
         "permission": "許可",
         "report": "レポート"
       },
-      "recommended": "おすすめ: {option}",
+      "recommended": "{option}（おすすめ）",
       "openLink": "リンクを開く",
       "answerLabel": "あなたの回答",
       "markRead": "既読にする",
@@ -29124,7 +29141,6 @@
       "memoryMine": "自分のみ",
       "channels": "チャンネル",
       "addChannel": "チャンネルに追加",
-      "noChannels": "まだどのチャンネルにも参加していません。",
       "noChannelsToAdd": "他のチャンネルはありません",
       "channelsLoadFailed": "チャンネルを読み込めませんでした。",
       "remove": "削除",
@@ -29133,6 +29149,7 @@
       "channelRemoved": "#{channel} から削除しました",
       "channelAddFailed": "ボットを #{channel} に追加できませんでした",
       "channelRemoveFailed": "ボットを #{channel} から削除できませんでした",
+      "undo": "元に戻す",
       "archiveLabel": "ボットをアーカイブ",
       "archiveButton": "アーカイブ…",
       "archive": "アーカイブ",
@@ -29167,17 +29184,53 @@
       "bot": "ボット",
       "people": "メンバー",
       "invitePeople": "メンバーを招待",
+      "editPeople": "メンバーを編集",
       "inviteDescription": "招待された人は同じチャットで{name}とやり取りし、すべてのメッセージを見られます。",
       "peopleEveryone": "ワークスペースの全員",
+      "everyoneOffTitle": "全員のアクセスをオフにしますか？",
+      "everyoneOffDescription": "招待された人だけがアクセスを維持します。",
+      "everyoneOffConfirm": "オフにする",
       "peopleOwner": "オーナー",
       "peopleMember": "メンバー",
       "peopleGroup": "グループ",
       "peopleLoadFailed": "メンバーを読み込めませんでした。",
       "peopleRemoveFailed": "{name}を削除できませんでした",
+      "peopleRemoved": "{name}を削除しました",
       "peopleSaveFailed": "メンバーを保存できませんでした",
       "peopleSaved": "メンバーを保存しました",
-      "peopleSave": "保存",
-      "peopleCancel": "キャンセル"
+      "peopleAdd": "{count} 件を追加",
+      "peopleSaveChanges": "変更を保存",
+      "peopleCancel": "キャンセル",
+      "imessageThisDevice": "このデバイスで設定",
+      "imessageThisDeviceHint": "コードが入力された状態でメッセージが開きます。そのまま送信すると接続されます。",
+      "imessageOpenMessages": "メッセージを開く",
+      "imessageIphone": "iPhoneで設定",
+      "imessageIphoneHint": "iPhoneのカメラでQRコードを読み取り、メッセージを送信してください。",
+      "imessageShowQr": "QRコードを表示",
+      "imessageHideQr": "QRコードを隠す",
+      "imessageQrLabel": "{name} に接続するためにメッセージを開くQRコード",
+      "imessageManual": "「{text}」を送信してください。新しい番号からはコードだけでも使えます。",
+      "imessageNewCode": "新しいコードを取得",
+      "imessagePairFailed": "コードを作成できませんでした。",
+      "imessageNumbers": "接続済みの番号",
+      "imessageNumbersEmpty": "接続した番号がここに表示されます。",
+      "imessageNumbersLoadFailed": "接続済みの番号を読み込めませんでした。",
+      "imessageConnectedOn": "{date} に接続",
+      "imessageLastText": "最終メッセージ {date}",
+      "imessageDisconnect": "接続を解除",
+      "imessageDisconnectLabel": "{handle} の接続を解除",
+      "imessageRemoved": "{handle} の接続を解除しました",
+      "imessageRemoveFailed": "{handle} の接続を解除できませんでした",
+      "imessageUnavailable": "このワークスペースでは iMessage を利用できません。",
+      "imessageConnect": "電話を接続",
+      "imessageCode": "コード",
+      "imessageTextTo": "送信先",
+      "imessageCopyMessage": "メッセージをコピー",
+      "imessageCopyLine": "番号をコピー",
+      "imessageExpiresIn": "あと{minutes}分で期限切れ",
+      "imessageConnected": "{handle} を接続しました。いつでも {name} にメッセージを送れます。",
+      "imessageDisconnectTitle": "{handle} の接続を解除しますか？",
+      "imessageDisconnectDescription": "{name} はこの番号からのメッセージに応答しなくなります。"
     },
     "startFromTemplate": "またはテンプレートから始める",
     "rail": {
@@ -29211,7 +29264,7 @@
       "settings": "設定",
       "needsYou": "対応待ち",
       "archived": "アーカイブ済み",
-      "editDetails": "詳細を編集"
+      "textFromPhone": "スマホからメッセージ"
     },
     "work": {
       "emptyTitle": "まだ作業はありません",
@@ -29251,9 +29304,6 @@
       "descriptionLabel": "説明",
       "descriptionPlaceholder": "このボットの役割を1行で",
       "nameRequired": "名前は必須です",
-      "title": "詳細を編集",
-      "cancel": "キャンセル",
-      "save": "保存",
       "failed": "ボットを保存できませんでした"
     },
     "media": {
@@ -29281,13 +29331,14 @@
       "channelsEmptyDescription": "{name} をチャンネルに追加すると、そのメンバーと一緒に作業できます。",
       "everyoneHint": "このワークスペースの全員が {name} を使い、そのチャットに投稿できます。",
       "agentRowHint": "このボットが使えるアプリはエージェントの設定で決まります。",
-      "memoryEmptyTitle": "メモリはまだ空です",
       "memoryEmptyShared": "{name} は作業中に学んだことをここに保存します。",
       "memoryEmptyMine": "{name} があなたについて覚えていることがここに表示されます。",
       "memoryPages": "メモリページ",
       "memoryUpdated": "{time}に更新",
       "discardTitle": "変更を破棄しますか？",
-      "discardDescription": "指示への変更は保存されていません。"
+      "discardDescription": "指示への変更は保存されていません。",
+      "navImessage": "iMessage",
+      "imessageSubtitle": "スマートフォンから {name} にメッセージを送れます。返信は同じスレッドに届きます。"
     },
     "meter": {
       "title": "会話のサイズ",
@@ -29312,20 +29363,20 @@
       "all": "すべて",
       "featured": "おすすめ",
       "allTemplates": "すべてのテンプレート",
-      "create": "作成",
+      "create": "テンプレートを使う",
       "createFrom": "{name} からボットを作成"
     },
     "tasks": {
-      "working": "作業中 · {time}",
-      "done": "完了 · {time}",
-      "failed": "失敗 · {time}",
-      "viewWork": "作業を見る",
-      "bar": "{count, plural, other {# 件のタスクを実行中}}",
-      "more": "{count, plural, other {ほか # 件}}",
-      "allFiles": "{count, plural, other {# 件のファイルをすべて表示}}",
-      "fewerFiles": "表示を減らす",
       "app": "ライブアプリ",
-      "appPort": "ポート {port} で実行中"
+      "appPort": "ポート {port} で実行中",
+      "subagents": "{count, plural, other {#個のサブエージェントが作業中}}",
+      "stepsLabel": "計画、{total}ステップ中{done}完了",
+      "step": {
+        "done": "完了",
+        "now": "進行中",
+        "todo": "未着手",
+        "stopped": "ここで停止"
+      }
     }
   },
   "gitHosting": {
@@ -29368,6 +29419,99 @@
     "connectRowTitle": "既存のリポジトリを接続",
     "connectRowDescription": "このワークスペースを既存の GitHub リポジトリに接続します。ルートにマニフェストファイルが必要です。",
     "connectAction": "接続"
+  },
+  "configExport": {
+    "title": "Git エクスポート",
+    "description": "設定の保存済みバージョンは、それぞれこのリポジトリの 1 つのコミットになります。",
+    "statusLabel": "ステータス",
+    "status": {
+      "upToDate": "最新",
+      "queued": "待機中",
+      "paused": "一時停止中",
+      "retrying": "再試行中",
+      "failed": "失敗",
+      "noRepository": "リポジトリなし",
+      "noVersions": "バージョンなし",
+      "archived": "アーカイブ済み"
+    },
+    "detail": {
+      "upToDate": "最新バージョンは <code>{branch}</code> のコミット <code>{commit}</code> です。",
+      "upToDateNoCommit": "保存済みのバージョンはすべてエクスポートされています。",
+      "pathSkipped": "git で保持できないパスは除外されました。",
+      "queued": "最新バージョンは次回の実行でエクスポートされます。",
+      "paused": "新しいバージョンは保存されますが、エクスポートされません。",
+      "retryingAt": "{reason} 次回の試行は {time} です。",
+      "retrying": "{reason} 次回の実行で再試行します。",
+      "noRepository": "バージョンをエクスポートするには、リポジトリを接続してください。",
+      "noVersions": "最初の変更が保存されるまで、何もエクスポートされません。",
+      "archived": "アーカイブされたワークスペースは何もエクスポートしません。"
+    },
+    "reason": {
+      "auth": "リポジトリが Kortix の認証情報を拒否しました。",
+      "rejected": "リポジトリがコミットを拒否しました。",
+      "tooLarge": "最新バージョンが大きすぎてエクスポートできません。",
+      "other": "エクスポートはエラーで停止しました。"
+    },
+    "runLabel": "最新バージョンをエクスポート",
+    "runDescription": "次回の実行を今すぐ開始します。",
+    "runAction": "今すぐエクスポート",
+    "runQueued": "エクスポートを予約しました",
+    "runNothing": "エクスポートするものはありません",
+    "runFailed": "エクスポートを開始できませんでした",
+    "pauseLabel": "新しいバージョンをエクスポート",
+    "pauseDescription": "オフにしても、バージョンは保存され、リポジトリは接続されたままです。",
+    "pausedToast": "エクスポートを一時停止しました",
+    "resumedToast": "エクスポートを再開しました",
+    "pauseFailed": "エクスポートを一時停止できませんでした",
+    "resumeFailed": "エクスポートを再開できませんでした"
+  },
+  "configVersions": {
+    "title": "バージョン",
+    "description": "設定へのすべての変更：誰が、なぜ行い、どのファイルを変えたか。",
+    "gitTitle": "ここにはバージョンがありません",
+    "gitDescription": "このワークスペースは設定を git に保存しています。履歴はリポジトリのコミットです。",
+    "errorTitle": "バージョンを読み込めませんでした",
+    "errorDescription": "エージェントは現在の設定を読み続けます。",
+    "tryAgain": "再試行",
+    "heldTitle": "人の承認待ち",
+    "heldDescription": "人が承認する必要があるエージェントの変更です。",
+    "heldReview": "確認",
+    "heldAutomerge": "このエージェントは設定の変更を自分で適用できません。",
+    "historyTitle": "すべてのバージョン",
+    "showMore": "さらに表示",
+    "current": "現在",
+    "noMessage": "メッセージなし",
+    "loadingTitle": "バージョン",
+    "detailErrorTitle": "このバージョンを読み込めませんでした",
+    "detailErrorDescription": "バージョン自体は変更されていません。",
+    "filesChanged": "{count, plural, other {# 件のファイルを変更}}",
+    "status": {
+      "added": "追加",
+      "removed": "削除",
+      "changed": "変更"
+    },
+    "restoreFile": "ファイルを復元",
+    "restoreFileNamed": "{path} を復元",
+    "noPreviewBinary": "プレビューなし：バイナリファイルです。",
+    "noPreviewLarge": "プレビューなし：変更が大きすぎて表示できません。",
+    "close": "閉じる",
+    "revertVersion": "バージョンを取り消す",
+    "restoreVersion": "バージョンを復元",
+    "revertTitle": "このバージョンを取り消しますか？",
+    "revertDescription": "このバージョンの変更を現在の設定から取り消し、新しいバージョンとして保存します。すべてのバージョンは一覧に残ります。",
+    "revertConfirm": "取り消す",
+    "restoreFileTitle": "このファイルを復元しますか？",
+    "restoreFileDescription": "{path} をこのバージョンに戻し、新しいバージョンとして保存します。すべてのバージョンは一覧に残ります。",
+    "restoreTitle": "このバージョンを復元しますか？",
+    "restoreDescription": "設定をこのバージョンに戻し、新しいバージョンとして保存します。すべてのバージョンは一覧に残ります。",
+    "restoreConfirm": "復元",
+    "heldToast": "人の承認待ち",
+    "noopToast": "変更はありません",
+    "revertedToast": "バージョンを取り消しました",
+    "fileRestoredToast": "ファイルを復元しました",
+    "restoredToast": "バージョンを復元しました",
+    "revertFailed": "バージョンを取り消せませんでした",
+    "restoreFailed": "バージョンを復元できませんでした"
   },
   "connectorEvents": {
     "intro": "このコネクタが発行するイベントです。トリガーはそのどれでもエージェントやアプリを実行できます。",

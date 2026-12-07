@@ -10,6 +10,7 @@ import { loadVisibleSession } from '../projects/surface';
 import { callerKortixSessionId } from '../middleware/caller-session';
 import { reconcileStoredSessionAgentGrant } from '../projects/lib/session-token-grant';
 import { db } from '../shared/db';
+import { markTiming } from '../lib/server-timing';
 import { isUuid } from '../shared/validate';
 import { getRequestOnBehalfOf } from '../projects/lib/on-behalf-of';
 import { tokenAgentPrincipalScope } from '../projects/lib/personal-resources';
@@ -107,6 +108,7 @@ export async function resolveProjectPrincipal(
   c: Context,
   projectId: string,
 ): Promise<ConnectorPrincipal | null> {
+  markTiming('principal');
   if (!isUuid(projectId)) return null;
   const userId = c.get('userId') as string | undefined;
   if (!userId) return null;
@@ -178,6 +180,7 @@ export async function resolveProjectPrincipal(
   if (!sessionIdentity.ok) return null;
 
   const storedAgentGrant = (c.get('agentGrant') as ConnectorPrincipal['agentGrant']) ?? null;
+  markTiming('grant');
   const [agentGrant, lineage] = await Promise.all([
     sessionIdentity.sessionId
       ? reconcileStoredSessionAgentGrant({
@@ -194,6 +197,7 @@ export async function resolveProjectPrincipal(
       : Promise.resolve(storedAgentGrant),
     sessionConnectorLineage(projectId, sessionIdentity.sessionId),
   ]);
+  markTiming('grant-end');
 
   const tokenId = (c.get('iamTokenId') as string | undefined) ?? null;
   return {

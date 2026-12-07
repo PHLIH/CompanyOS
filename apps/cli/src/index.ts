@@ -203,6 +203,7 @@ const COMMAND_HANDLERS: Record<string, RootCommandHandler> = {
   drive: (rest) => import('./commands/drive.ts').then((m) => m.runDrive(rest)),
   search: (rest) => import('./commands/search.ts').then((m) => m.runSearch(rest)),
   cr: (rest) => import('./commands/cr.ts').then((m) => m.runCr(rest)),
+  config: (rest) => import('./commands/config.ts').then((m) => m.runConfig(rest)),
   review: (rest) => import('./commands/review.ts').then((m) => m.runReview(rest)),
   // Hidden alias, not in the command table: the name `automations` had before Triggers won. Its `add` was runtime.
   automations: (rest) => import('./commands/triggers.ts').then((m) => m.runTriggers(rest[0] === 'add' || rest[0] === 'create' ? [...rest, '--runtime'] : rest)),

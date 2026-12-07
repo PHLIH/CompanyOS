@@ -36,8 +36,8 @@ import { usePreviewFrameUrl } from '../internal/hooks/use-preview-frame-url';
 import { useSandboxProxy } from '../internal/hooks/use-sandbox-proxy';
 import { cn } from '../lib/utils';
 import { useSessionIds } from '../providers/session-ids';
-import { openSessionQuickView } from '../session/panel/open-session-quick-view';
-import { useOptionalSessionPanel } from '../session/panel/session-panel-provider';
+import { openSessionQuickView } from '../internal/stores/open-session-quick-view';
+import { useOptionalSessionPanel } from '../internal/stores/session-panel-context';
 
 const DESKTOP_SCREENSHOT = 'http://localhost:6901/screenshot';
 const DESKTOP_REFRESH_MS = 5_000;

@@ -72,4 +72,5 @@ export interface SandboxInfo {
 export interface ProvidersInfo {
   providers: SandboxProviderName[];
   default: SandboxProviderName;
+  capabilities?: Partial<Record<SandboxProviderName, { async: boolean; events: boolean; polling: boolean }>>;
 }

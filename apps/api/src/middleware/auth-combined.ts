@@ -32,6 +32,7 @@ import {
 } from '../shared/dead-credential-log';
 import { enforceTokenProjectScope, extractPreviewSandboxId, setPreviewSessionCookie } from './auth-scope';
 import { bearerToken } from '../shared/bearer-token';
+import { authUnavailable503 } from '../shared/auth-unavailable';
 
 const PREVIEW_SESSION_COOKIE = '__preview_session';
 
@@ -155,6 +156,7 @@ async function resolvePat(c: Context, next: Next, token: string, isPreviewRoute:
   // 1. CLI Personal Access Token — carries a real user_id.
   {
     const patResult = await validateAccountToken(token);
+    if (patResult.unavailable) throw authUnavailable503();
     if (!patResult.isValid || !patResult.userId) {
       auditLoginFail({ c, reason: patResult.error ?? 'invalid_pat', authType: 'pat' });
       // Same typed 401 as supabaseAuth's resolvePat: a credential that can
@@ -183,6 +185,7 @@ async function resolveKortixToken(c: Context, next: Next, token: string, preview
   // 2. Try Kortix token (kortix_ or kortix_sb_) — used by agents inside the sandbox
   {
     const result = await validateSecretKey(token);
+    if (result.unavailable) throw authUnavailable503();
     if (!result.isValid) {
       auditLoginFail({
         c,

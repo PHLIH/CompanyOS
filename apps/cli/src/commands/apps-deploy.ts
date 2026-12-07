@@ -18,6 +18,7 @@ import * as tar from 'tar';
 
 import { kortixFromAuth, withKortixScope } from '../api/sdk.ts';
 import { resolveProjectContext, takeFlagBool, takeFlagValue } from '../command-helpers.ts';
+import { throwIfHeld } from '../held-change.ts';
 import { loadLocalManifest } from '../manifest.ts';
 import { C, status } from '../style.ts';
 import { fromWorkspaceAlias } from '../command-argv.ts';
@@ -135,9 +136,26 @@ export async function context(options: ContextOptions): Promise<{
     projectId: resolved.projectId,
     auth: resolved.auth,
     project,
-    apps: kortix.project(resolved.projectId).apps,
+    apps: heldAware(kortix.project(resolved.projectId).apps),
     secrets: kortix.project(resolved.projectId).secrets,
   };
+}
+
+/**
+ * The App writes the API holds for a person when an agent session makes them
+ * (202 `held: true`, held-change.ts). The SDK returns that answer as the App,
+ * so create, update and remove throw `HeldChangeError` instead: no App command
+ * prints a success line for a change that nothing saved.
+ */
+function heldAware(apps: AppsHandle): AppsHandle {
+  const checked =
+    <A extends unknown[], R>(write: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      const result = await write(...args);
+      throwIfHeld(result);
+      return result;
+    };
+  return { ...apps, create: checked(apps.create), update: checked(apps.update), remove: checked(apps.remove) };
 }
 
 export async function scoped<T>(

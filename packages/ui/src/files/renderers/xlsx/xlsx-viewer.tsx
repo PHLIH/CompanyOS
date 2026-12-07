@@ -762,7 +762,7 @@ function WorkbookToolbar({
   }, [setZoomScale, workbookIdentity]);
 
   return (
-    <div className="bg-background flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+    <div data-viewer-toolbar="" className="bg-background flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
       <ViewerFileName fileName={fileName} fallback="Excel" />
       <TooltipProvider>
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
@@ -853,7 +853,7 @@ function WorkbookStandaloneToolbar({
   toolbarActions?: React.ReactNode;
 }) {
   return (
-    <div className="bg-background flex min-h-12 flex-wrap items-center justify-end gap-2 border-b px-3 py-2">
+    <div data-viewer-toolbar="" className="bg-background flex min-h-12 flex-wrap items-center justify-end gap-2 border-b px-3 py-2">
       <TooltipProvider>
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
           {toolbarActions ? <>{toolbarActions}</> : null}

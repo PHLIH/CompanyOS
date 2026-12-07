@@ -36,6 +36,10 @@ describe('botPrompt', () => {
     expect(text).toContain("Never use one person's private connector accounts for channel work");
   });
 
+  test('the prompt keeps secrets out of replies a phone may show on its lock screen', () => {
+    expect(botPrompt(base).text).toContain('Replies may show on an iMessage lock screen: never send secrets, tokens or whole files.');
+  });
+
   test('the prompt explains sender lines, one-person and shared chats, and the handoff block', () => {
     const { text } = botPrompt(base);
     expect(text).toContain('kortix_sender');

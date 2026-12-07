@@ -3432,6 +3432,11 @@
         "title": "此链接不完整",
         "description": "请在登录页面重新请求一封邮件。"
       }
+    },
+    "routeErrors": {
+      "crossSite": "已拒绝跨站请求",
+      "invalidRequest": "请求无效",
+      "missingSession": "验证后没有会话"
     }
   },
   "onboarding": {
@@ -22522,8 +22527,8 @@
       },
       "channels": {
         "name": "频道",
-        "depends": "Slack、Microsoft Teams、Telegram、Discord、电子邮件和电话仍可使用。消息会经过你连接的服务：消息存放在哪里取决于该服务以及你在该服务的套餐。Kortix 邮箱和电话号码在美国运行。",
-        "open": "消息会经过你连接的服务：消息存放在哪里取决于该服务以及你在该服务的套餐。Kortix 邮箱和电话号码在美国运行。"
+        "depends": "Slack、Microsoft Teams、Telegram、Discord、电子邮件、电话和 iMessage 仍可使用。消息会经过你连接的服务：消息存放在哪里取决于该服务以及你在该服务的套餐。Kortix 邮箱和电话号码在美国运行。通过 iMessage 使用的 Kortix Bot 也在美国运行。",
+        "open": "消息会经过你连接的服务：消息存放在哪里取决于该服务以及你在该服务的套餐。Kortix 邮箱和电话号码在美国运行。通过 iMessage 使用的 Kortix Bot 也在美国运行。"
       },
       "web_search": {
         "name": "网页搜索",
@@ -25913,7 +25918,8 @@
     "title": "工件",
     "type": {
       "doc": "文档",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "文件"
     },
     "scope": {
       "all": "全部",
@@ -25942,7 +25948,6 @@
     "actions": "操作",
     "actionsFor": "{name} 的操作",
     "openNewTab": "在新标签页中打开",
-    "downloadOriginal": "下载原始文件",
     "downloadFailed": "无法下载“{title}”。请重试。",
     "pin": "置顶",
     "unpin": "取消置顶",
@@ -26073,7 +26078,19 @@
     "linkCopyFailed": "无法复制链接。请在输入框中选中后复制。",
     "shareDropsPeople": "{count, plural, other {保存后将移除你添加的 # 人。只有“私密”会保留人员列表。}}",
     "askAgentHistoryError": "无法加载之前的聊天。",
-    "embedUnavailable": "此链接没有预览，因此保持为链接。"
+    "embedUnavailable": "此链接没有预览，因此保持为链接。",
+    "download": "下载",
+    "downloadAs": {
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (.pdf)",
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)",
+      "docx": "Word (.docx)",
+      "md": "Markdown (.md)",
+      "html": "HTML 页面 (.html)"
+    },
+    "downloadZip": "全部文件 (.zip)",
+    "downloadPreparing": "正在准备下载…"
   },
   "emailConnect": {
     "homeTitle": "收件箱所在位置",
@@ -27887,6 +27904,7 @@
         "general": "常规",
         "branding": "品牌",
         "git": "Git",
+        "versions": "版本",
         "sandbox": "沙盒",
         "featureFlags": "功能开关",
         "apiKeys": "API 密钥",
@@ -28818,32 +28836,32 @@
       "pitchDeck": {
         "title": "融资路演",
         "description": "用十页幻灯片讲清问题、产品、进展和诉求",
-        "prompt": "制作一份用十页介绍我们公司的幻灯片：问题、我们的产品、工作原理、进展、市场、团队和诉求。尽量使用 Files 中的真实信息。将其发布为工件。"
+        "prompt": "制作一份用十页介绍我们公司的幻灯片：问题、我们的产品、工作原理、进展、市场、团队和诉求。尽量使用 Files 中的真实信息。以 PowerPoint 文件及其 PDF 副本的形式保存到资料库。"
       },
       "quarterlyReview": {
         "title": "季度回顾",
         "description": "对照目标的结果、图表和下季度计划",
-        "prompt": "为我们的季度回顾制作幻灯片：每个目标的结果及图表、做得好的、做得不好的，以及下季度计划。使用 Files 或已连接工具中的真实数据。将其发布为工件。"
+        "prompt": "为我们的季度回顾制作幻灯片：每个目标的结果及图表、做得好的、做得不好的，以及下季度计划。使用 Files 或已连接工具中的真实数据。以 PowerPoint 文件及其 PDF 副本的形式保存到资料库。"
       },
       "productLaunch": {
         "title": "产品发布",
         "description": "发布什么、面向谁、如何宣布",
-        "prompt": "为一次产品发布制作幻灯片：发布什么、面向谁、解决什么问题、演示流程、定价和宣布计划。将其发布为工件。"
+        "prompt": "为一次产品发布制作幻灯片：发布什么、面向谁、解决什么问题、演示流程、定价和宣布计划。以 PowerPoint 文件及其 PDF 副本的形式保存到资料库。"
       },
       "budget": {
         "title": "预算",
         "description": "按类别列出计划支出和实际支出，附合计",
-        "prompt": "为我们的预算制作一张表格：每个类别一行，包含计划支出、实际支出和差额，按月分列，并附合计行。将其发布为工件。"
+        "prompt": "为我们的预算制作一张表格：每个类别一行，包含计划支出、实际支出和差额，按月分列，并附合计行。以 Excel 文件的形式保存到资料库。"
       },
       "salesPipeline": {
         "title": "销售管道",
         "description": "按阶段列出商机及其金额、负责人和下一步",
-        "prompt": "为我们的销售管道制作一张表格：每个商机一行，包含公司、阶段、金额、负责人、下一步和预计成交日期，按阶段排序。如果已连接 CRM，就使用其中的商机。将其发布为工件。"
+        "prompt": "为我们的销售管道制作一张表格：每个商机一行，包含公司、阶段、金额、负责人、下一步和预计成交日期，按阶段排序。如果已连接 CRM，就使用其中的商机。以 Excel 文件的形式保存到资料库。"
       },
       "contentCalendar": {
         "title": "内容日历",
         "description": "按日期、渠道和负责人排列本月的内容",
-        "prompt": "为下个月的内容日历制作一张表格：每条内容一行，包含日期、渠道、主题、负责人和状态。将其发布为工件。"
+        "prompt": "为下个月的内容日历制作一张表格：每条内容一行，包含日期、渠道、主题、负责人和状态。以 Excel 文件的形式保存到资料库。"
       },
       "projectBrief": {
         "title": "项目简介",
@@ -29040,8 +29058,8 @@
       "intro": {
         "hello": "你好，我是 {name}。",
         "ask": "我先做什么？",
-        "putToWork": "让这个机器人开始工作",
-        "ownTitle": "自己输入…",
+        "putToWork": "让 {name} 开始工作",
+        "ownTitle": "自己写",
         "ownHint": "在消息框里写下你想做的事"
       },
       "examples": {
@@ -29063,7 +29081,8 @@
       "unarchive": "取消归档",
       "unarchiveFailed": "无法取消归档此机器人",
       "rememberThis": "记住这条",
-      "remembered": "已保存到记忆",
+      "rememberedShared": "已保存到共享记忆。所有使用 {name} 的人都能看到。",
+      "rememberedMine": "已保存到你的记忆。只有你能看到。",
       "rememberFailed": "无法保存到记忆",
       "sendFailed": "无法发送消息",
       "reply": "回复",
@@ -29080,7 +29099,6 @@
       "discard": "放弃",
       "save": "保存",
       "saveFailed": "无法保存机器人",
-      "editDetails": "编辑详情",
       "browser": "浏览器",
       "files": "文件",
       "terminal": "终端"
@@ -29094,7 +29112,6 @@
     },
     "inbox": {
       "emptyTitle": "没有需要你处理的事项",
-      "emptyDescription": "{name} 需要决定时会在这里询问。",
       "loadFailed": "请求未加载",
       "kind": {
         "decision": "决定",
@@ -29102,7 +29119,7 @@
         "permission": "权限",
         "report": "报告"
       },
-      "recommended": "推荐：{option}",
+      "recommended": "{option}（推荐）",
       "openLink": "打开链接",
       "answerLabel": "你的回答",
       "markRead": "标为已读",
@@ -29124,7 +29141,6 @@
       "memoryMine": "仅自己",
       "channels": "频道",
       "addChannel": "添加到频道",
-      "noChannels": "还没有加入任何频道。",
       "noChannelsToAdd": "没有其他频道",
       "channelsLoadFailed": "无法加载频道。",
       "remove": "移除",
@@ -29133,6 +29149,7 @@
       "channelRemoved": "已从 #{channel} 移除",
       "channelAddFailed": "无法将机器人添加到 #{channel}",
       "channelRemoveFailed": "无法将机器人从 #{channel} 移除",
+      "undo": "撤销",
       "archiveLabel": "归档机器人",
       "archiveButton": "归档…",
       "archive": "归档",
@@ -29167,17 +29184,53 @@
       "bot": "机器人",
       "people": "成员",
       "invitePeople": "邀请成员",
+      "editPeople": "编辑成员",
       "inviteDescription": "他们在同一个聊天中与 {name} 交流，并能看到其中的每条消息。",
       "peopleEveryone": "工作区中的所有人",
+      "everyoneOffTitle": "关闭所有人的访问权限？",
+      "everyoneOffDescription": "只有受邀的人保留访问权限。",
+      "everyoneOffConfirm": "关闭",
       "peopleOwner": "所有者",
       "peopleMember": "成员",
       "peopleGroup": "群组",
       "peopleLoadFailed": "无法加载成员。",
       "peopleRemoveFailed": "无法移除 {name}",
+      "peopleRemoved": "已移除 {name}",
       "peopleSaveFailed": "无法保存成员",
       "peopleSaved": "成员已保存",
-      "peopleSave": "保存",
-      "peopleCancel": "取消"
+      "peopleAdd": "添加 {count} 个",
+      "peopleSaveChanges": "保存更改",
+      "peopleCancel": "取消",
+      "imessageThisDevice": "在此设备上设置",
+      "imessageThisDeviceHint": "打开“信息”并自动填入验证码。发送这条消息即可连接。",
+      "imessageOpenMessages": "打开“信息”",
+      "imessageIphone": "在 iPhone 上设置",
+      "imessageIphoneHint": "用 iPhone 相机扫描二维码，然后发送消息。",
+      "imessageShowQr": "显示二维码",
+      "imessageHideQr": "隐藏二维码",
+      "imessageQrLabel": "打开“信息”以连接 {name} 的二维码",
+      "imessageManual": "发送“{text}”。新号码只发送代码即可。",
+      "imessageNewCode": "获取新代码",
+      "imessagePairFailed": "无法创建代码。",
+      "imessageNumbers": "已连接的号码",
+      "imessageNumbersEmpty": "你连接的号码会显示在这里。",
+      "imessageNumbersLoadFailed": "无法加载已连接的号码。",
+      "imessageConnectedOn": "连接于 {date}",
+      "imessageLastText": "最后一条消息 {date}",
+      "imessageDisconnect": "断开连接",
+      "imessageDisconnectLabel": "断开 {handle}",
+      "imessageRemoved": "已断开 {handle}",
+      "imessageRemoveFailed": "无法断开 {handle}",
+      "imessageUnavailable": "此工作区无法使用 iMessage。",
+      "imessageConnect": "连接手机",
+      "imessageCode": "代码",
+      "imessageTextTo": "发送到",
+      "imessageCopyMessage": "复制消息",
+      "imessageCopyLine": "复制号码",
+      "imessageExpiresIn": "{minutes} 分钟后过期",
+      "imessageConnected": "{handle} 已连接。随时给 {name} 发消息。",
+      "imessageDisconnectTitle": "断开 {handle}？",
+      "imessageDisconnectDescription": "{name} 将不再回复来自此号码的消息。"
     },
     "startFromTemplate": "或从模板开始",
     "rail": {
@@ -29187,7 +29240,7 @@
       "search": "搜索机器人",
       "noMatch": "没有匹配的机器人",
       "empty": "还没有机器人",
-      "loadFailed": "机器人未能加载",
+      "loadFailed": "无法加载机器人",
       "archived": "已归档",
       "allBots": "所有机器人",
       "moreOptions": "更多选项",
@@ -29197,7 +29250,7 @@
       "emptyTitle": "你的第一个机器人",
       "emptyDescription": "机器人在后台工作，并把结果带回给你。",
       "templates": "从模板开始",
-      "loadFailed": "机器人未能加载",
+      "loadFailed": "无法加载机器人",
       "loadFailedDescription": "机器人会继续在后台工作。",
       "groups": {
         "needsYou": "需要你",
@@ -29211,7 +29264,7 @@
       "settings": "设置",
       "needsYou": "需要你",
       "archived": "已归档",
-      "editDetails": "编辑详情"
+      "textFromPhone": "用手机发消息"
     },
     "work": {
       "emptyTitle": "暂无工作",
@@ -29251,9 +29304,6 @@
       "descriptionLabel": "描述",
       "descriptionPlaceholder": "用一句话说明这个机器人做什么",
       "nameRequired": "名称为必填项",
-      "title": "编辑详情",
-      "cancel": "取消",
-      "save": "保存",
       "failed": "无法保存机器人"
     },
     "media": {
@@ -29281,13 +29331,14 @@
       "channelsEmptyDescription": "将 {name} 添加到频道，即可与频道成员一起在那里工作。",
       "everyoneHint": "此工作区的每个人都可以使用 {name} 并在其聊天中发言。",
       "agentRowHint": "智能体的设置决定此机器人可以使用哪些应用。",
-      "memoryEmptyTitle": "记忆中还没有内容",
       "memoryEmptyShared": "{name} 会把工作中学到的内容保存在这里。",
       "memoryEmptyMine": "{name} 记住的关于你的内容会显示在这里。",
       "memoryPages": "记忆页面",
       "memoryUpdated": "更新于 {time}",
       "discardTitle": "放弃更改？",
-      "discardDescription": "你对指令的修改尚未保存。"
+      "discardDescription": "你对指令的修改尚未保存。",
+      "navImessage": "iMessage",
+      "imessageSubtitle": "用手机给 {name} 发消息。回复会出现在同一个对话中。"
     },
     "meter": {
       "title": "对话大小",
@@ -29312,20 +29363,20 @@
       "all": "全部",
       "featured": "精选",
       "allTemplates": "全部模板",
-      "create": "创建",
+      "create": "使用模板",
       "createFrom": "从 {name} 创建机器人"
     },
     "tasks": {
-      "working": "进行中 · {time}",
-      "done": "已完成 · {time}",
-      "failed": "失败 · {time}",
-      "viewWork": "查看工作",
-      "bar": "{count, plural, other {正在处理 # 个任务}}",
-      "more": "{count, plural, other {还有 # 个}}",
-      "allFiles": "{count, plural, other {显示全部 # 个文件}}",
-      "fewerFiles": "收起",
       "app": "运行中的应用",
-      "appPort": "运行在端口 {port}"
+      "appPort": "运行在端口 {port}",
+      "subagents": "{count, plural, other {# 个子代理在工作}}",
+      "stepsLabel": "计划，已完成 {done}/{total} 步",
+      "step": {
+        "done": "已完成",
+        "now": "进行中",
+        "todo": "待办",
+        "stopped": "在此停止"
+      }
     }
   },
   "gitHosting": {
@@ -29368,6 +29419,99 @@
     "connectRowTitle": "连接现有仓库",
     "connectRowDescription": "将此工作区指向你已有的 GitHub 仓库。仓库根目录需要一个清单文件。",
     "connectAction": "连接"
+  },
+  "configExport": {
+    "title": "Git 导出",
+    "description": "配置的每个已保存版本都会成为此仓库中的一个提交。",
+    "statusLabel": "状态",
+    "status": {
+      "upToDate": "已是最新",
+      "queued": "排队中",
+      "paused": "已暂停",
+      "retrying": "正在重试",
+      "failed": "失败",
+      "noRepository": "无仓库",
+      "noVersions": "无版本",
+      "archived": "已归档"
+    },
+    "detail": {
+      "upToDate": "最新版本是 <code>{branch}</code> 上的提交 <code>{commit}</code>。",
+      "upToDateNoCommit": "所有已保存的版本均已导出。",
+      "pathSkipped": "git 无法保留的路径已被跳过。",
+      "queued": "最新版本将在下次运行时导出。",
+      "paused": "新版本会被保存，但不会导出。",
+      "retryingAt": "{reason}下次尝试时间为 {time}。",
+      "retrying": "{reason}将在下次运行时重试。",
+      "noRepository": "连接仓库以导出版本。",
+      "noVersions": "在保存第一个更改之前，不会导出任何内容。",
+      "archived": "已归档的工作区不会导出任何内容。"
+    },
+    "reason": {
+      "auth": "仓库拒绝了 Kortix 凭据。",
+      "rejected": "仓库拒绝了该提交。",
+      "tooLarge": "最新版本过大，无法导出。",
+      "other": "导出因错误而停止。"
+    },
+    "runLabel": "导出最新版本",
+    "runDescription": "立即开始下一次运行。",
+    "runAction": "立即导出",
+    "runQueued": "导出已排队",
+    "runNothing": "没有可导出的内容",
+    "runFailed": "无法开始导出",
+    "pauseLabel": "导出新版本",
+    "pauseDescription": "关闭后，版本仍会保存，仓库也保持连接。",
+    "pausedToast": "导出已暂停",
+    "resumedToast": "导出已恢复",
+    "pauseFailed": "无法暂停导出",
+    "resumeFailed": "无法恢复导出"
+  },
+  "configVersions": {
+    "title": "版本",
+    "description": "配置的每一次更改：谁做的、为什么，以及更改了哪些文件。",
+    "gitTitle": "这里没有版本",
+    "gitDescription": "此工作区将配置保存在 git 中，其历史即仓库的提交。",
+    "errorTitle": "无法加载版本",
+    "errorDescription": "智能体仍会读取当前配置。",
+    "tryAgain": "重试",
+    "heldTitle": "等待人工处理",
+    "heldDescription": "需要人工批准的智能体更改。",
+    "heldReview": "审核",
+    "heldAutomerge": "该智能体不能自行应用配置更改。",
+    "historyTitle": "所有版本",
+    "showMore": "显示更多",
+    "current": "当前",
+    "noMessage": "无说明",
+    "loadingTitle": "版本",
+    "detailErrorTitle": "无法加载此版本",
+    "detailErrorDescription": "该版本本身没有变化。",
+    "filesChanged": "{count, plural, other {更改了 # 个文件}}",
+    "status": {
+      "added": "已添加",
+      "removed": "已删除",
+      "changed": "已更改"
+    },
+    "restoreFile": "恢复文件",
+    "restoreFileNamed": "恢复 {path}",
+    "noPreviewBinary": "无预览：二进制文件。",
+    "noPreviewLarge": "无预览：更改过大，无法显示。",
+    "close": "关闭",
+    "revertVersion": "撤销版本",
+    "restoreVersion": "恢复版本",
+    "revertTitle": "撤销此版本？",
+    "revertDescription": "此版本的更改将从当前配置中撤销，并保存为一个新版本。所有版本都保留在列表中。",
+    "revertConfirm": "撤销",
+    "restoreFileTitle": "恢复此文件？",
+    "restoreFileDescription": "{path} 将恢复到此版本，并保存为一个新版本。所有版本都保留在列表中。",
+    "restoreTitle": "恢复此版本？",
+    "restoreDescription": "配置将恢复到此版本，并保存为一个新版本。所有版本都保留在列表中。",
+    "restoreConfirm": "恢复",
+    "heldToast": "等待人工处理",
+    "noopToast": "没有变化",
+    "revertedToast": "版本已撤销",
+    "fileRestoredToast": "文件已恢复",
+    "restoredToast": "版本已恢复",
+    "revertFailed": "无法撤销版本",
+    "restoreFailed": "无法恢复版本"
   },
   "connectorEvents": {
     "intro": "此连接器发出的事件。触发器可以在其中任何一个事件上运行智能体或应用。",

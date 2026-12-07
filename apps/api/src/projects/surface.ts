@@ -103,12 +103,23 @@ export async function runEvalRunnerTick(now?: Date): Promise<number> {
   return tick(now);
 }
 
+// The config git export's tick (consumed by worker/jobs/config-git-export).
+// Loaded on the first tick, as the eval runner: the export reaches the git
+// writer and the config volume, which no other surface reader needs.
+export async function runConfigGitExportTick(now?: Date): Promise<number> {
+  const { runConfigGitExportTick: tick } = await import('./config-git-export/export');
+  return tick(now);
+}
+
 // A person's pins and archive (consumed by account erasure and offboarding).
 export { deleteMemberSessionStates, deleteUserSessionStates } from './lib/session-user-state';
 
 // Bots (`kortix_bot`): a Bot's two memory layers (consumed by memory/layers.ts) a Bot turn's memory list (memory/turn-context.ts), and a Bot session's folder mount (drives/service.ts).
 export { botFolderGrantsFor, botMemoryLayer, botSessionFolder, botTurnMemory, parseBotMemoryLayerKey } from './lib/bots/memory';
 export { sweepStaleBotRuns } from './lib/bots/runs';
+// Bots over iMessage (`kortix_bot` + a configured provider): the gate, the `switch` list and the prompt the channel module (channels/imessage) calls per text.
+export { imessageBotGate, imessageSwitchBots, promptBotChatFromImessage } from './lib/bots/imessage';
+export type { ImessageBotGate, ImessagePromptInput, ImessagePromptResult } from './lib/bots/imessage';
 
 // Session helpers (consumed by channels and provisioning).
 export {
@@ -148,8 +159,12 @@ export {
   runProjectTriggerSweep,
   schedulerSweepIsStale,
   loadManifestForEdit,
+  manifestReadRefusal,
   commitManifest,
 } from './lib/triggers';
+// A config volume version with no kortix.yaml (`loadManifestForEdit` throws it; readers of rules read it as no rule).
+export { ConfigVolumeNoManifestError } from './config-source/volume';
+export { synthesizeBlankManifest } from './manifest-io';
 
 // Every declared agent's grant (consumed by the connectors rules matrix).
 export { extractAgents, grantsByAgent, loadProjectAgents } from './agents';
@@ -346,13 +361,15 @@ export { missingClaudeSubscription, sessionModelPin } from './claude-subscriptio
 // The push gate's manifest check (consumed by the git proxy).
 export {
   MAX_CHECKED_PUSH_BYTES,
-  pushedChangedPaths,
+  pushedChangedPathsByRef,
   pushedManifestRefusal,
   pushedManifestSyntaxError,
 } from './git/push-manifest-check';
 // A manifest write refused while the default branch's kortix.yaml is not YAML (consumed by the HTTP error handler).
 export { CONFIG_VOLUME_SERVED_CODE, ConfigServedFromVolumeError, ManifestWriteRefusedError } from './manifest-io';
-export { refusedServedConfigPaths, servedConfigVolumeHead, volumeServedWriteRule } from './lib/config-volume-head';
+export { refusedServedConfigPaths, servedConfigVolumeHead, servedConfigWriteRule, volumeServedWriteRule } from './lib/config-volume-head';
+export { heldBodyOf, isVolumeVersion, routeRefusalOf, saveConfigChange, systemConfigWriter, type ConfigSaveResult, type ConfigWriterContext, type ConfigWriterRef } from './lib/config-save';
+export { HELD_CHANGE_RESPONSE } from './lib/held-change-response';
 export { notifyConfigSourceSwitched } from './lib/config-convergence-triggers';
 
 // The transfer engine and the workspace split's data movement (consumed by workspaces/split).

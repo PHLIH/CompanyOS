@@ -140,6 +140,11 @@ export class ReceivePackCommandParser {
     return parsed;
   }
 
+  /** The bytes pushed so far, as a view of the parser's buffer: never a copy. */
+  received(): Uint8Array {
+    return this.bytes.subarray(0, this.length);
+  }
+
   private parseNewLines(): ReceivePackParse {
     const buf = this.bytes.subarray(0, this.length);
     for (;;) {
@@ -218,45 +223,6 @@ export const MAX_COMMAND_SECTION_BYTES = 1024 * 1024;
  * a real section holds a few hundred bytes.
  */
 export const MAX_PUSH_OPTION_SECTION_BYTES = 1024 * 1024;
-
-/** What a whole receive-pack body holds after its command section. */
-export type PackAfterCommands =
-  /** The pack, or null when the body carries none. */
-  | { status: 'ok'; pack: Uint8Array | null }
-  /** The push-option section is not whole pkt-lines that end with a flush-pkt within its bound. */
-  | { status: 'invalid'; reason: string };
-
-/**
- * The pack of a whole receive-pack body. It starts after the command section
- * and, when the commands ask for `push-options`, after the push-option section
- * and its flush-pkt. Each push-option header goes through `pktLineLength`. A
- * malformed header ends the walk at once, and a body that ends inside the
- * section, or a section past `MAX_PUSH_OPTION_SECTION_BYTES`, is invalid too.
- * Bytes after the section that do not start with the `PACK` signature are no
- * pack.
- */
-export function packAfterCommands(
-  body: Uint8Array,
-  commands: { commandBytes: number; capabilities: readonly string[] },
-): PackAfterCommands {
-  let offset = commands.commandBytes;
-  if (commands.capabilities.includes('push-options')) {
-    const end = commands.commandBytes + MAX_PUSH_OPTION_SECTION_BYTES;
-    for (;;) {
-      if (offset + 4 > end) return { status: 'invalid', reason: 'push-option section is implausibly large' };
-      if (offset + 4 > body.length) return { status: 'invalid', reason: 'truncated push-option section' };
-      const length = pktLineLength(body, offset);
-      if (length === null) return { status: 'invalid', reason: 'malformed pkt-line length' };
-      if (length === 0) {
-        offset += 4;
-        break;
-      }
-      offset += length;
-    }
-  }
-  const signed = offset + 4 <= body.length && latin1(body, offset, offset + 4) === 'PACK';
-  return { status: 'ok', pack: signed ? body.subarray(offset) : null };
-}
 
 /** Encode one pkt-line from raw bytes. The length prefix counts BYTES. */
 export function pktLineBytes(body: Uint8Array): Uint8Array {
@@ -412,6 +378,9 @@ export function acceptedRefsOf(answer: Uint8Array, opts: { sideband: boolean }):
   return accepted;
 }
 
+/** The longest refusal reason git shows: a longer one is cut (`sanitizeReason`). */
+export const MAX_REASON_CHARS = 200;
+
 /**
  * git accepts any single-line reason and prints it verbatim in parentheses.
  * Strip anything that would break the pkt-line framing or the report grammar.
@@ -424,7 +393,7 @@ function sanitizeReason(reason: string): string {
       // unpredictably across terminals; keep refusals plain.
       .replace(/[^\x20-\x7e]/g, '')
       .trim()
-      .slice(0, 200) || 'rejected'
+      .slice(0, MAX_REASON_CHARS) || 'rejected'
   );
 }
 

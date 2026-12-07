@@ -272,7 +272,7 @@ A workspace has one of two kinds of repository. Both work the same way after the
 | Managed | Kortix creates and manages a private repository. You need no GitHub account. | Create a workspace in the web app: every new workspace gets a managed repository. Or run `kortix ship` in a folder with no `origin` remote, or `kortix ship --origin managed`. |
 | GitHub | A repository in your GitHub account or organization. Kortix reaches it through the Kortix GitHub App, which you install under **Workspace settings** → **Git**, or through a GitHub token. | Run `kortix ship` in a folder whose `origin` is on GitHub. Or move a workspace to GitHub: [Replace the repository](#replace-the-repository). |
 
-On a self-hosted instance, a platform admin sets up managed repositories in the admin console. `GET /v1/workspaces/managed-git/status` returns `configured: false` until then, and the new-workspace form says "Kortix-managed repositories are not available on this instance." and asks for a GitHub account under **Git account** instead. See [Self-hosting](/docs/developers#self-hosting).
+On a self-hosted instance, a platform admin sets up managed repositories in the admin console. `GET /v1/workspaces/managed-git/status` returns `configured: false` until then, and the new-workspace form says "Kortix-managed repositories are not available on this instance." and asks for a GitHub account under **Git account** instead. With config volumes on, a workspace created there with no `provider` gets no repository: see [Workspaces without git](/docs/developers#workspaces-without-git).
 
 #### The git origin
 
@@ -780,6 +780,42 @@ To keep a file in git but out of the release, mark it `export-ignore` in `.gitat
 fixtures export-ignore
 datasets/raw export-ignore
 ```
+
+On a workspace served from its config volume, a session runs the current config version instead of a branch, and a change takes effect once it is saved. See [Config versions](#config-versions).
+
+### Config versions
+
+A workspace served from its config volume keeps its config, `kortix.yaml` and the files it names, as versions instead of in Git. Each change is one version: an id (`vc_…`), its author (a person, an agent session or Kortix), a message, and the files it changed. Kortix keeps every version, and any version can be restored.
+
+- A person saves a change at once. The change needs `workspace.gitops.push`, and the write permission of each `kortix.yaml` section it changes, as a [change request](#change-requests) merge does.
+- An agent session's change saves at once only where automatic merges are on for the workspace and the agent holds `workspace.config.automerge`. Otherwise it waits in Review as a change request (HTTP `202`, nothing saved) until a person merges it. A check the change fails, such as a trigger that starts an agent the session's person may not run, also holds it, with the reason.
+- A change names the version it was made on (`base`). When a file it changes also changed since, the save answers `409 config_conflict` and names the files: read them again and send the change again.
+
+Change the config from the CLI, in any folder:
+
+```bash
+kortix config pull cfg                              # the config's files, and cfg/.kortix/config-state.json
+(cd cfg && kortix validate)                         # exits 0 when the config is valid
+kortix config push cfg -m "Rename the support agent"
+kortix config log                                   # the newest versions
+kortix config restore vc_… agents/support.md -m "Bring back the old prompt"
+```
+
+`push` sends only the files you changed, as one version on the version you pulled. When a file you changed also changed on the server, `push` keeps yours as `<path>.mine`, writes the server's copy and exits `1`: merge the two and push again. An agent session's change that waits for a person prints its change request and exits `3`. On a workspace whose config is in Git, the same commands clone the repository, commit, push the session branch and open a change request.
+
+In the web app, **Settings › Infrastructure › Versions** lists every version, shows a version's diff, restores a whole version or one file, and reverts a version. Changes that wait for a person come first, with their reason and a link to Review.
+
+| Call | What it does |
+| --- | --- |
+| `GET /v1/workspaces/{workspace_id}/config/versions` | The versions, newest first: `versions`, `head` and `next_cursor`. `limit` from 1 to 100 (default 20), `cursor`. |
+| `GET /v1/workspaces/{workspace_id}/config/versions/{version_id}` | One version: its files and its diff against its parent. |
+| `POST /v1/workspaces/{workspace_id}/config/changes` | Save `files` (whole files) and `removes` on `base`, with a `message`. |
+| `POST /v1/workspaces/{workspace_id}/config/restore` | Restore `paths` (every path when omitted) to `version`, as one new version. |
+| `POST /v1/workspaces/{workspace_id}/config/versions/{version_id}/revert` | Undo one version, as one new version. |
+
+A workspace that keeps its config in Git answers `409 config_volume_off`. One change holds at most 500 paths and 25 MiB (`400 config_change_too_large`). In the SDK the calls are on `kortix.workspace(id).config`: `versions`, `version`, `save`, `restore` and `revert`.
+
+**Export to Git.** When the workspace has a repository, every version can also become a commit there, in one direction: Kortix never reads the config back from it. **Settings › Git** shows what the export did last, runs it and pauses it. `GET /v1/workspaces/{workspace_id}/config/export` reads it, `PUT` with `{ "paused": true }` pauses it, and `POST …/config/export/run` runs it now (`config.export()`, `config.setExportPaused(paused)` and `config.exportNow()` in the SDK).
 
 ### Manage the repository
 
@@ -2386,6 +2422,7 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | `files <subcommand>` | Read the committed repository: files, history, branches, commits, diffs and a zip download. | [Git](/docs/developers#git) |
 | `drive <subcommand>` | The project's Drive: list, read, upload, move and delete files, and share folders. | [Drive](/docs/guide#drive) |
 | `search <query>` | Search the project's Drive by file name and text, with your folder access. Inside a session it covers every folder the session may mount, also the ones past its mounts. | [Drive](/docs/guide#drive) |
+| `config <subcommand>` | The config (`kortix.yaml` and the files it names) as local files: `pull`, edit, `push`. On a config volume, `push` saves one version; in git, it pushes your session branch and opens a change request. Also `status`, `log`, `diff` and `restore`. | [Config versions](#config-versions) |
 | `cr <subcommand>` | Change requests: list, show, diff, open, merge, request changes, close and reopen. | [Git](/docs/developers#git) |
 | `review <subcommand>` | The review inbox: change requests, held connector calls and submitted outputs. | [Git](/docs/developers#git) |
 | `triggers <subcommand>` | Every trigger, `kortix.yaml` and runtime: `ls` lists both, `add` writes `kortix.yaml` (with `--on`, `--session` or `--runtime` it creates a runtime trigger), `fire`, `enable`, `disable`, `run`, `pause`, `resume` and `rm` take a slug or a runtime id. | [Triggers](/docs/guide#triggers) |
@@ -4600,7 +4637,7 @@ Other rules that keep a domain clear of these filters:
 ### First sign-in and setup
 
 1. **Create the admin account.** Run `kortix self-host admin add you@example.com`. It creates a confirmed account, adds the address to `KORTIX_PLATFORM_ADMIN_EMAILS` when it is missing, and prints a one-time password. Sign in at `https://<domain>/auth` and change the password. A password, email-code or social sign-in matches the admin list. A SAML sign-in never does. To make a person who signs in with SSO an admin, add them on **Admins** in the admin console (`/admin/admins`). Run the command again for each further admin. To remove an admin, set the full comma-separated list: `kortix self-host env set KORTIX_PLATFORM_ADMIN_EMAILS=you@example.com`. The value replaces the list.
-2. **Connect managed git.** Open `/admin/git`. Kortix creates and pushes every new workspace repository through this one GitHub identity. Pick **Create a GitHub App** (recommended), **Paste an existing App**, or **Use an access token**. Until it is set, Kortix cannot create workspace repositories. You can still connect an existing repository. See [Git](/docs/developers#git).
+2. **Connect managed git.** Open `/admin/git`. Kortix creates and pushes every new workspace repository through this one GitHub identity. Pick **Create a GitHub App** (recommended), **Paste an existing App**, or **Use an access token**. Until it is set, Kortix cannot create workspace repositories. You can still connect an existing repository. See [Git](/docs/developers#git). With config volumes on, this step is optional: see [Workspaces without git](#workspaces-without-git).
 3. **Create the team's workspace** at `/workspaces/new`. A workspace holds its people, agents, sessions, connectors, files and billing. A self-hosted instance lets only platform admins create a workspace by default (`KORTIX_RESTRICT_ACCOUNT_CREATION`); everyone else joins by invite. To let more people create workspaces, make them admins on **Admins** (`/admin/admins`).
 4. **Invite your team and set up SSO** in **Workspace settings** → **Members** and → **Identity**. A legacy personal account (one made at sign-up before Workspaces) cannot hold SAML SSO (`403` `sso_personal_account`); create a new workspace for the team instead.
 5. **Add a model key** in the workspace: **Customize** → **Models** → **Providers**, or `kortix providers set <provider>`. Both add the key to the same Providers list. A key added with `kortix providers set` is shared with everyone in the workspace; add `--private` to keep it to you. Each workspace needs its own key. A self-hosted instance has no Kortix-managed models. A workspace can connect **Platinum** as its provider with a Platinum API key. See [Connect your own provider](/docs/guide#models).
@@ -4612,6 +4649,20 @@ Other rules that keep a domain clear of these filters:
 
    Kortix then sends sign-in and invitation mail through it, requires email confirmation for new accounts, and adds magic-link sign-in. `EMAIL_FROM` defaults to `Kortix <noreply@<domain>>`. Other forms: `smtps://user:password@host:465`, `resend://<api-key>`, `ses://<key-id>:<secret>@<region>`, `ses://<region>`, `mailtrap://<api-token>`. Separate several with commas for a fallback chain, tried left to right.
 7. **Choose who can sign up.** See [Who can sign up](#who-can-sign-up).
+
+#### Workspaces without git
+
+With config volumes on, managed git and the GitHub App are optional:
+
+```sh
+kortix self-host env set KORTIX_CONFIG_VOLUMES=on
+```
+
+Without managed git, a new workspace then gets no repository. Its config (`kortix.yaml`, `agents/`, `skills/`) lives on its own Platinum volume. The starter's config files are its first version, saved by `Kortix`. Sessions read their config from the volume, and every config change saves a new version. Until Platinum checks the base version of a save (`base_id`), every config save through the API answers 503 `base_unsupported` and saves nothing. This includes the merge of an agent's held change. A save that Kortix makes in the background, such as the `connectors` entry of a new channel, is skipped; the channel works without it. The create is not affected. With managed git set up, a new workspace gets a repository as before.
+
+- In a workspace without a repository, the git clone URL and change requests opened from a git branch do not work. `kortix ship` in a folder with no `origin` remote answers 503 on such an instance.
+- Each workspace holds one config volume. It counts toward the volume limit of your Platinum organization, with Drive, App and session volumes. A free Platinum organization holds 3 volumes, and paid plans have no volume count. `pt vol limits` shows your limit and use. A create over the limit answers 403 `quota_exceeded` and makes no workspace.
+- Keep `KORTIX_CONFIG_VOLUMES=on` while such a workspace exists. Unset, existing workspaces stay on their volumes, but a new workspace needs managed git again. `off` is the kill switch: every workspace reads its config from git, and a workspace without a repository then has no config.
 
 #### Who can sign up
 
@@ -7031,12 +7082,15 @@ These calls read and write the workspace repository. To work with the files of a
 | --- | --- |
 | `p.files.listDirectory({ path?, ref?, cursor?, limit? })` | One folder level: `{ entries, truncated, next_cursor }`. With `cursor` or `limit`, one page holds `limit` entries (default 500, at most 2,000). Without them, one response holds up to 5,000 entries. |
 | `p.files.read(path, ref?)` | `{ path, ref, content, revision? }`. A server older than the `revision` field omits it. |
-| `p.files.write({ path, ref, content, expected_revision })` | Commit one file. `expected_revision` is the `revision` from `read`. Returns `{ commit_sha }`. |
+| `p.files.write({ path, ref, content, expected_revision })` | Commit one file. `expected_revision` is the `revision` from `read`. Returns `{ commit_sha }`: the new commit, or the new config version id (`vc_…`) on a workspace served from its config volume. |
 | `p.files.search(query, { content?, ref?, limit? })` | Search file names, or contents with `content: true`. |
 | `p.git.commits()` · `p.git.commitDiff(sha)` · `p.git.branches()` | The log, one commit's diff, the branches. |
 | `p.changeRequests.list(status?, { limit?, cursor? })` | One page, newest number first: `{ change_requests, next_cursor }`. `status` is `open`, `merged`, `closed` or `all`. `limit` defaults to 50. Above 500 the server answers `400`. |
 | `p.changeRequests.open({ title, head_ref, base_ref?, description? })` | Open a change request from a branch. |
 | `p.changeRequests.merge(crId, { message? })` · `.close(crId)` | Merge or close it. |
+| `p.config.versions({ limit?, cursor? })` · `p.config.version(versionId)` | A config volume's versions, newest first, and one version with its diff ([Config versions](#config-versions)). A workspace whose config is in Git answers `409 config_volume_off`. |
+| `p.config.save({ files, removes, base, message })` | Save a config change as one version: `status: 'applied'`, or `'held'` with the change request that waits for a person. |
+| `p.config.restore({ version, paths? })` · `p.config.revert(versionId, { message? })` | Restore paths to a version, or undo a version, as one new version. |
 
 Edit one file without overwriting a concurrent change:
 
@@ -9074,7 +9128,7 @@ These methods read and write the workspace repository. To work with files in a r
 | `files.listDirectory({ ref?, path?, cursor?, limit? })` | One folder level: `{ entries, truncated, next_cursor }`. Without `cursor` and `limit`, one response holds up to 5,000 entries. With either, a page holds `limit` entries (default 500, maximum 2,000). Pass `next_cursor` as `cursor` while it is a string. Every page reads the commit of the first page. |
 | `files.list(options?)` | Every file under a path, recursive, cut at 1,000. A cut response carries `X-Kortix-Truncated: 1`. |
 | `files.read(path, ref?)` · `files.history(path, { ref?, limit?, skip? })` | A file at a ref · its commits. |
-| `files.write({ path, ref, content, expected_revision })` | Commits an edited text file only when its blob revision is unchanged. Returns `{ commit_sha }`. |
+| `files.write({ path, ref, content, expected_revision })` | Commits an edited text file only when its blob revision is unchanged. Returns `{ commit_sha }`: the new commit, or the new config version id (`vc_…`) on a workspace served from its config volume. |
 | `files.search(query, { content?, ref?, limit? })` | Search file names, or contents with `content: true`. A content match carries `line_number` and `line_text`. |
 | `files.archive(ref, path?)` · `files.archiveRequest(ref, path?)` | Download a tarball as a `Blob` · the same download as a request your host streams to disk. |
 | `git.commits()` · `git.commit(sha)` · `git.commitDiff(sha)` | The log · one commit · its diff. |

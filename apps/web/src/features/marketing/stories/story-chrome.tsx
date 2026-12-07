@@ -4,7 +4,7 @@ import Link from '@/components/site-link';
 import { useRequestDemo } from '@/features/contact/request-demo-provider';
 import { MarketingButton } from '@/features/marketing/kit/marketing-button';
 import { useAuth } from '@/features/providers/auth-provider';
-import { trackCtaSignup } from '@/lib/analytics/gtm';
+import { trackCtaSignupFrom } from '@/lib/analytics/gtm';
 import { cn } from '@kortix/ui';
 import { HoverPrefetchLink } from '@kortix/ui/internal/components/hover-prefetch-link';
 import { latestProjectPath } from '@kortix/ui/internal/lib/onboarding/last-project-cookie';
@@ -35,10 +35,11 @@ export type StoryLead = 'start' | 'call';
 
 /**
  * The two actions every story ends on. "Start for free" is a real anchor
- * (middle-click, copy link) and fires `cta_signup_clicked` with the page's
- * path. "Book a call" opens the global demo modal; the lead records
- * `<source>-<place>` as its source (`story-go-home-end`, `stories-bar`), so
- * each story and each spot on it can be compared.
+ * (middle-click, copy link) and fires `cta_signup_clicked`. "Book a call"
+ * opens the global demo modal (`demo_opened`), and the lead it stores keeps
+ * the same source. Both name the button as `<source>-<place>`
+ * (`story-go-home-end`, `stories-bar`), so each story and each spot on it can
+ * be compared in PostHog ("Kortix · Stories").
  *
  * The `lead` action is the filled button: first in the last frame, rightmost
  * in the bar, and the only action in a phone's bar.
@@ -64,26 +65,39 @@ export function StoryActions({
   const classes = (action: StoryLead) =>
     cn(
       inBar ? 'hit-area-y-3' : 'hit-area-y-1 min-w-36',
-      action === lead ? (inBar ? 'order-last' : 'order-first') : inBar && 'hidden sm:inline-flex',
+      action !== lead && inBar && 'hidden sm:inline-flex',
     );
   const arrow = (action: StoryLead) => (!inBar && action === lead ? <ArrowRightIcon /> : null);
+  const call = (
+    <MarketingButton
+      variant={variant('call')}
+      size={size}
+      className={classes('call')}
+      onClick={() => openDemo({ source: `${source}-${place}` })}
+    >
+      {storyActions.call}
+      {arrow('call')}
+    </MarketingButton>
+  );
+  const start = (
+    <MarketingButton variant={variant('start')} size={size} className={classes('start')} asChild>
+      <HoverPrefetchLink
+        href={href}
+        prefetch
+        onClick={() => trackCtaSignupFrom(`${source}-${place}`)}
+      >
+        {storyActions.start}
+        {arrow('start')}
+      </HoverPrefetchLink>
+    </MarketingButton>
+  );
+  // DOM order is visual order, so Tab moves left to right: the lead goes
+  // last in the bar and first in the last frame.
+  const [first, second] = (lead === 'start') === inBar ? [call, start] : [start, call];
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <MarketingButton
-        variant={variant('call')}
-        size={size}
-        className={classes('call')}
-        onClick={() => openDemo({ source: `${source}-${place}` })}
-      >
-        {storyActions.call}
-        {arrow('call')}
-      </MarketingButton>
-      <MarketingButton variant={variant('start')} size={size} className={classes('start')} asChild>
-        <HoverPrefetchLink href={href} prefetch onClick={trackCtaSignup}>
-          {storyActions.start}
-          {arrow('start')}
-        </HoverPrefetchLink>
-      </MarketingButton>
+      {first}
+      {second}
     </div>
   );
 }

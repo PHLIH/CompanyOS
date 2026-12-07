@@ -24,7 +24,9 @@ export const WORKSPACE_SETTINGS_GROUPS = [
   { id: 'agents', sections: ['agents', 'models', 'skills', 'apps'] },
   { id: 'automation', sections: ['triggers', 'events'] },
   { id: 'data', sections: ['connectors', 'secrets', 'drives'] },
-  { id: 'infrastructure', sections: ['sandbox', 'git', 'repo'] },
+  // Versions: every change to a config served from its config volume
+  // (Config Volume Plan P5.1); the rail shows it only with `config_volume` on.
+  { id: 'infrastructure', sections: ['sandbox', 'git', 'versions', 'repo'] },
   // Evals (flag `evals`): its own group since 2026-11-13, the Harbor Hub's
   // shape: datasets hold tasks, a job runs an agent on a dataset's tasks.
   { id: 'evals', sections: ['evals', 'eval-datasets', 'eval-tasks', 'eval-jobs'] },
@@ -113,6 +115,7 @@ export const WORKSPACE_SETTINGS_LABELS: Readonly<Record<WorkspaceSettingsSection
   'eval-tasks': 'Tasks',
   'eval-jobs': 'Jobs',
   models: 'Models',
+  versions: 'Versions',
   repo: 'Repository',
   members: 'Members',
   groups: 'Groups',

@@ -194,6 +194,9 @@ export async function selectExpiredSessionBranches(now: Date) {
           ),
         ),
         ne(projectSessions.branchName, projectsView.defaultBranch),
+        // A project with no repository (Config Volume Plan P7.4) has no branch
+        // to delete: `git ls-remote ''` failed, logged and retried every day.
+        ne(projectsView.repoUrl, ''),
         // Exclude the NEVER-deletable classes at the query so they can't
         // occupy batch slots forever and starve deletable rows: a skipped row
         // never gets a db.update, so its updatedAt stays < cutoff and it

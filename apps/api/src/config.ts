@@ -131,6 +131,7 @@ const envSchema = z.object({
 
   // ── Database (REQUIRED) ──────────────────────────────────────────────────
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required — cannot start without a database'),
+  DB_POOL_MAX: optStr,
   // Debug only: append each SQL statement the API pool sends (whitespace-normalized
   // text, no params) as one line to this file. Empty = off.
   KORTIX_SQL_TRACE: optStr,
@@ -598,6 +599,23 @@ const envSchema = z.object({
 
   // ── Channels — Telegram Bot API. Overridable for tests. ──
   TELEGRAM_API_URL: optUrl('https://api.telegram.org'),
+
+  // ── Channels — Bots over iMessage (flag kortix_bot + a provider) ─────────
+  // One hosted line (a phone number or Apple ID email) for every workspace.
+  // `linq`: a hosted iMessage provider. `local`: a dev-only fake (never prod)
+  // that signs webhooks with IMESSAGE_WEBHOOK_SECRET and records sends.
+  // Unset: iMessage is off for every workspace, kortix_bot or not.
+  IMESSAGE_PROVIDER: z.enum(['', 'linq', 'local']).optional().default(''),
+  // UNVERIFIED base URL: confirm in the provider trial.
+  IMESSAGE_API_URL: optUrl('https://api.linqapp.com/api/partner/v3'),
+  IMESSAGE_PROVIDER_API_KEY: optStr,
+  IMESSAGE_WEBHOOK_SECRET: optStr,
+  // The provider's id for the line. Unset: the line handle is the id.
+  IMESSAGE_LINE_ID: optStr,
+  // The line people text: E.164 phone number or Apple ID email.
+  IMESSAGE_LINE_HANDLE: optStr,
+  // Local provider only: append each outbound send as one JSON line.
+  IMESSAGE_LOCAL_OUTBOX_FILE: optStr,
 
   // ── Channels — the Kortix Discord application (optional) ──────────────────
   // One application for every project, like the Kortix Slack app: projects
@@ -1188,7 +1206,9 @@ const envSchema = z.object({
 
   // ── Product analytics (PostHog, shared/product-analytics.ts) ─────────────
   // The project key is public (the web app ships it to every browser). Unset
-  // = no server events: self-host and tests send nothing.
+  // = no server events: self-host and tests send nothing. Prod holds the
+  // production key, dev and staging the dev project's key
+  // (@kortix/shared/posthog-projects); the other side's key turns events off.
   POSTHOG_PROJECT_KEY: optStr,
   POSTHOG_HOST: z.string().optional().default('https://eu.i.posthog.com'),
 
@@ -1608,6 +1628,7 @@ export const config = {
 
   // ─── Database ──────────────────────────────────────────────────────────────
   DATABASE_URL: env.DATABASE_URL,
+  DB_POOL_MAX: env.DB_POOL_MAX,
   KORTIX_SQL_TRACE: env.KORTIX_SQL_TRACE,
   KORTIX_GIT_TRACE: env.KORTIX_GIT_TRACE,
 
@@ -1677,6 +1698,13 @@ export const config = {
   TELNYX_OUTBOUND_VOICE_PROFILE_ID: env.TELNYX_OUTBOUND_VOICE_PROFILE_ID,
   TELNYX_MESSAGING_CAMPAIGN_ID: env.TELNYX_MESSAGING_CAMPAIGN_ID,
   TELEGRAM_API_URL: env.TELEGRAM_API_URL,
+  IMESSAGE_PROVIDER: env.IMESSAGE_PROVIDER,
+  IMESSAGE_API_URL: env.IMESSAGE_API_URL,
+  IMESSAGE_PROVIDER_API_KEY: env.IMESSAGE_PROVIDER_API_KEY,
+  IMESSAGE_WEBHOOK_SECRET: env.IMESSAGE_WEBHOOK_SECRET,
+  IMESSAGE_LINE_ID: env.IMESSAGE_LINE_ID,
+  IMESSAGE_LINE_HANDLE: env.IMESSAGE_LINE_HANDLE,
+  IMESSAGE_LOCAL_OUTBOX_FILE: env.IMESSAGE_LOCAL_OUTBOX_FILE,
   DISCORD_APPLICATION_ID: env.DISCORD_APPLICATION_ID,
   DISCORD_PUBLIC_KEY: env.DISCORD_PUBLIC_KEY,
   DISCORD_CLIENT_SECRET: env.DISCORD_CLIENT_SECRET,
@@ -1974,6 +2002,21 @@ export const config = {
     return this.ALLOWED_SANDBOX_PROVIDERS.includes('platinum') && !!this.PLATINUM_API_KEY;
   },
 };
+
+/**
+ * Bots over iMessage are configured: a webhook secret, the line, and a
+ * provider. The local fake never counts as configured in prod.
+ */
+export function imessageConfigured(): boolean {
+  if (!config.IMESSAGE_WEBHOOK_SECRET || !config.IMESSAGE_LINE_HANDLE) return false;
+  if (config.IMESSAGE_PROVIDER === 'local') return config.INTERNAL_KORTIX_ENV !== 'prod';
+  return config.IMESSAGE_PROVIDER === 'linq' && Boolean(config.IMESSAGE_PROVIDER_API_KEY);
+}
+
+/** The iMessage line's id: the provider's line id, else the line handle. */
+export function imessageLineId(): string {
+  return config.IMESSAGE_LINE_ID || config.IMESSAGE_LINE_HANDLE;
+}
 
 // ─── Tool Pricing (Router) ──────────────────────────────────────────────────
 

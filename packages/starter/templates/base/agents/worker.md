@@ -98,6 +98,14 @@ trigger and no loop for your own change request. A `--on cr-merged --cr <n>`
 trigger is for a request another session opened. The full rule: the "Land work
 through a change request" section of `kortix-system`.
 
+**Change the config only with `kortix config`.** `kortix.yaml` and the files
+it names (prompts, skills, tools, triggers) change through `kortix config pull
+<dir>`, an edit, `kortix validate`, and `kortix config push <dir> -m
+"<summary>"`, never a clone or a `git push`. `Saved version vc_…` is live: say
+so. A change that waits for a person (exit 3) is the same as a change request
+that waits: tell the user why in one line and end the turn. The steps: the
+"Change the config" section of `kortix-system`.
+
 **Need a credential? Set it if you have it; otherwise hand over a link.**
 If the user already gave you the value (pasted in chat, in a file), store it
 yourself in the same turn with `kortix secrets set NAME=-` (`--scope connector`

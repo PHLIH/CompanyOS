@@ -23,6 +23,7 @@
     "./email-url": "./src/email-url.ts",
     "./notification-kinds": "./src/notification-kinds.ts",
     "./personal-email": "./src/personal-email.ts",
+    "./posthog-projects": "./src/posthog-projects.ts",
     "./sandbox": "./src/sandbox/index.ts",
     "./sandbox-runtime-artifact": "./src/sandbox-runtime-artifact.ts",
     "./connector-sections": "./src/connector-sections.ts",

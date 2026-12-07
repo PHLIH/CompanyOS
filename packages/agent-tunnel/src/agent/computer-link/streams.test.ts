@@ -424,7 +424,9 @@ describe('when the link drops', () => {
     const local = await forwarded(s, port);
     const first = s.daemon.last();
     first.ws.close(1011, 'restart');
-    await until(() => first.closed !== null);
+    // The server's close callback can precede the computer receiving the close.
+    // Enter the gap only once the computer reports that it is redialing.
+    await until(() => s.links.list()[0]?.state === 'waiting');
     const client = await connect(local); // still bound
     await until(() => s.daemon.conns.length === 2);
     const second = s.daemon.last();

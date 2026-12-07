@@ -30,13 +30,16 @@
  *   the change adds to the import set (existing or new) takes the right its
  *   direct route asserts; a file imported before and after takes only the
  *   section actions.
+ * - A file named as a config folder (`agents`, `skills`) takes that folder's
+ *   right. A file where the commit holds a folder, or where the change also
+ *   writes a file under it: 400 `config_path_invalid`.
  *
  * The volume store is covered by integration-config-change-apply.test.ts.
  */
 import { beforeAll, describe, expect, test } from 'bun:test';
 
 const { seedProject } = await import('./helpers/integration-fixtures');
-const { seedConfigWriters } = await import('./helpers/config-change-writers');
+const { seedConfigWriters, seedMemberWithout } = await import('./helpers/config-change-writers');
 const { useGitStoreFixtures, upstreamTip, upstreamFile, commitObject } = await import('../projects/config-source/__tests__/git-store-fixture');
 const { applyConfigChange, gitVersionView } = await import('../projects/config-source/apply-change');
 const { readManifestFromRepo } = await import('../projects/git');
@@ -75,14 +78,14 @@ const FAKE_PROVIDER_KEY = ['sk', 'ant', `api03-${'aB3dE5gH7jK9mN2pQ4sT6vW8yZ'.re
 
 let labels = 0;
 
-/** A git-served workspace (flag off) seeded with {@link SEED}, with the writers of `seedConfigWriters`. */
-async function workspace() {
+/** A git-served workspace (flag off) seeded with `seed` ({@link SEED}), with the writers of `seedConfigWriters`. */
+async function workspace(seed: Record<string, string> = SEED) {
   const { project_id: projectId, account_id: accountId } = await seedProject(`cvag-${++labels}`);
-  const f = await fixture({ seed: SEED, projectId });
+  const f = await fixture({ seed, projectId });
   // `metadata` with the flag off: the store choice reads no database. No `accountId`: the store uses the fixture's local credential as is.
   const project = { ...f.project, metadata: {} };
   const writers = await seedConfigWriters(projectId, accountId, 'cvag');
-  return { f, project, projectId, base: await upstreamTip(f), ...writers };
+  return { f, project, projectId, accountId, base: await upstreamTip(f), ...writers };
 }
 
 type W = Awaited<ReturnType<typeof workspace>>;
@@ -203,6 +206,40 @@ describe('paths on a git-served workspace', () => {
     const w = await workspace();
     const r = await apply(w, w.owner, change(w, { 'kortix.yaml': `imports: [':(top)memory']\n${MANIFEST}`, ':(top)memory/x.yaml': 'agents:\n  helper:\n    tools: "*"\n' }));
     expect(r).toMatchObject({ status: 'refused', http_status: 400, code: 'config_path_invalid', paths: [':(top)memory/x.yaml'] });
+    await pushedNothing(w);
+  });
+});
+
+describe('a config folder name, and a file over a folder, on git', () => {
+  /** A repo with root files named as two config folders, and no such folders. */
+  const FOLDER_NAMES = { 'kortix.yaml': MANIFEST, agents: 'A root file named agents.\n', skills: 'A root file named skills.\n', 'src/app.ts': 'export {};\n' };
+
+  test('the file `agents` takes project.agent.write and `skills` project.skill.write; a remove of `skills` also project.agent.write: 403 naming each, nothing pushed; the owner saves both', async () => {
+    const w = await workspace(FOLDER_NAMES);
+    const filesOnly = await seedMemberWithout(w.projectId, w.accountId, 'cvag', ['project.agent.write', 'project.skill.write']);
+    expect((await authorize(filesOnly, 'project.file.write', { type: 'project', id: w.projectId })).allowed).toBe(true);
+    expect(await apply(w, filesOnly, change(w, { agents: 'Edited.\n' }))).toMatchObject({ status: 'refused', http_status: 403, action: 'project.agent.write' });
+    expect(await apply(w, filesOnly, change(w, { skills: 'Edited.\n' }))).toMatchObject({ status: 'refused', http_status: 403, action: 'project.skill.write' });
+    expect((await authorize(w.filer, 'project.skill.write', { type: 'project', id: w.projectId })).allowed).toBe(true);
+    expect(await apply(w, w.filer, change(w, {}, { removes: ['skills'] }))).toMatchObject({ status: 'refused', http_status: 403, action: 'project.agent.write' });
+    await pushedNothing(w);
+    expect(await apply(w, w.owner, change(w, { agents: 'Edited.\n', skills: 'Edited.\n' }))).toMatchObject({ status: 'applied' });
+    expect(await upstreamFile(w.f, 'agents')).toBe('Edited.\n');
+  });
+
+  test('a file where the base holds a folder with files, or where the change also writes a file under it: 400 config_path_invalid naming it, nothing pushed', async () => {
+    const w = await workspace();
+    expect(await apply(w, w.owner, change(w, { agents: 'A file over the agents folder.\n' }))).toMatchObject({ status: 'refused', http_status: 400, code: 'config_path_invalid', paths: ['agents'] });
+    expect(await apply(w, w.owner, change(w, { 'skills/notes': 'A file over a skill folder.\n', 'agents/worker.md': 'Edited.\n' }))).toMatchObject({
+      http_status: 400,
+      code: 'config_path_invalid',
+      paths: ['skills/notes'],
+    });
+    expect(await apply(w, w.owner, change(w, { 'prompts/guide': 'One.\n', 'prompts/guide/more.md': 'Two.\n' }))).toMatchObject({
+      http_status: 400,
+      code: 'config_path_invalid',
+      paths: ['prompts/guide'],
+    });
     await pushedNothing(w);
   });
 });

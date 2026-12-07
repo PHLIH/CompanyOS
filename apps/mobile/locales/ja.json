@@ -1386,7 +1386,8 @@
     },
     "type": {
       "doc": "ドキュメント",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "ファイル"
     },
     "loadError": "アーティファクトを読み込めませんでした。",
     "retry": "再試行",
@@ -1425,7 +1426,9 @@
     "askAgent": "AI に聞く",
     "askAgentRemove": "{{title}} を外す",
     "askAgentLoadError": "「{{title}}」を添付できませんでした。タップして再試行するか、外してください。",
-    "askAgentLoading": "「{{title}}」はまだ添付中です。少し待ってからもう一度送信してください。"
+    "askAgentLoading": "「{{title}}」はまだ添付中です。少し待ってからもう一度送信してください。",
+    "download": "ダウンロード",
+    "fileNoPreview": "このデバイスで開くには、ファイルをダウンロードしてください。"
   },
   "library": {
     "title": "ライブラリ",

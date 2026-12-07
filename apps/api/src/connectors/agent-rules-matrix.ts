@@ -70,7 +70,7 @@ export interface ConnectorAgentReach {
 }
 
 /** Why an agent cannot call a connector. null: it can. */
-export type AgentCallBlocker = 'not_granted' | 'policy_set_missing' | 'no_account' | 'not_signed_in';
+type AgentCallBlocker = 'not_granted' | 'policy_set_missing' | 'no_account' | 'not_signed_in';
 
 /**
  * `GET …/connectors/{slug}/agents`: every agent, its grant and rule set, and

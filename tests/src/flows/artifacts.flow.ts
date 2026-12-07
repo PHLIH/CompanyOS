@@ -123,10 +123,12 @@ flow(
       volumeName = `kd-${drives[0]!.driveId.replace(/-/g, '').slice(0, 20)}`;
     });
 
-    await ctx.step('GET types → doc and html, each with a format and a starter', async () => {
+    await ctx.step('GET types → doc, html and file, each with a format; doc and html carry a starter, file (a binary document) none', async () => {
       const types = (await owner.get(TYPES, { params: p })).status(200).json<{ types: { type: string; starter: string; format: string }[] }>().types;
-      if (types.map((t) => t.type).sort().join() !== 'doc,html') throw new Error(JSON.stringify(types.map((t) => t.type)));
-      if (types.some((t) => !t.starter || !t.format)) throw new Error('a type lacks its starter or format');
+      if (types.map((t) => t.type).sort().join() !== 'doc,file,html') throw new Error(JSON.stringify(types.map((t) => t.type)));
+      if (types.some((t) => !t.format)) throw new Error('a type lacks its format');
+      const starters = types.filter((t) => t.starter).map((t) => t.type).sort().join();
+      if (starters !== 'doc,html') throw new Error(`types with a starter: ${starters}`);
     });
 
     await ctx.step('a publish without index.md or index.html → 400 missing_entry; a path with .. → 400 invalid_path', async () => {

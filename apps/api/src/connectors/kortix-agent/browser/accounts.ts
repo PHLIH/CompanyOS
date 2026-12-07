@@ -332,7 +332,7 @@ async function ensureBrowser(
   if (!bound) {
     // The lease that started this create ended (or changed hands) while Platinum was creating the browser:
     // binding it would hand another holder's lease a browser it never asked for. Charge it and delete it.
-    if (!run.closedAt) await meterBrowserOpened(run, connectionId, (await timesRequest)?.startedAt ?? null);
+    if (!run.closedAt) await meterBrowserOpened(run, connectionId, platinum.billedFrom(browser, (await timesRequest)?.startedAt ?? null));
     const usage = await platinum.getBrowser(browser.id).then((b) => b?.usage ?? null).catch(() => null);
     await platinum.deleteBrowser(browser.id);
     await closeRun(browser.id, 'stray', usage);
@@ -341,9 +341,9 @@ async function ensureBrowser(
   const updated = bound;
   // A run already closed (a concurrent cleanup recorded this browser as a stray and deleted it) was charged there.
   if (!run.closedAt) {
-    // Platinum bills from its sandbox's start, seconds (on a slow start, a minute) before the create answers.
+    // Platinum bills from the browser's hand-out (platinum.billedFrom), the instant the create answered with it.
     const times = await timesRequest;
-    await meterBrowserOpened(run, connectionId, times?.startedAt ?? null);
+    await meterBrowserOpened(run, connectionId, platinum.billedFrom(browser, times?.startedAt ?? null));
   }
   return { row: updated, browser };
 }
@@ -479,8 +479,9 @@ async function recordStrayRun(row: AccountRow, browser: platinum.PlatinumBrowser
     .limit(1);
   if (known) return;
   const times = browser.sandbox_id ? await platinum.getSandboxTimes(browser.sandbox_id) : null;
-  // A sandbox that never started is not billed by Platinum.
-  if (!times?.startedAt) return;
+  // A sandbox that never started, or a browser never handed out (a create that failed), is not billed by Platinum.
+  const from = platinum.billedFrom(browser, times?.startedAt ?? null);
+  if (!times?.startedAt || !from) return;
   const metadata = (browser as { metadata?: Record<string, unknown> }).metadata ?? {};
   const purpose: LeaseKind = metadata.kortix_purpose === 'connect' ? 'connect' : 'agent';
   const sessionId = typeof metadata.kortix_session === 'string' && metadata.kortix_session ? metadata.kortix_session : null;
@@ -493,11 +494,11 @@ async function recordStrayRun(row: AccountRow, browser: platinum.PlatinumBrowser
     purpose,
     platinumBrowserId: browser.id,
     platinumSandboxId: browser.sandbox_id ?? null,
-    openedAt: times.startedAt,
+    openedAt: from,
   });
   // A create that answered meanwhile recorded it first: that run carries its charge.
   if (!created) return;
-  await meterBrowserOpened(run, row.connectionId, times.startedAt);
+  await meterBrowserOpened(run, row.connectionId, from);
   if (times.stoppedAt && times.stoppedAt > times.startedAt && (times.state === 'stopped' || times.state === 'archived')) {
     await meterBrowserPaused(run.runId, times.stoppedAt);
   } else {
@@ -556,17 +557,18 @@ async function closeBrowser(row: AccountRow, reason: string, ifUnchanged = false
     const [now] = await db.select().from(browserAccounts).where(eq(browserAccounts.browserAccountId, row.browserAccountId)).limit(1);
     if (now && !browserStateMatches(row, now)) return now;
   }
-  if (row.platinumBrowserId) {
-    const browserId = row.platinumBrowserId;
-    const usage = await platinum.getBrowser(browserId).then((b) => b?.usage ?? null).catch(() => null);
-    await platinum.deleteBrowser(browserId);
-    await closeRun(browserId, reason, usage);
-  }
+  if (row.platinumBrowserId) await retireBrowserRun(row.platinumBrowserId, reason);
   // A create Platinum was still starting: find it by its tags and delete it too.
   if (row.pendingBrowserKey) await deleteStrayBrowsers(row, null);
   return ifUnchanged
     ? clearBrowserColumns(row)
     : updateAccount(row.browserAccountId, { platinumBrowserId: null, pendingBrowserKey: null, leaseKind: null, leaseHolder: null, leaseExpiresAt: null });
+}
+
+async function retireBrowserRun(browserId: string, reason: string): Promise<void> {
+  const usage = await platinum.getBrowser(browserId).then((b) => b?.usage ?? null).catch(() => null);
+  await platinum.deleteBrowser(browserId);
+  await closeRun(browserId, reason, usage);
 }
 
 /** Close the open run of `browserId` and its compute window. */
@@ -842,11 +844,8 @@ async function leaseOrBusy(projectId: string, connectionId: string, loaded: Acco
 
 async function retireStaleBrowser(row: AccountRow, previousKind: LeaseKind | null): Promise<AccountRow> {
   if (row.platinumBrowserId) {
-    const browserId = row.platinumBrowserId;
-    if (previousKind === 'agent' && row.platinumProfileId) await platinum.saveProfile(browserId, row.platinumProfileId).catch(() => null);
-    const usage = await platinum.getBrowser(browserId).then((b) => b?.usage ?? null).catch(() => null);
-    await platinum.deleteBrowser(browserId);
-    await closeRun(browserId, 'lease_ended', usage);
+    if (previousKind === 'agent' && row.platinumProfileId) await platinum.saveProfile(row.platinumBrowserId, row.platinumProfileId).catch(() => null);
+    await retireBrowserRun(row.platinumBrowserId, 'lease_ended');
   }
   if (row.pendingBrowserKey) await deleteStrayBrowsers(row, null);
   return updateAccount(row.browserAccountId, { platinumBrowserId: null, pendingBrowserKey: null });
@@ -1073,12 +1072,7 @@ export async function deleteBrowserAccount(input: {
 
 /** Delete everything the account holds in Platinum. Each step tolerates "already gone". */
 export async function destroyPlatinumSide(row: AccountRow, reason: string): Promise<void> {
-  if (row.platinumBrowserId) {
-    const browserId = row.platinumBrowserId;
-    const usage = await platinum.getBrowser(browserId).then((b) => b?.usage ?? null).catch(() => null);
-    await platinum.deleteBrowser(browserId);
-    await closeRun(browserId, reason, usage);
-  }
+  if (row.platinumBrowserId) await retireBrowserRun(row.platinumBrowserId, reason);
   await deleteStrayBrowsers(row, null);
   if (row.platinumProfileId) await platinum.deleteProfile(row.platinumProfileId);
   // The account's old project secret, if its credentials were never moved onto the row.

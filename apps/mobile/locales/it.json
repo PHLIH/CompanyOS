@@ -1391,7 +1391,8 @@
     },
     "type": {
       "doc": "Documento",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "File"
     },
     "loadError": "Impossibile caricare gli artefatti.",
     "retry": "Riprova",
@@ -1430,7 +1431,9 @@
     "askAgent": "Chiedi all’IA",
     "askAgentRemove": "Rimuovi {{title}}",
     "askAgentLoadError": "Impossibile allegare «{{title}}». Toccalo per riprovare o rimuovilo.",
-    "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo."
+    "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo.",
+    "download": "Scarica",
+    "fileNoPreview": "Scarica il file per aprirlo su questo dispositivo."
   },
   "library": {
     "title": "Libreria",

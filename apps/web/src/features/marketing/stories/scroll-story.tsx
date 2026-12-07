@@ -1,10 +1,12 @@
 'use client';
 
 import { cn } from '@kortix/ui';
-import type { CSSProperties, ReactNode, Ref } from 'react';
+import { type CSSProperties, type ReactNode, type Ref, useEffect, useRef } from 'react';
 
 import Link from '@/components/site-link';
+import { track } from '@/lib/track';
 
+import { STORY_PROGRESS_EVENT, type StoryProgressDetail } from './engine/scroll-story';
 import { storyPrivacy, type StorySlug } from './registry';
 import { StoryActions, StoryBar, type StoryLead } from './story-chrome';
 
@@ -72,8 +74,22 @@ export function ScrollStory({
   className?: string;
   children: ReactNode;
 }) {
+  // The engine marks 25, 50, 75 and 100 percent on the section; it bubbles here.
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const report = (e: Event) => {
+      const { percent } = (e as CustomEvent<StoryProgressDetail>).detail;
+      track('story_progress', { story: slug, percent });
+    };
+    el.addEventListener(STORY_PROGRESS_EVENT, report);
+    return () => el.removeEventListener(STORY_PROGRESS_EVENT, report);
+  }, [slug]);
+
   return (
     <div
+      ref={frame}
       className={cn(theme === 'dark' && 'dark')}
       data-theme-preview={theme === 'light' ? 'pure-light' : undefined}
     >

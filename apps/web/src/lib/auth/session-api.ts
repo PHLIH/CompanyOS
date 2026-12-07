@@ -4,6 +4,8 @@
  * (CASA ASVS 2.3.2); the browser receives only the public part of the session
  * and hands it to the in-memory browser session (`browser-session.ts`).
  */
+import { AUTH_UNEXPECTED_MESSAGE } from './submit-auth';
+
 import {
   adoptBrowserSession,
   clearBrowserSession,
@@ -124,7 +126,7 @@ export async function endServerSession(scope: 'global' | 'local'): Promise<EndSe
     };
   }
   if (!response.ok) {
-    return { error: { name: 'AuthApiError', message: `Sign-out answered ${response.status}`, status: response.status } };
+    return { error: { name: 'AuthApiError', message: response.statusText || AUTH_UNEXPECTED_MESSAGE, status: response.status } };
   }
   clearBrowserSession();
   const body = (await response.json().catch(() => null)) as EndSessionResult | null;

@@ -3432,6 +3432,11 @@
         "title": "Ovaj link je nepotpun",
         "description": "Zatražite novi imejl sa stranice za prijavu."
       }
+    },
+    "routeErrors": {
+      "crossSite": "Zahtev sa drugog sajta je odbijen",
+      "invalidRequest": "Nevažeći zahtev",
+      "missingSession": "Nema sesije nakon verifikacije"
     }
   },
   "onboarding": {
@@ -22522,8 +22527,8 @@
       },
       "channels": {
         "name": "Канали",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord, имејл и телефон и даље раде. Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД.",
-        "open": "Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, имејл, телефон и iMessage и даље раде. Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД. Kortix Bot преко iMessage-а такође ради у САД.",
+        "open": "Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД. Kortix Bot преко iMessage-а такође ради у САД."
       },
       "web_search": {
         "name": "Претрага веба",
@@ -25913,7 +25918,8 @@
     "title": "Артефакти",
     "type": {
       "doc": "Документ",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Datoteka"
     },
     "scope": {
       "all": "Сви",
@@ -25942,7 +25948,6 @@
     "actions": "Радње",
     "actionsFor": "Радње за {name}",
     "openNewTab": "Отвори у новом језичку",
-    "downloadOriginal": "Преузми оригинал",
     "downloadFailed": "„{title}“ није могао да се преузме. Покушај поново.",
     "pin": "Закачи",
     "unpin": "Откачи",
@@ -26073,7 +26078,19 @@
     "linkCopyFailed": "Веза није могла да се копира. Изаберите је у пољу и копирајте.",
     "shareDropsPeople": "{count, plural, one {Чувањем се уклања # особа коју сте додали. Само Приватно чува листу особа.} few {Чувањем се уклањају # особе које сте додали. Само Приватно чува листу особа.} other {Чувањем се уклања # особа које сте додали. Само Приватно чува листу особа.}}",
     "askAgentHistoryError": "Ранији разговори нису могли да се учитају.",
-    "embedUnavailable": "Ова веза нема преглед, па остаје веза."
+    "embedUnavailable": "Ова веза нема преглед, па остаје веза.",
+    "download": "Preuzmi",
+    "downloadAs": {
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (.pdf)",
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)",
+      "docx": "Word (.docx)",
+      "md": "Markdown (.md)",
+      "html": "HTML stranica (.html)"
+    },
+    "downloadZip": "Sve datoteke (.zip)",
+    "downloadPreparing": "Priprema preuzimanja…"
   },
   "emailConnect": {
     "homeTitle": "Gde je sanduče",
@@ -27887,6 +27904,7 @@
         "general": "Opšte",
         "branding": "Брендирање",
         "git": "Git",
+        "versions": "Верзије",
         "sandbox": "Сандбокс",
         "featureFlags": "Експерименталне функције",
         "apiKeys": "API кључеви",
@@ -28818,32 +28836,32 @@
       "pitchDeck": {
         "title": "Prezentacija za investitore",
         "description": "Problem, proizvod, rast i zahtev, u deset slajdova",
-        "prompt": "Napravi prezentaciju koja predstavlja našu kompaniju u deset slajdova: problem, naš proizvod, kako radi, rast, tržište, tim i zahtev. Koristi stvarne činjenice iz Files gde postoje. Objavi je kao artefakt."
+        "prompt": "Napravi prezentaciju koja predstavlja našu kompaniju u deset slajdova: problem, naš proizvod, kako radi, rast, tržište, tim i zahtev. Koristi stvarne činjenice iz Files gde postoje. Predaj je u Biblioteku kao PowerPoint datoteku sa PDF kopijom."
       },
       "quarterlyReview": {
         "title": "Kvartalni pregled",
         "description": "Rezultati u odnosu na ciljeve, sa grafikonima i planom za sledeći kvartal",
-        "prompt": "Napravi prezentaciju za naš kvartalni pregled: rezultate po svakom cilju sa grafikonom, šta je prošlo dobro, šta nije i plan za sledeći kvartal. Koristi stvarne brojeve iz Files ili naših povezanih alata. Objavi je kao artefakt."
+        "prompt": "Napravi prezentaciju za naš kvartalni pregled: rezultate po svakom cilju sa grafikonom, šta je prošlo dobro, šta nije i plan za sledeći kvartal. Koristi stvarne brojeve iz Files ili naših povezanih alata. Predaj je u Biblioteku kao PowerPoint datoteku sa PDF kopijom."
       },
       "productLaunch": {
         "title": "Lansiranje proizvoda",
         "description": "Šta izlazi, za koga je i kako to najavljujemo",
-        "prompt": "Napravi prezentaciju za lansiranje proizvoda: šta izlazi, za koga je, koji problem rešava, plan demonstracije, cenu i plan najave. Objavi je kao artefakt."
+        "prompt": "Napravi prezentaciju za lansiranje proizvoda: šta izlazi, za koga je, koji problem rešava, plan demonstracije, cenu i plan najave. Predaj je u Biblioteku kao PowerPoint datoteku sa PDF kopijom."
       },
       "budget": {
         "title": "Budžet",
         "description": "Planirani i stvarni troškovi po kategoriji, sa zbirovima",
-        "prompt": "Napravi tabelu za naš budžet: jedan red po kategoriji sa planiranim troškom, stvarnim troškom i razlikom, kolone po mesecima i red sa zbirovima. Objavi je kao artefakt."
+        "prompt": "Napravi tabelu za naš budžet: jedan red po kategoriji sa planiranim troškom, stvarnim troškom i razlikom, kolone po mesecima i red sa zbirovima. Predaj je u Biblioteku kao Excel datoteku."
       },
       "salesPipeline": {
         "title": "Prodajni levak",
         "description": "Poslovi po fazi sa vrednošću, nosiocem i sledećim korakom",
-        "prompt": "Napravi tabelu za naš prodajni levak: jedan red po poslu sa kompanijom, fazom, vrednošću, nosiocem, sledećim korakom i datumom zatvaranja, sortirano po fazi. Koristi poslove iz našeg povezanog CRM-a ako postoji. Objavi je kao artefakt."
+        "prompt": "Napravi tabelu za naš prodajni levak: jedan red po poslu sa kompanijom, fazom, vrednošću, nosiocem, sledećim korakom i datumom zatvaranja, sortirano po fazi. Koristi poslove iz našeg povezanog CRM-a ako postoji. Predaj je u Biblioteku kao Excel datoteku."
       },
       "contentCalendar": {
         "title": "Kalendar sadržaja",
         "description": "Objave po datumu, kanalu i nosiocu za mesec",
-        "prompt": "Napravi tabelu za kalendar sadržaja za sledeći mesec: jedan red po objavi sa datumom, kanalom, temom, nosiocem i statusom. Objavi je kao artefakt."
+        "prompt": "Napravi tabelu za kalendar sadržaja za sledeći mesec: jedan red po objavi sa datumom, kanalom, temom, nosiocem i statusom. Predaj je u Biblioteku kao Excel datoteku."
       },
       "projectBrief": {
         "title": "Opis projekta",
@@ -29040,8 +29058,8 @@
       "intro": {
         "hello": "Zdravo, ja sam {name}.",
         "ask": "Na čemu da radim prvo?",
-        "putToWork": "Zaposli ovog bota",
-        "ownTitle": "Napiši svoj…",
+        "putToWork": "Zaposli {name}",
+        "ownTitle": "Napiši svoj",
         "ownHint": "Napiši šta ti treba u polje za poruku"
       },
       "examples": {
@@ -29063,7 +29081,8 @@
       "unarchive": "Vrati iz arhive",
       "unarchiveFailed": "Bot nije mogao da se vrati iz arhive",
       "rememberThis": "Запамти ово",
-      "remembered": "Сачувано у меморији",
+      "rememberedShared": "Сачувано у заједничкој меморији. Сви који користе {name} то виде.",
+      "rememberedMine": "Сачувано у вашој меморији. Само ви то видите.",
       "rememberFailed": "Није могуће сачувати у меморији",
       "sendFailed": "Poruka nije poslata",
       "reply": "Одговори",
@@ -29080,7 +29099,6 @@
       "discard": "Odbaci",
       "save": "Sačuvaj",
       "saveFailed": "Bot nije sačuvan",
-      "editDetails": "Измени детаље",
       "browser": "Pregledač",
       "files": "Datoteke",
       "terminal": "Terminal"
@@ -29094,7 +29112,6 @@
     },
     "inbox": {
       "emptyTitle": "Ништа вас не чека",
-      "emptyDescription": "{name} pita ovde kada mu treba odluka.",
       "loadFailed": "Zahtevi nisu učitani",
       "kind": {
         "decision": "Одлука",
@@ -29102,7 +29119,7 @@
         "permission": "Дозвола",
         "report": "Извештај"
       },
-      "recommended": "Preporučeno: {option}",
+      "recommended": "{option} (preporučeno)",
       "openLink": "Отвори везу",
       "answerLabel": "Ваш одговор",
       "markRead": "Означи као прочитано",
@@ -29124,7 +29141,6 @@
       "memoryMine": "Samo ti",
       "channels": "Канали",
       "addChannel": "Додај у канал",
-      "noChannels": "Још није ни у једном каналу.",
       "noChannelsToAdd": "Нема других канала",
       "channelsLoadFailed": "Није могуће учитати канале.",
       "remove": "Уклони",
@@ -29133,6 +29149,7 @@
       "channelRemoved": "Уклоњен из #{channel}",
       "channelAddFailed": "Није могуће додати бота у #{channel}",
       "channelRemoveFailed": "Није могуће уклонити бота из #{channel}",
+      "undo": "Opozovi",
       "archiveLabel": "Архивирај бота",
       "archiveButton": "Архивирај…",
       "archive": "Архивирај",
@@ -29167,17 +29184,53 @@
       "bot": "Bot",
       "people": "Osobe",
       "invitePeople": "Pozovi osobe",
+      "editPeople": "Uredi osobe",
       "inviteDescription": "Ćaskaju sa {name} u istom četu i vide svaku poruku.",
       "peopleEveryone": "Svi u radnom prostoru",
+      "everyoneOffTitle": "Isključiti pristup za sve?",
+      "everyoneOffDescription": "Pristup zadržavaju samo pozvane osobe.",
+      "everyoneOffConfirm": "Isključi",
       "peopleOwner": "Vlasnik",
       "peopleMember": "Član",
       "peopleGroup": "Grupa",
       "peopleLoadFailed": "Nije moguće učitati osobe.",
       "peopleRemoveFailed": "Nije moguće ukloniti {name}",
+      "peopleRemoved": "{name} je uklonjen",
       "peopleSaveFailed": "Nije moguće sačuvati osobe",
       "peopleSaved": "Osobe sačuvane",
-      "peopleSave": "Sačuvaj",
-      "peopleCancel": "Otkaži"
+      "peopleAdd": "Dodaj {count}",
+      "peopleSaveChanges": "Sačuvaj izmene",
+      "peopleCancel": "Otkaži",
+      "imessageThisDevice": "Podesite na ovom uređaju",
+      "imessageThisDeviceHint": "Otvara Poruke sa već upisanim kodom. Pošaljite poruku da biste se povezali.",
+      "imessageOpenMessages": "Otvori Poruke",
+      "imessageIphone": "Podesite na svom iPhone-u",
+      "imessageIphoneHint": "Skenirajte QR kod kamerom iPhone-a, pa pošaljite poruku.",
+      "imessageShowQr": "Prikaži QR kod",
+      "imessageHideQr": "Sakrij QR kod",
+      "imessageQrLabel": "QR kod koji otvara Poruke za povezivanje sa botom {name}",
+      "imessageManual": "Pošaljite „{text}“. Sa novog broja dovoljan je samo kod.",
+      "imessageNewCode": "Dobij novi kod",
+      "imessagePairFailed": "Nije moguće napraviti kod.",
+      "imessageNumbers": "Povezani brojevi",
+      "imessageNumbersEmpty": "Brojevi koje povežete pojaviće se ovde.",
+      "imessageNumbersLoadFailed": "Nije moguće učitati povezane brojeve.",
+      "imessageConnectedOn": "Povezano {date}",
+      "imessageLastText": "Poslednja poruka {date}",
+      "imessageDisconnect": "Prekini vezu",
+      "imessageDisconnectLabel": "Prekini vezu za {handle}",
+      "imessageRemoved": "Veza za {handle} je prekinuta",
+      "imessageRemoveFailed": "Nije moguće prekinuti vezu za {handle}",
+      "imessageUnavailable": "iMessage nije dostupan u ovom radnom prostoru.",
+      "imessageConnect": "Poveži telefon",
+      "imessageCode": "Kod",
+      "imessageTextTo": "Pošaljite na",
+      "imessageCopyMessage": "Kopiraj poruku",
+      "imessageCopyLine": "Kopiraj broj",
+      "imessageExpiresIn": "Ističe za {minutes} min",
+      "imessageConnected": "{handle} je povezan. Pišite {name} bilo kada.",
+      "imessageDisconnectTitle": "Prekinuti vezu sa {handle}?",
+      "imessageDisconnectDescription": "{name} prestaje da odgovara na poruke sa ovog broja."
     },
     "startFromTemplate": "Или почните од шаблона",
     "rail": {
@@ -29187,7 +29240,7 @@
       "search": "Pretraži botove",
       "noMatch": "Nijedan bot se ne poklapa",
       "empty": "Još nema botova",
-      "loadFailed": "Botovi se nisu učitali",
+      "loadFailed": "Није могуће учитати ботове",
       "archived": "Arhivirani",
       "allBots": "Svi botovi",
       "moreOptions": "Još opcija",
@@ -29197,7 +29250,7 @@
       "emptyTitle": "Tvoj prvi bot",
       "emptyDescription": "Bot radi u pozadini i donosi ti rezultat.",
       "templates": "Počni od šablona",
-      "loadFailed": "Botovi se nisu učitali",
+      "loadFailed": "Није могуће учитати ботове",
       "loadFailedDescription": "Botovi nastavljaju da rade u pozadini.",
       "groups": {
         "needsYou": "Čeka te",
@@ -29211,7 +29264,7 @@
       "settings": "Podešavanja",
       "needsYou": "Treba te",
       "archived": "Arhivirano",
-      "editDetails": "Измени детаље"
+      "textFromPhone": "Piši sa telefona"
     },
     "work": {
       "emptyTitle": "Još nema posla",
@@ -29251,9 +29304,6 @@
       "descriptionLabel": "Опис",
       "descriptionPlaceholder": "Šta ovaj bot radi, u jednom redu",
       "nameRequired": "Ime je obavezno",
-      "title": "Измени детаље",
-      "cancel": "Откажи",
-      "save": "Sačuvaj",
       "failed": "Bot nije sačuvan"
     },
     "media": {
@@ -29281,13 +29331,14 @@
       "channelsEmptyDescription": "Dodaj {name} u kanal da bi tamo radio sa njegovim članovima.",
       "everyoneHint": "Svi u ovom radnom prostoru mogu da koriste {name} i pišu u njegovom četu.",
       "agentRowHint": "Njegova podešavanja određuju koje aplikacije ovaj bot može da koristi.",
-      "memoryEmptyTitle": "Memorija je još prazna",
       "memoryEmptyShared": "{name} ovde čuva ono što nauči dok radi.",
       "memoryEmptyMine": "Ovde se prikazuje šta {name} pamti o tebi.",
       "memoryPages": "Stranice memorije",
       "memoryUpdated": "Ažurirano {time}",
       "discardTitle": "Odbaciti izmene?",
-      "discardDescription": "Tvoje izmene uputstava nisu sačuvane."
+      "discardDescription": "Tvoje izmene uputstava nisu sačuvane.",
+      "navImessage": "iMessage",
+      "imessageSubtitle": "Pišite botu {name} sa telefona. Odgovori stižu u istu prepisku."
     },
     "meter": {
       "title": "Veličina razgovora",
@@ -29312,20 +29363,20 @@
       "all": "Сви",
       "featured": "Издвојено",
       "allTemplates": "Сви шаблони",
-      "create": "Направи",
+      "create": "Користи шаблон",
       "createFrom": "Направи бот од шаблона {name}"
     },
     "tasks": {
-      "working": "U toku · {time}",
-      "done": "Gotovo · {time}",
-      "failed": "Neuspešno · {time}",
-      "viewWork": "Pogledaj rad",
-      "bar": "{count, plural, one {Radi na # zadatku} few {Radi na # zadatka} other {Radi na # zadataka}}",
-      "more": "{count, plural, one {+# još} few {+# još} other {+# još}}",
-      "allFiles": "{count, plural, other {Prikaži svih # datoteka}}",
-      "fewerFiles": "Prikaži manje",
       "app": "Aplikacija uživo",
-      "appPort": "Radi na portu {port}"
+      "appPort": "Radi na portu {port}",
+      "subagents": "{count, plural, one {# подагент ради} few {# подагента раде} other {# подагената ради}}",
+      "stepsLabel": "План, урађено {done} од {total} корака",
+      "step": {
+        "done": "Урађено",
+        "now": "У току",
+        "todo": "Треба урадити",
+        "stopped": "Заустављено овде"
+      }
     }
   },
   "gitHosting": {
@@ -29368,6 +29419,99 @@
     "connectRowTitle": "Poveži postojeći repozitorijum",
     "connectRowDescription": "Usmeri ovaj radni prostor na GitHub repozitorijum koji već imaš. Potrebna mu je datoteka manifesta u korenu.",
     "connectAction": "Poveži"
+  },
+  "configExport": {
+    "title": "Git извоз",
+    "description": "Свака сачувана верзија конфигурације постаје један commit у овом репозиторијуму.",
+    "statusLabel": "Статус",
+    "status": {
+      "upToDate": "Ажурно",
+      "queued": "На чекању",
+      "paused": "Паузирано",
+      "retrying": "Нови покушај",
+      "failed": "Неуспешно",
+      "noRepository": "Нема репозиторијума",
+      "noVersions": "Нема верзија",
+      "archived": "Архивирано"
+    },
+    "detail": {
+      "upToDate": "Најновија верзија је commit <code>{commit}</code> на <code>{branch}</code>.",
+      "upToDateNoCommit": "Свака сачувана верзија је извезена.",
+      "pathSkipped": "Путање које git не може да сачува су изостављене.",
+      "queued": "Најновија верзија се извози при следећем покретању.",
+      "paused": "Нове верзије се чувају, али се не извозе.",
+      "retryingAt": "{reason} Следећи покушај је у {time}.",
+      "retrying": "{reason} Нови покушај следи при следећем покретању.",
+      "noRepository": "Повежи репозиторијум за извоз верзија.",
+      "noVersions": "Ништа се не извози док се не сачува прва измена.",
+      "archived": "Архивирани workspace ништа не извози."
+    },
+    "reason": {
+      "auth": "Репозиторијум је одбио Kortix приступне податке.",
+      "rejected": "Репозиторијум је одбио commit.",
+      "tooLarge": "Најновија верзија је превелика за извоз.",
+      "other": "Извоз се зауставио због грешке."
+    },
+    "runLabel": "Извези најновију верзију",
+    "runDescription": "Одмах покреће следећи извоз.",
+    "runAction": "Извези сада",
+    "runQueued": "Извоз заказан",
+    "runNothing": "Нема шта да се извезе",
+    "runFailed": "Извоз није могао да се покрене",
+    "pauseLabel": "Извози нове верзије",
+    "pauseDescription": "Када је искључено, верзије се и даље чувају, а репозиторијум остаје повезан.",
+    "pausedToast": "Извоз паузиран",
+    "resumedToast": "Извоз настављен",
+    "pauseFailed": "Извоз није могао да се паузира",
+    "resumeFailed": "Извоз није могао да се настави"
+  },
+  "configVersions": {
+    "title": "Верзије",
+    "description": "Свака измена конфигурације: ко ју је направио, зашто и које датотеке је променила.",
+    "gitTitle": "Овде нема верзија",
+    "gitDescription": "Овај workspace држи конфигурацију у git-у. Њена историја су commit-ови репозиторијума.",
+    "errorTitle": "Верзије нису могле да се учитају",
+    "errorDescription": "Агенти и даље читају тренутну конфигурацију.",
+    "tryAgain": "Покушај поново",
+    "heldTitle": "Чека особу",
+    "heldDescription": "Измене агента које особа мора да одобри.",
+    "heldReview": "Прегледај",
+    "heldAutomerge": "Агент не сме сам да примени измене конфигурације.",
+    "historyTitle": "Све верзије",
+    "showMore": "Прикажи још",
+    "current": "Тренутна",
+    "noMessage": "Нема поруке",
+    "loadingTitle": "Верзија",
+    "detailErrorTitle": "Ова верзија није могла да се учита",
+    "detailErrorDescription": "Сама верзија је непромењена.",
+    "filesChanged": "{count, plural, one {# датотека промењена} few {# датотеке промењене} other {# датотека промењено}}",
+    "status": {
+      "added": "Додато",
+      "removed": "Уклоњено",
+      "changed": "Промењено"
+    },
+    "restoreFile": "Врати датотеку",
+    "restoreFileNamed": "Врати {path}",
+    "noPreviewBinary": "Нема прегледа: бинарна датотека.",
+    "noPreviewLarge": "Нема прегледа: измена је превелика.",
+    "close": "Затвори",
+    "revertVersion": "Поништи верзију",
+    "restoreVersion": "Врати верзију",
+    "revertTitle": "Поништити ову верзију?",
+    "revertDescription": "Њене измене се поништавају на тренутној конфигурацији, као једна нова верзија. Свака верзија остаје на листи.",
+    "revertConfirm": "Поништи",
+    "restoreFileTitle": "Вратити ову датотеку?",
+    "restoreFileDescription": "{path} се враћа на ову верзију, као једна нова верзија. Свака верзија остаје на листи.",
+    "restoreTitle": "Вратити ову верзију?",
+    "restoreDescription": "Конфигурација се враћа на ову верзију, као једна нова верзија. Свака верзија остаје на листи.",
+    "restoreConfirm": "Врати",
+    "heldToast": "Чека особу",
+    "noopToast": "Ништа се није променило",
+    "revertedToast": "Верзија поништена",
+    "fileRestoredToast": "Датотека враћена",
+    "restoredToast": "Верзија враћена",
+    "revertFailed": "Верзија није могла да се поништи",
+    "restoreFailed": "Верзија није могла да се врати"
   },
   "connectorEvents": {
     "intro": "Događaji koje ovaj konektor emituje. Okidač može da pokrene agenta ili aplikaciju na bilo kom od njih.",

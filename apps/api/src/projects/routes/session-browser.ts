@@ -493,7 +493,8 @@ export function registerSessionBrowserRoutes(): void {
       path: '/{workspaceId}/browser-defaults',
       operationId: 'browser_defaults.set',
       'x-kortix-action': 'project.settings.write',
-      'x-kortix-exposure': 'agent',
+      // People only: the handler refuses every session token, so an agent's call held for approval could never run.
+      'x-kortix-exposure': 'human',
       tags: ['projects'],
       summary: 'Set the workspace’s Agent browser defaults',
       description:

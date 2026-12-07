@@ -240,6 +240,7 @@ export const TIERS: readonly CommandTier[] = [
             args: '<query>',
             blurb: "Search the workspace's Files by name and text, beyond your session's mounts",
           },
+          { name: 'config', args: '<subcommand>', blurb: 'Pull, edit and push the config (kortix.yaml, agents, skills) as files' },
           { name: 'cr', args: '<subcommand>', blurb: 'Open, review, merge change requests' },
           {
             name: 'review',

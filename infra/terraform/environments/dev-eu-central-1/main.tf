@@ -198,7 +198,7 @@ module "api" {
   task_memory                = 4096
   desired_count              = var.api_task_count
   min_capacity               = var.api_task_count
-  max_capacity               = 6
+  max_capacity               = 2 # the dev DB pooler's 50 clients: DEV_API_MAX_TASKS in apps/api/src/shared/database-capacity.ts
   use_fargate_spot           = true
   requests_per_target_target = 600
   tags                       = local.tags

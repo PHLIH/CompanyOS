@@ -16,6 +16,7 @@ import { genuiToMarkdown } from '@kortix/sdk/genui';
 import { and, eq } from 'drizzle-orm';
 import { type TeamsFormSpec, buildFormCard } from '../../channels/teams/cards';
 import { notifySessionChannel, settleSessionChat } from '../../channels/core/session-notice';
+import { notifyTurnAnswer } from '../../channels/core/turn-answer';
 import {
   relayTurnAnswerDetailed,
   relayTurnEnd,
@@ -593,6 +594,25 @@ async function publishTurnEnd(
     promoted: promotedPromptId !== null,
   });
   if (settlement) trackDetached(settleSessionChat(sessionId, settlement));
+  // A Bot chat answered by text (iMessage): the channel finds who waits for
+  // this answer (channels/core/turn-answer.ts). Only a top-level turn that
+  // ended. A prompt delivered into this turn gets its answer even when a
+  // queued prompt is promoted next; the promoted prompt itself has not run
+  // yet, so it is named and its answer waits for its own turn end.
+  if (relayEnd && !childSession && turnEndWorkDue(turnCompletion)) {
+    trackDetached(
+      notifyTurnAnswer({
+        projectId,
+        sessionId,
+        status,
+        aborted: status === 'error' && Boolean(errorInfo?.name && ABORT_END_ERROR_NAMES.includes(errorInfo.name)),
+        finalText,
+        turnMessageId,
+        errorMessage: errorInfo?.message ?? null,
+        promotedPromptKey: promotedPromptId,
+      }),
+    );
+  }
   return c.json({
     ok,
     turn_completion: {

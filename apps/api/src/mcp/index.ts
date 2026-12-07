@@ -934,7 +934,7 @@ async function listProjectsTool(ctx: ToolContext, _input: Record<string, unknown
     // One account per workspace: the workspace name is the account's.
     account: p.name ?? p.account_id,
     account_id: p.account_id,
-    repository: p.repo_url ?? null,
+    repository: p.repo_url || null,
     default_branch: p.default_branch ?? null,
     role: p.effective_project_role ?? null,
   }));

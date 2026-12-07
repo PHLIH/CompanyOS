@@ -141,6 +141,13 @@ export interface SandboxReaperDependencies {
   }) => Promise<unknown>;
   /** The session's chat clears what it showed while the agent worked (channels/core/session-notice.ts). Never throws. */
   settleSessionChat?: (sessionId: string, outcome: 'failed') => Promise<void>;
+  /**
+   * The turn closed without its end reaching the API: a channel that answers
+   * by text (iMessage) hears an error instead of waiting forever
+   * (channels/core/turn-answer.ts). `promotedPromptKey`: the queued prompt
+   * promoted next, which has not run. Never throws.
+   */
+  notifyTurnAbandoned?: (sessionId: string, promotedPromptKey: string | null) => Promise<void>;
 }
 
 const DEFAULT_REAPER_DEPENDENCIES: SandboxReaperDependencies = {
@@ -163,6 +170,18 @@ const DEFAULT_REAPER_DEPENDENCIES: SandboxReaperDependencies = {
   settleSessionChat: async (sessionId, outcome) => {
     const { settleSessionChat } = await import('../../channels/core/session-notice');
     await settleSessionChat(sessionId, outcome);
+  },
+  notifyTurnAbandoned: async (sessionId, promotedPromptKey) => {
+    const { notifyTurnAnswer } = await import('../../channels/core/turn-answer');
+    await notifyTurnAnswer({
+      projectId: null,
+      sessionId,
+      status: 'error',
+      aborted: false,
+      turnMessageId: null,
+      errorMessage: 'The turn ended without reporting its end.',
+      promotedPromptKey,
+    });
   },
 };
 
@@ -246,6 +265,7 @@ async function releaseQueuedPromptAfterTerminalTurn(
       // relay proved the reply reached the chat.
       void dependencies.settleSessionChat?.(row.sessionId, 'failed').catch(() => undefined);
     }
+    void dependencies.notifyTurnAbandoned?.(row.sessionId, promotedPromptId).catch(() => undefined);
     if (promotedPromptId) {
       void dependencies
         .drainSessionLifecycleQueue({ idempotencyKey: promotedPromptId, coalesce: false })

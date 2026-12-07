@@ -29,6 +29,7 @@ import { startAuditReconciliationWorker, stopAuditReconciliationWorker } from '.
 import { startAuditWebhookWorker, stopAuditWebhookWorker } from './audit-webhook';
 import { startBillingRotation, stopBillingRotation } from './billing-rotation';
 import { startBotRunsJob, stopBotRunsJob } from './bot-runs';
+import { startBotImessageCleanup, stopBotImessageCleanup } from './bot-imessage-cleanup';
 import { startCaptureWorkers, stopCaptureWorkers } from './capture';
 import { startCaptureHealthWorker, stopCaptureHealthWorker } from './capture-health';
 import { startChangeRequestExpirySweeper, stopChangeRequestExpirySweeper } from './change-request-expiry';
@@ -55,6 +56,7 @@ import { startSessionModelFallbackWorker, stopSessionModelFallbackWorker } from 
 import { startSpaceWatcher, stopSpaceWatcher } from './space-watcher';
 import { startSpaceMemoryJob, stopSpaceMemoryJob } from './space-memory';
 import { startGoalReconciler, stopGoalReconciler } from './goal-reconciler';
+import { startConfigGitExport, stopConfigGitExport } from './config-git-export';
 import { startEvalRunner, stopEvalRunner } from './eval-runner';
 import { startWorkspaceCacheBuilder, stopWorkspaceCacheBuilder } from './workspace-cache-builder';
 import { startSlackTurnGc, stopSlackTurnGc } from './slack-turn-gc';
@@ -154,9 +156,14 @@ export const JOBS: readonly Job[] = [
   { ticks: { 'space-memory': 15 * MIN }, start: startSpaceMemoryJob, stop: stopSpaceMemoryJob },
   // Bots (flag `kortix_bot`): settle child, channel and schedule runs whose session ended without a notice, 500 per tick.
   { ticks: { 'bot-runs': 30 * MIN }, start: startBotRunsJob, stop: stopBotRunsJob },
+  // Bots over iMessage (flag `kortix_bot`, with a configured provider): answers failed prompts every minute; spent pairing codes and throttle rows hourly, 1000 per table.
+  { ticks: { 'bot-imessage-cleanup': 10 * MIN }, start: startBotImessageCleanup, stop: stopBotImessageCleanup },
   // Goals (flag `goals`): finishes partial creates, repairs heartbeats, flags lost owners and stalled verifications.
   { ticks: { 'goal-reconciler': 10 * MIN }, start: startGoalReconciler, stop: stopGoalReconciler },
   { ticks: { 'eval-runner': 10 * MIN }, start: startEvalRunner, stop: stopEvalRunner },
+  // Config volumes (flag `config_volume`): each version becomes one git commit. Every 20 s, 10 projects × 20 versions per tick.
+  // Stale limit: 20 s between ticks + a tick of up to 10 projects' fetch, reads and push, with margin.
+  { ticks: { 'config-git-export': 15 * MIN }, start: startConfigGitExport, stop: stopConfigGitExport },
   // Workspace cache (flag `platinum_cache`): each project's daily rebuild by its recorded builder.
   { ticks: { 'workspace-cache-builder': 20 * MIN }, start: startWorkspaceCacheBuilder, stop: stopWorkspaceCacheBuilder },
   // Idle sessions off a fallback model once their own model serves again.

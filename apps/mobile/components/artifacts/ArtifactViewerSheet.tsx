@@ -36,7 +36,9 @@ import { KortixBottomSheetModal } from '@/components/kortix/sheet';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { artifactHttpErrorAction } from '@/lib/artifacts/artifacts';
+import { artifactDownloadUrl, artifactHttpErrorAction } from '@/lib/artifacts/artifacts';
+import { openLink } from '@/lib/utils/open-link';
+import { resolveLocalUrl } from '@/lib/utils/resolve-local-url';
 import { haptics } from '@/lib/haptics';
 import { DotsThreeIcon } from '@/lib/icons';
 import { THEME } from '@/lib/utils/theme';
@@ -251,6 +253,17 @@ function ArtifactBody({
       <View className="flex-1 items-center justify-center" style={{ backgroundColor: background }}>
         <KortixLoader />
       </View>
+    );
+  }
+  // iOS's WebView draws a .pptx, .xlsx, .docx or .pdf itself; Android's draws none of them.
+  const download = query.data ? artifactDownloadUrl({ ...query.data, view_url: viewUrl }) : null;
+  if (Platform.OS === 'android' && download) {
+    return (
+      <ViewerStatus
+        title={t('artifacts.fileNoPreview')}
+        retryLabel={t('artifacts.download')}
+        onRetry={() => void openLink(resolveLocalUrl(download)).catch(() => setPageError(true))}
+      />
     );
   }
   return (

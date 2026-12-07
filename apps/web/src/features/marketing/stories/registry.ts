@@ -17,8 +17,15 @@ export type Story = {
   metaTitle: string;
   /** The meta description: 155 characters or fewer. */
   description: string;
-  /** The index card's one line: the premise, not the pitch. */
-  logline: string;
+  /** Who the story is for: the index card's first line ("For developers"). */
+  audience: string;
+  /**
+   * What the story explains, in plain words: the index card's text. Direct, not
+   * poetic: what Kortix does and how. Its capability sentences follow claims.md.
+   */
+  summary: string;
+  /** The parts of Kortix the story shows, in story order: the card's last line. */
+  shows: readonly string[];
 };
 
 export const STORIES = [
@@ -28,7 +35,10 @@ export const STORIES = [
     metaTitle: 'Tonight, go home: a short story about AI agents',
     description:
       'Hand it an outcome, AI agents run it 24/7. A short story about one evening at the office, lived twice.',
-    logline: '11:48 p.m. One window is still lit. Then the evening runs again, differently.',
+    audience: 'For anyone who stays late',
+    summary:
+      'Hand Kortix an outcome before you leave. AI agents work on it overnight, each on its own computer, and in the morning you decide what lands.',
+    shows: ['Outcomes', 'Agents on their own computers', 'Change requests'],
   },
   {
     slug: 'one-table',
@@ -36,8 +46,10 @@ export const STORIES = [
     metaTitle: 'One table: AI for the whole team',
     description:
       'One AI for the whole team: the same agents, skills and memory for everyone, shared sessions, and people approving what agents do. Members are free.',
-    logline:
-      'Everyone has their own AI, and three people write the same report. Then the walls come down, and the team sits at one table.',
+    audience: 'For teams',
+    summary:
+      'One AI for the whole team. Everyone works with the same agents, skills, memory and connectors, instead of one private chat each.',
+    shows: ['Shared sessions', 'Approval gates', 'Free members'],
   },
   {
     slug: 'someday',
@@ -45,7 +57,10 @@ export const STORIES = [
     metaTitle: 'The someday list: AI agents for founders and small businesses',
     description:
       'Every founder keeps a list of things they will do someday. Hand it an outcome, AI agents run it 24/7, and you decide what lands.',
-    logline: 'A year-old list of ideas on the fridge. By breakfast, some of it is done.',
+    audience: 'For founders and small businesses',
+    summary:
+      'Hand over the list of things you will do someday. Agents work on every item in parallel, each on its own cloud computer, and you decide what lands.',
+    shows: ['Parallel agents', 'Review by a separate agent', 'Change requests'],
   },
   {
     slug: 'close-the-lid',
@@ -53,7 +68,10 @@ export const STORIES = [
     metaTitle: 'Close the lid: coding agents that keep running in the cloud',
     description:
       'A managed cloud for your coding agents. Hand your coding agent the task, close the laptop, and review the change request when you arrive.',
-    logline: 'A night train, 4% battery, a run half done. Close the lid. It keeps going.',
+    audience: 'For developers',
+    summary:
+      'Run your coding agents on cloud computers instead of your laptop. Close the lid, and the work keeps going until a change request is ready.',
+    shows: ['Cloud computers', 'A branch per session', 'Change requests'],
   },
   {
     slug: 'own-roof',
@@ -61,7 +79,21 @@ export const STORIES = [
     metaTitle: 'Under your own roof: open-source AI agents on your infrastructure',
     description:
       'Open-source AI agents. Run it on Kortix Cloud, in your VPC, or on your own on-prem network. Any model provider with your own keys.',
-    logline: 'The keys hang on a hook by the door. At night, you lock up and keep them.',
+    audience: 'For IT and security teams',
+    summary:
+      'Run Kortix on your own infrastructure instead of ours: in your VPC or on your own on-prem network. Open source, with any model provider and your own keys.',
+    shows: ['Self-host', 'Open source', 'Audit trail'],
+  },
+  {
+    slug: 'house-recipes',
+    title: 'House recipes',
+    metaTitle: 'House recipes: your team’s AI skills, prompts and memory in one place',
+    description:
+      'Keep your company’s skills, prompts and memory in one repo you own. Every agent works from the same recipes, and you decide what lands.',
+    audience: 'For teams',
+    summary:
+      'Keep your team’s skills, prompts and company memory in one place. Every agent works from it, and when an agent proposes a change, a person approves it.',
+    shows: ['Skills', 'Prompts', 'Memory'],
   },
 ] as const satisfies readonly Story[];
 
@@ -101,8 +133,11 @@ export const storyPrivacy = { label: 'Privacy', href: '/legal?tab=privacy' } as 
 
 /** The index page's own words. */
 export const storiesIndex = {
-  title: 'Stories',
+  /** The page `<title>`; the site template adds "| Kortix". */
+  title: 'Stories: how Kortix works',
+  /** The page's h1. */
+  heading: 'How Kortix works, one story at a time.',
   description:
-    'Short scroll stories about work, and what changes when you hand it an outcome and AI agents run it 24/7.',
-  lead: 'Short stories about work, told by scroll. Each one ends the same way: you hand it an outcome, and you decide what lands.',
+    'Short scroll stories that explain how Kortix works: agents on their own cloud computers, one AI for the whole team, self-hosting, shared skills.',
+  lead: 'Short scroll stories about Kortix. Each one explains one thing the product does, how it works, and who it is for.',
 } as const;

@@ -55,6 +55,9 @@ export interface AccountTokenValidationResult {
    *  turn-stream and audit/events from boxes that outlived their token).
    *  Absent on success and on 'Validation error' (a DB failure IS transient). */
   credentialDead?: boolean;
+  /** The lookup itself failed (a database error), so nothing is known about
+   *  the credential: the auth middleware answers 503, not 401. */
+  unavailable?: boolean;
   /** When the presented secret hash-matches a stored token row that is dead,
    *  expired, lease-refused or idle-revoked, the row's real identity rides on
    *  the refusal so the LLM gateway can log the request against its owning
@@ -793,7 +796,7 @@ export async function validateAccountToken(
     hashes = await candidateSecretKeyHashesAsync(secretKey);
   } catch (err) {
     console.error('Account token hashing error:', err);
-    return { isValid: false, error: 'Validation error' };
+    return { isValid: false, error: 'Validation error', unavailable: true };
   }
   const result = await validateAccountTokenMatching(() =>
     inArray(accountTokens.secretKeyHash, hashes),
@@ -1094,6 +1097,6 @@ async function validateAccountTokenMatching(
     };
   } catch (err) {
     console.error('Account token validation error:', err);
-    return { isValid: false, error: 'Validation error' };
+    return { isValid: false, error: 'Validation error', unavailable: true };
   }
 }

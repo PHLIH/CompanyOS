@@ -63,6 +63,24 @@ export function bindProjectOperationsWorkspace(projectId: string) {
         P.requestChangesOnChangeRequest(projectId, ...a),
     },
 
+    /**
+     * The workspace's config versions (`/config/*`): save a change, list and
+     * read versions, restore an older version, revert one. A workspace that
+     * keeps its config in git answers 409 `config_volume_off`.
+     */
+    config: {
+      save: (input: Parameters<typeof P.saveConfigChange>[1]) => P.saveConfigChange(projectId, input),
+      /** One page, newest first. Walk the rest with `next_cursor` → `{ cursor }`. */
+      versions: (options?: Parameters<typeof P.listConfigVersions>[1]) => P.listConfigVersions(projectId, options),
+      version: (versionId: string) => P.getConfigVersion(projectId, versionId),
+      restore: (input: Parameters<typeof P.restoreConfigVersion>[1]) => P.restoreConfigVersion(projectId, input),
+      revert: (...a: DropFirst<Parameters<typeof P.revertConfigVersion>>) => P.revertConfigVersion(projectId, ...a),
+      /** The git export of the config: what it did last (`export()`), export now, pause or resume. */
+      export: () => P.getConfigExport(projectId),
+      exportNow: () => P.runConfigExport(projectId),
+      setExportPaused: (paused: boolean) => P.setConfigExportPaused(projectId, paused),
+    },
+
     ...bindProjectOperationsReview(projectId),
   };
 }

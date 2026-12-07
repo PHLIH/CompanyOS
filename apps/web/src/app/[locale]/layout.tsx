@@ -159,6 +159,11 @@ export async function generateMetadata(): Promise<Metadata> {
       ],
     },
     twitter: { ...ROOT_METADATA.twitter, title, description },
+    // iOS Smart App Banner: Safari's native "Open in the App Store" bar. A page
+    // turns it off with `itunes: null` (the scroll stories do).
+    ...(featureFlags.disableMobileAdvertising
+      ? {}
+      : { itunes: { appId: '6754448524', appArgument: 'kortix://' } }),
   };
 }
 
@@ -357,14 +362,6 @@ export default async function RootLayout({
             `,
           }}
         />
-
-        {/* iOS Smart App Banner - shows native install banner in Safari */}
-        {!featureFlags.disableMobileAdvertising ? (
-          <meta
-            name="apple-itunes-app"
-            content={"app-id=6754448524, app-argument=kortix://"}
-          />
-        ) : null}
 
         <script
           type="application/ld+json"

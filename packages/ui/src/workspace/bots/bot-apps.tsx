@@ -14,10 +14,11 @@ import { cn } from '../../lib/utils';
 import { Button } from '../../primitives/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '../../primitives/input-group';
 import Loading from '../../primitives/loading';
+import { SettingsEmpty } from '../../primitives/settings-row';
 import { Switch } from '../../primitives/switch';
 import { errorToast } from '../../primitives/toast';
 import { UiLink as Link } from '../../providers/ui-provider';
-import { BOT_SETTINGS_CARD, BOT_SETTINGS_ROW } from './bot-settings-section';
+import { BOT_SETTINGS_CARD, BOT_SETTINGS_ROW, BotSettingsRow } from './bot-settings-section';
 
 /** More apps than this: a search field above the list. */
 const SEARCH_THRESHOLD = 8;
@@ -55,8 +56,8 @@ export function useBotAgentScope(projectId: string, bot: Bot) {
 
 /**
  * The Apps pane of the Bot settings: one card, one switch row per workspace connector. Off adds the connector to
- * the Bot's `blocked_connectors`; the switch saves at once and shows the new
- * state before the server answers, and a failure puts the old state back. A
+ * the Bot's `blocked_connectors`; the switch saves at once and `useUpdateBot`
+ * shows the new state before the server answers; a failure puts the old state back. A
  * connector the Bot's agent may not use stays off and locked: the agent's own
  * settings decide it, never this panel.
  */
@@ -72,9 +73,7 @@ export function BotApps({ projectId, bot }: { projectId: string; bot: Bot }) {
     ...contract('config'),
   });
   const [query, setQuery] = useState('');
-  // The list as last switched here; the saved list once the Bot refetches.
-  const [pending, setPending] = useState<string[] | null>(null);
-  const blocked = pending ?? bot.blocked_connectors;
+  const blocked = bot.blocked_connectors;
   const archived = !!bot.archived_at;
 
   const connectors = useMemo(
@@ -87,14 +86,9 @@ export function BotApps({ projectId, bot }: { projectId: string; bot: Bot }) {
   const someLocked = scope.connectors !== null && scope.connectors !== 'all' && connectors.some((connector) => !agentAllows(connector.slug));
 
   const toggle = (slug: string, on: boolean) => {
-    const next = toggleBlocked(blocked, slug, on);
-    setPending(next);
     update.mutate(
-      { botId: bot.bot_id, input: { blocked_connectors: next } },
-      {
-        onError: () => errorToast(t('failed')),
-        onSettled: () => setPending(null),
-      },
+      { botId: bot.bot_id, input: { blocked_connectors: toggleBlocked(blocked, slug, on) } },
+      { onError: () => errorToast(t('failed')) },
     );
   };
 
@@ -104,17 +98,13 @@ export function BotApps({ projectId, bot }: { projectId: string; bot: Bot }) {
   let body;
   if ((connectorsQuery.isError && !connectorsQuery.data) || (scope.detail.isError && !scope.detail.data)) {
     body = (
-      <p className="text-muted-foreground flex items-center gap-2 text-sm">
-        {t('loadFailed')}
-        <Button
-          variant="link"
-          size="sm"
-          className="h-auto p-0"
-          onClick={() => void Promise.all([connectorsQuery.refetch(), scope.detail.refetch()])}
-        >
-          {tPage('tryAgain')}
-        </Button>
-      </p>
+      <div className={BOT_SETTINGS_CARD}>
+        <BotSettingsRow label={t('loadFailed')}>
+          <Button variant="secondary" size="sm" onClick={() => void Promise.all([connectorsQuery.refetch(), scope.detail.refetch()])}>
+            {tPage('tryAgain')}
+          </Button>
+        </BotSettingsRow>
+      </div>
     );
   } else if (!connectorsQuery.data || scope.connectors === null) {
     body = (
@@ -124,14 +114,17 @@ export function BotApps({ projectId, bot }: { projectId: string; bot: Bot }) {
     );
   } else if (connectors.length === 0) {
     body = (
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">{t('empty')}</p>
-        {connectHref ? (
-          <Button variant="outline" size="sm" asChild>
-            <Link href={connectHref}>{t('connect')}</Link>
-          </Button>
-        ) : null}
-      </div>
+      <SettingsEmpty
+        action={
+          connectHref ? (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={connectHref}>{t('connect')}</Link>
+            </Button>
+          ) : undefined
+        }
+      >
+        {t('empty')}
+      </SettingsEmpty>
     );
   } else {
     body = (
@@ -170,7 +163,7 @@ export function BotApps({ projectId, bot }: { projectId: string; bot: Bot }) {
                     </span>
                     <Switch
                       checked={allowed && !blocked.includes(connector.slug)}
-                      disabled={!allowed || archived || update.isPending}
+                      disabled={!allowed || archived}
                       aria-label={label}
                       aria-describedby={allowed ? undefined : noteId}
                       onCheckedChange={(next) => toggle(connector.slug, next)}

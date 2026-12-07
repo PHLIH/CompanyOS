@@ -27,13 +27,16 @@ import { artifactsTypes } from './artifacts-types.ts';
 import { KINDS, TYPES, kindOf, short, type ArtifactsFlags, type ArtifactsRun } from './artifacts-run.ts';
 const HELP = help`Usage: kortix artifacts <subcommand> [options]
 
-An artifact is a path in the workspace's Files shared as one of two types:
+An artifact is a path in the workspace's Files shared as one of three types:
   doc    a Markdown file people read and edit in place (export as PDF)
-  html   an HTML page, or a folder with index.html and its assets: a deck,
-         a dashboard, a mockup, a tool
-Its kind says what it is in the Apps gallery: slides (a deck), sheet (a
-spreadsheet-like table), page (a dashboard, a tool, any other page), pdf, or
-doc (a doc only). Default: doc for a doc, page for html.
+  html   an HTML page, or a folder with index.html and its assets: a
+         dashboard, a mockup, a tool
+  file   a real document people open in Kortix and download as it is: a deck
+         (.pptx, with its .pdf copy beside it), a spreadsheet (.xlsx, .csv),
+         a PDF or a Word file (.docx)
+Its kind says what it is in the Library: slides (a deck), sheet (a
+spreadsheet), page (a dashboard, a tool, any other page), pdf, or doc.
+Default: doc for a doc, page for html; a file's kind is its extension's.
 The files are plain files in Files: edit them there (in a session, under
 /drives) or with \`publish --id\`. Every save is a version.
 
@@ -43,21 +46,26 @@ Subcommands:
   publish <file|dir>         Upload and share as a new artifact, stored in your
                              folder in Files under Artifacts/. A .md file is a
                              doc; an .html file or a folder with index.html is
-                             a page. Everything in the folder (images, video,
-                             scripts) is uploaded with it; a folder over 12 MB
-                             goes up in several saves. Prints the link.
+                             a page; a .pptx, .xlsx, .csv, .pdf or .docx (or a
+                             folder with one at its top) is a file artifact,
+                             and the folder's other files (the deck's .pdf
+                             copy) are its downloads. Everything in the folder
+                             is uploaded with it; a folder over 12 MB goes up
+                             in several saves. Prints the link.
                              --title "<title>" (default: the doc's # heading or
                              the page's <title>), --description "<sentence>",
                              --visibility private|workspace|public (default private),
                              --kind slides|sheet|page|pdf|doc (what it is;
-                             doc only for a .md, the others only for html),
+                             doc only for a .md, the others for html; a file's
+                             kind is its extension's), --entry <file> (the
+                             file a reader opens, when a folder holds two),
                              --space <slug>, --agent <name> (where it is grouped;
                              default agent: this session's agent; spaces are
                              Work in progress, shown only with the workspace flag
                              \`chat\` on)
-  add <path>                 Share a folder already in Files (it holds an
-                             index.md or index.html; an index file stands for
-                             its folder). Same options.
+  add <path>                 Share a file or folder already in Files (it holds
+                             an index.md, an index.html or one document; an
+                             index file stands for its folder). Same options.
   publish <file|dir> --id <artifact>
                              Save the files into that artifact. A doc takes a
                              .md file. --base-version <v> refuses the save
@@ -66,7 +74,7 @@ Subcommands:
                              --kind <kind> marks what it is now.
   ls                         Artifacts you may view, newest first.
                              --mine, --shared (others shared), --pinned,
-                             --type doc|html, --search "<text>",
+                             --type doc|html|file, --search "<text>",
                              --space <slug> (bound to that space; flag
                              \`chat\`)
   info <artifact>            Title, type, path in Files, files, links.
@@ -104,7 +112,8 @@ Exit codes: 0 ok, 1 API error, 2 usage error, 3 version conflict.
 
 Examples:
   kortix artifacts publish report.md --title "Q3 churn report"
-  kortix artifacts publish ./deck --kind slides --visibility workspace
+  kortix artifacts publish ./deck --visibility workspace   (Deck.pptx + Deck.pdf)
+  kortix artifacts publish budget.xlsx --title "2027 budget"
   kortix artifacts add /Company/Plans/roadmap.md --visibility workspace
   kortix artifacts share 3f2a1b9c --visibility public
 `;
@@ -251,6 +260,7 @@ function parseFlags(rest: string[]): ArtifactsFlags {
     agent: takeFlagValue(rest, ['--agent']),
     clear: takeFlagBool(rest, ['--clear']),
     kind: takeFlagValue(rest, ['--kind']),
+    entry: takeFlagValue(rest, ['--entry']),
   };
 }
 
@@ -268,7 +278,7 @@ export async function runArtifacts(argv: string[]): Promise<number> {
   const unknown = rest.find((arg) => arg.startsWith('-') && arg !== '-');
   if (unknown) return fail(`unknown option "${unknown}". Run \`kortix artifacts --help\`.`);
   if (!KNOWN.includes(sub)) return fail(`unknown subcommand "${sub}". Run \`kortix artifacts --help\`.`);
-  if (f.type && !TYPES.includes(f.type)) return fail(`--type must be doc or html.`);
+  if (f.type && !TYPES.includes(f.type)) return fail(`--type must be doc, html or file.`);
   if (f.kind !== undefined && !(KINDS as readonly string[]).includes(f.kind)) return fail(`--kind must be slides, sheet, doc, pdf or page.`);
   if (f.visibility && !VISIBILITIES.includes(f.visibility)) return fail(`--visibility must be private, workspace or public.`);
   if (f.space !== undefined && !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(f.space)) return fail(`--space "${f.space}" is not a space slug (lowercase letters, digits, "-" or "_", at most 63 characters).`);

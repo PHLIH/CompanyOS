@@ -7,9 +7,10 @@ import { STORIES, storiesIndex, storyPath, storyPoster } from './registry';
 import { StoryBar } from './story-chrome';
 
 /**
- * `/stories`: every scroll story, newest first, as a still and one line. The
- * page wears the stories' own night (dark tokens); the site footer follows
- * the visitor's theme.
+ * `/stories`: every scroll story as a still and a plain card: who it is for,
+ * what it explains, and the parts of Kortix it shows. The page wears the
+ * stories' own night (dark tokens); the site footer follows the visitor's
+ * theme.
  */
 export function StoriesIndex() {
   return (
@@ -18,8 +19,8 @@ export function StoriesIndex() {
         <main className="bg-background text-foreground relative min-h-svh">
           <StoryBar source="stories" />
           <div className="mx-auto max-w-6xl px-4 pt-32 pb-20 sm:px-6 md:pt-40 md:pb-28">
-            <h1 className="text-5xl font-medium tracking-tight md:text-7xl">
-              {storiesIndex.title}
+            <h1 className="max-w-4xl text-5xl font-medium tracking-tight text-balance md:text-7xl">
+              {storiesIndex.heading}
             </h1>
             <p className="text-muted-foreground mt-4 max-w-xl text-lg text-balance md:text-xl">
               {storiesIndex.lead}
@@ -43,22 +44,29 @@ export function StoriesIndex() {
                         height={1000}
                         priority={lead}
                         sizes={
-                          lead
+                          wide
                             ? '(min-width: 1152px) 1152px, 100vw'
                             : '(min-width: 768px) 50vw, 100vw'
                         }
                         className={cn(
                           'block w-full object-cover',
-                          lead ? 'aspect-[16/10] md:aspect-[21/9]' : 'aspect-[16/10]',
+                          wide ? 'aspect-[16/10] md:aspect-[21/9]' : 'aspect-[16/10]',
                         )}
                       />
                       <div className="p-6 lg:p-8">
-                        <h2 className="text-foreground group-hover:text-muted-foreground duration-normal text-xl font-medium tracking-tight text-balance transition-colors md:text-2xl">
+                        <p className="text-muted-foreground text-sm">{story.audience}</p>
+                        <h2 className="text-foreground group-hover:text-muted-foreground duration-normal mt-1 text-xl font-medium tracking-tight text-balance transition-colors md:text-2xl">
                           {story.title}
                         </h2>
-                        <p className="text-muted-foreground mt-2 text-base text-pretty">
-                          {story.logline}
+                        <p
+                          className={cn(
+                            'text-muted-foreground mt-2 text-base text-pretty',
+                            wide && 'max-w-3xl',
+                          )}
+                        >
+                          {story.summary}
                         </p>
+                        <p className="text-foreground mt-4 text-sm">{story.shows.join(' · ')}</p>
                       </div>
                     </Link>
                   </li>

@@ -33,7 +33,7 @@ import {
   type DesktopComputerStatus,
 } from '../lib/desktop';
 import { cn } from '../lib/utils';
-import { DeployCommand } from '../../apps/app-shared';
+import { DeployCommand } from '../components/deploy-command';
 import { buildTunnelConnectCommand } from './tunnel-connect-command';
 
 /**
@@ -475,7 +475,10 @@ function registeredCapabilities(machine: TunnelConnection | undefined): string[]
  */
 export function computerPathExample(homeDir: unknown, platform: unknown): string | null {
   if (typeof homeDir !== 'string' || !homeDir.startsWith('/') || platform === 'win32') return null;
-  const home = homeDir.replace(/\/+$/, '') || '/';
+  // Trailing slashes trimmed by a scan, not /\/+$/: that regex backtracks on a run of '/'.
+  let end = homeDir.length;
+  while (end > 1 && homeDir[end - 1] === '/') end--;
+  const home = homeDir.slice(0, end);
   const path = platform === 'darwin' ? `${home}/Desktop` : home;
   return /^[\w/.@+-]+$/.test(path) ? `ls ${path}` : `ls '${path.replace(/'/g, `'\\''`)}'`;
 }

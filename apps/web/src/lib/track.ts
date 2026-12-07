@@ -32,7 +32,11 @@ export const PANEL_EVENTS = [
 
 /** Acquisition journey in the browser: marketing CTA → auth. Checkout and payment are API events. */
 export const JOURNEY_EVENTS = [
-  /** A sign-up call to action on a marketing page. `location`: page path. */
+  /**
+   * A sign-up call to action on a marketing page. `location`: page path. `source`, when the
+   * page names its buttons: the button pressed (`story-<slug>-bar`, `story-<slug>-end`,
+   * `stories-bar`).
+   */
   'cta_signup_clicked',
   /** The browser landed after a finished sign-up or sign-in. `kind`, `method`. */
   'auth_completed',
@@ -51,6 +55,18 @@ export const JOURNEY_EVENTS = [
   'demo_requested',
   /** A call was booked in the demo form's calendar (Cal.com). `source`, `location` as above. */
   'demo_booked',
+  /**
+   * The demo form opened ("Book a call", "Talk to sales"). `source`: the button that opened it,
+   * as above (`request-demo` when the caller names none). `location`: page path. With
+   * `demo_requested` and `demo_booked` it makes the opened → requested → booked funnel.
+   */
+  'demo_opened',
+  /**
+   * A visitor reached part of a scroll story (`/stories/<slug>`) for the first time in this
+   * page view. `story`: the slug. `percent`: 25, 50 or 75 of the way to the last frame, or 100
+   * when the last frame (the title and both actions) shows. At most four per page view.
+   */
+  'story_progress',
 ] as const;
 
 /** How fast the app shows its data, by country (PostHog adds it). See lib/analytics/screen-timing.ts. */
@@ -102,7 +118,9 @@ export function track(
   },
 ): void {
   if (typeof window === 'undefined') return;
-  const sendNow = options?.beforeNavigation ? { send_instantly: true, transport: 'sendBeacon' as const } : undefined;
+  const sendNow = options?.beforeNavigation
+    ? { send_instantly: true, transport: 'sendBeacon' as const }
+    : undefined;
   getPostHog()
     .then((posthog) => posthog?.capture(event, properties, sendNow))
     .catch(() => {

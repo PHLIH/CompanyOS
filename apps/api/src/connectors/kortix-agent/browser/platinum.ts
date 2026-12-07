@@ -40,6 +40,8 @@ export interface PlatinumBrowser {
   id: string;
   status: string;
   created_at?: string;
+  /** From the create to the browser's hand-out (its ready mark); null until then. */
+  started_in_ms?: number | null;
   /** The browser's sandbox: the id Platinum's billing events name. */
   sandbox_id?: string | null;
   cdp_url?: string;
@@ -153,16 +155,95 @@ export function setPlatinumBrowsersFetchForTests(fn: Fetch | null): void {
   fakeTransport = fn !== null;
 }
 
+// ── a browser's own region ───────────────────────────────────────────────────
+//
+// PLATINUM_API_URL is Platinum's global API. It forwards a call about a browser in another region to
+// that region's control plane: one more hop (from us-east, about 0.2 to 0.7 s a call). A browser's
+// calls (`/v1/browsers/<id>...`: its CDP URL, status, captcha, handoff, live link, files, delete) go
+// to `https://<region>.<global host>` instead, the same key, once an answer named its region and that
+// region has an API host of its own (REGIONAL_API_REGIONS); the global API serves the others. Creates
+// stay on the global API: one call per browser, and a create retried elsewhere could make two.
+
+/** The region of each browser an answer named, newest last. */
+// replica-local: a replica that has not seen a browser's answer sends its calls to the global API,
+// which forwards them: the same result, one hop slower.
+const browserRegions = new Map<string, string>();
+const BROWSER_REGIONS_MAX = 10_000;
+/** A region whose host did not answer: its browsers use the global API until then. */
+// replica-local: each replica finds an unreachable regional API on its own first call and falls back.
+const regionDownUntil = new Map<string, number>();
+const REGION_DOWN_MS = 10 * 60_000;
+const REGION_LABEL = /^[a-z]{2,10}(?:-[a-z0-9]{1,20}){1,3}$/;
+/**
+ * The regions that have an API host of their own, `https://<region>.<global host>`. The global API
+ * serves every other region itself (eu-west has no host of its own), so a browser there stays on it.
+ */
+const REGIONAL_API_REGIONS: ReadonlySet<string> = new Set(['us-east']);
+
+function rememberRegion(id: unknown, region: unknown): void {
+  if (typeof id !== 'string' || !id.startsWith('brw_') || typeof region !== 'string' || !REGION_LABEL.test(region)) return;
+  browserRegions.delete(id);
+  browserRegions.set(id, region);
+  if (browserRegions.size > BROWSER_REGIONS_MAX) browserRegions.delete(browserRegions.keys().next().value!);
+}
+
+/** A browser answer, or a list of them: remember each one's region. */
+function rememberRegions(parsed: unknown): void {
+  if (!parsed || typeof parsed !== 'object') return;
+  const record = parsed as { id?: unknown; region?: unknown; rows?: unknown };
+  rememberRegion(record.id, record.region);
+  if (Array.isArray(record.rows)) for (const row of record.rows) if (row && typeof row === 'object') rememberRegion((row as { id?: unknown }).id, (row as { region?: unknown }).region);
+}
+
+/** The regional API for a browser's calls, or null for the global one. */
+function regionalBase(global: string, path: string): { base: string; region: string; browserId: string } | null {
+  const browserId = /^\/v1\/browsers\/(brw_[A-Za-z0-9]+)/.exec(path)?.[1];
+  const region = browserId ? browserRegions.get(browserId) : undefined;
+  if (!browserId || !region || !REGIONAL_API_REGIONS.has(region) || (regionDownUntil.get(region) ?? 0) > Date.now()) return null;
+  const url = new URL(global);
+  if (url.hostname.startsWith(`${region}.`)) return null;
+  return { base: `${url.protocol}//${region}.${url.host}${url.pathname.replace(/\/+$/, '')}`, region, browserId };
+}
+
+/** Tests start with no region remembered. */
+export function resetBrowserRegionsForTests(): void {
+  browserRegions.clear();
+  regionDownUntil.clear();
+}
+
 async function call<T>(
   method: string,
   path: string,
   body?: unknown,
   opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[]; raw?: Uint8Array<ArrayBuffer>; bytes?: boolean } = {},
 ): Promise<{ status: number; body: T }> {
-  const base = (config.PLATINUM_API_URL || '').replace(/\/+$/, '');
+  const global = (config.PLATINUM_API_URL || '').replace(/\/+$/, '');
   const key = config.PLATINUM_API_KEY || '';
-  if (!base || !key) throw new BrowserPlatformError('Platinum is not configured', 503, 'browsers_not_configured');
+  if (!global || !key) throw new BrowserPlatformError('Platinum is not configured', 503, 'browsers_not_configured');
   await awaitPlatinumWriteSlot(method);
+  const regional = method === 'POST' && path === '/v1/browsers' ? null : regionalBase(global, path);
+  if (regional) {
+    try {
+      return await send<T>(regional.base, method, path, body, key, opts);
+    } catch (error) {
+      // Not reached at all (DNS, connect): the call never ran there, so the global API takes it.
+      if (error instanceof BrowserPlatformError && error.code === 'platinum_unreachable') regionDownUntil.set(regional.region, Date.now() + REGION_DOWN_MS);
+      // Not there: the region was wrong or the browser moved; the global API finds it.
+      else if (error instanceof BrowserPlatformError && error.status === 404) browserRegions.delete(regional.browserId);
+      else throw error;
+    }
+  }
+  return send<T>(global, method, path, body, key, opts);
+}
+
+async function send<T>(
+  base: string,
+  method: string,
+  path: string,
+  body: unknown,
+  key: string,
+  opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[]; raw?: Uint8Array<ArrayBuffer>; bytes?: boolean },
+): Promise<{ status: number; body: T }> {
   const headers: Record<string, string> = { Authorization: `Bearer ${key}`, 'User-Agent': 'kortix-api/browser-connector' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.raw) headers['Content-Type'] = 'application/octet-stream';
@@ -201,6 +282,7 @@ async function call<T>(
       ...(retryAfterS !== undefined ? { retryAfterS } : {}),
     });
   }
+  rememberRegions(parsed);
   return { status: res.status, body: parsed as T };
 }
 
@@ -485,6 +567,20 @@ export async function resumeBrowser(browserId: string, timeoutMs = 60_000): Prom
   return res.body;
 }
 
+/**
+ * When Platinum starts billing a new browser: its hand-out, the create's ready mark
+ * (`created_at + started_in_ms`). Platinum bills nothing of a create that never handed its browser out,
+ * so a browser without `started_in_ms` is not billed (null). `sandboxStart`: a Platinum older than
+ * `started_in_ms` bills from its sandbox's start.
+ */
+export function billedFrom(browser: Pick<PlatinumBrowser, 'created_at' | 'started_in_ms'>, sandboxStart: Date | null): Date | null {
+  if (typeof browser.started_in_ms === 'number' && browser.created_at) {
+    const at = Date.parse(browser.created_at) + browser.started_in_ms;
+    if (Number.isFinite(at)) return new Date(at);
+  }
+  return browser.started_in_ms === null ? null : sandboxStart;
+}
+
 /** When a browser's sandbox last started and stopped, as Platinum bills it (GET /v1/sandboxes/:id). */
 export interface SandboxTimes {
   state: string | null;
@@ -602,7 +698,12 @@ export function setOpenPageForTests(fn: OpenPage | null): void {
   openPageImpl = fn ?? openPageOverCdp;
 }
 
-async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, opts: { onlyIfBlank?: boolean }): Promise<void> {
+/** One scoped socket owns request ids, response dispatch, deadline and teardown. */
+class CdpFailure extends Error {
+  constructor(readonly kind: 'refused' | 'closed' | 'deadline' | 'rpc', message: string) { super(message); }
+}
+
+async function withCdp<T>(cdpUrl: string, timeoutMs: number, work: (send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<Record<string, unknown>>) => Promise<T>): Promise<T> {
   const ws = new WebSocket(cdpUrl);
   let nextId = 1;
   const pending = new Map<number, { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void }>();
@@ -621,34 +722,21 @@ async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, o
     }
     if (typeof message.id !== 'number') return;
     const waiter = pending.get(message.id);
+    // The id comes from the remote end: call only a callback this socket stored.
     if (!waiter) return;
     pending.delete(message.id);
-    if (message.error) waiter.reject(new Error(message.error.message ?? 'CDP error'));
+    if (message.error) waiter.reject(new CdpFailure('rpc', message.error.message ?? 'CDP error'));
     else waiter.resolve(message.result ?? {});
   };
-  const opened = new Promise<void>((resolve, reject) => {
-    ws.onopen = () => resolve();
-    ws.onerror = () => reject(new Error('the browser did not accept the CDP connection'));
-  });
-  const work = (async () => {
-    await opened;
-    const { targetInfos } = (await send('Target.getTargets')) as { targetInfos?: Array<{ targetId: string; type: string; url?: string }> };
-    const first = targetInfos?.find((t) => t.type === 'page');
-    // A person may be half-way through a sign-in: only a blank tab is navigated again.
-    if (opts.onlyIfBlank && first && first.url && !/^(about:blank|chrome:\/\/newtab)/.test(first.url)) return;
-    let targetId = first?.targetId;
-    if (!targetId) targetId = String(((await send('Target.createTarget', { url: 'about:blank' })) as { targetId?: string }).targetId ?? '');
-    const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId?: string };
-    await send('Page.navigate', { url }, sessionId);
-  })();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const stopped = new Promise<never>((_, reject) => {
+    ws.onerror = () => reject(new CdpFailure('refused', 'the browser did not accept the CDP connection'));
+    ws.onclose = () => reject(new CdpFailure('closed', 'closed'));
+    timer = setTimeout(() => reject(new CdpFailure('deadline', 'the browser did not open the page in time')), timeoutMs);
+  });
+  const opened = new Promise<void>((resolve) => { ws.onopen = () => resolve(); });
   try {
-    await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('the browser did not open the page in time')), timeoutMs);
-      }),
-    ]);
+    return await Promise.race([opened.then(() => work(send)), stopped]);
   } finally {
     if (timer) clearTimeout(timer);
     for (const waiter of pending.values()) waiter.reject(new Error('closed'));
@@ -659,6 +747,22 @@ async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, o
       // already closed
     }
   }
+}
+
+async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, opts: { onlyIfBlank?: boolean }): Promise<void> {
+  return withCdp(cdpUrl, timeoutMs, async (send) => {
+    const { targetInfos } = (await send('Target.getTargets')) as { targetInfos?: Array<{ targetId: string; type: string; url?: string }> };
+    const first = targetInfos?.find((t) => t.type === 'page');
+    // A person may be half-way through a sign-in: only a blank tab is navigated again.
+    if (opts.onlyIfBlank && first && first.url && !/^(about:blank|chrome:\/\/newtab)/.test(first.url)) return;
+    let targetId = first?.targetId;
+    if (!targetId) targetId = String(((await send('Target.createTarget', { url: 'about:blank' })) as { targetId?: string }).targetId ?? '');
+    const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId?: string };
+    await send('Page.navigate', { url }, sessionId);
+  }).catch((error: unknown) => {
+    if (error instanceof CdpFailure && error.kind === 'closed') throw new Error('the browser did not open the page in time');
+    throw error;
+  });
 }
 
 /**
@@ -685,54 +789,14 @@ export async function warmCdp(cdpUrl: string, opts: { budgetMs: number; roundMs?
 
 /** One attach round over a fresh socket; true once it answered. */
 async function cdpRound(cdpUrl: string, timeoutMs: number): Promise<boolean> {
-  const ws = new WebSocket(cdpUrl);
-  let nextId = 1;
-  const pending = new Map<number, (value: Record<string, unknown> | null) => void>();
-  const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
-    new Promise<Record<string, unknown> | null>((resolve) => {
-      const id = nextId++;
-      pending.set(id, resolve);
-      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  ws.onmessage = (event) => {
-    let message: { id?: number; result?: Record<string, unknown>; error?: unknown };
-    try {
-      message = JSON.parse(String(event.data));
-    } catch {
-      return;
-    }
-    if (typeof message.id !== 'number') return;
-    const waiter = pending.get(message.id);
-    // The id comes from the remote end: call only a callback this socket stored.
-    if (typeof waiter !== 'function') return;
-    pending.delete(message.id);
-    waiter(message.error ? null : (message.result ?? {}));
-  };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const work = (async () => {
-    await new Promise<void>((resolve, reject) => {
-      ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error('refused'));
-    });
+  return withCdp(cdpUrl, timeoutMs, async (send) => {
     const targets = (await send('Target.getTargets')) as { targetInfos?: Array<{ targetId: string; type: string }> } | null;
     const page = targets?.targetInfos?.find((t) => t.type === 'page');
     if (!page) return targets !== null;
     const attached = (await send('Target.attachToTarget', { targetId: page.targetId, flatten: true })) as { sessionId?: string } | null;
     if (!attached?.sessionId) return false;
     return (await send('Runtime.evaluate', { expression: '1', returnByValue: true }, attached.sessionId)) !== null;
-  })();
-  try {
-    return await Promise.race([work, new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs); })]);
-  } finally {
-    if (timer) clearTimeout(timer);
-    for (const waiter of pending.values()) waiter(null);
-    pending.clear();
-    try {
-      ws.close();
-    } catch {
-      // already closed
-    }
-  }
+  }).catch(() => false);
 }
 
 /** The page a browser showed when it was read: its address and title. */
@@ -779,32 +843,9 @@ export async function currentPage(browserId: string, timeoutMs = 2_000): Promise
 
 /** One browser-level CDP call over a fresh socket: its result; `refused` when the socket closed first; null when late or an error. */
 async function cdpCall(cdpUrl: string, method: string, timeoutMs: number): Promise<Record<string, unknown> | 'refused' | null> {
-  const ws = new WebSocket(cdpUrl);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const answer = new Promise<Record<string, unknown> | 'refused' | null>((resolve) => {
-    timer = setTimeout(() => resolve(null), timeoutMs);
-    ws.onerror = () => resolve('refused');
-    ws.onclose = () => resolve('refused');
-    ws.onopen = () => ws.send(JSON.stringify({ id: 1, method }));
-    ws.onmessage = (event) => {
-      try {
-        const message = JSON.parse(String(event.data)) as { id?: unknown; result?: Record<string, unknown>; error?: unknown };
-        if (message.id === 1) resolve(message.error ? null : (message.result ?? {}));
-      } catch {
-        // not a reply
-      }
-    };
-  });
-  try {
-    return await answer;
-  } finally {
-    if (timer) clearTimeout(timer);
-    try {
-      ws.close();
-    } catch {
-      // already closed
-    }
-  }
+  return withCdp(cdpUrl, timeoutMs, (send) => send(method)).catch((error: unknown) =>
+    error instanceof CdpFailure && (error.kind === 'closed' || error.kind === 'refused') ? 'refused' : null,
+  );
 }
 
 // ─── live view and handoff (the session browser, ./session.ts) ──────────────

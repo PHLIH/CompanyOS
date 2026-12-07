@@ -1,6 +1,7 @@
 // Artifacts: paths in the project's Files volume shared as
-// a doc (a Markdown file) or a page (an HTML file, or a folder with
-// index.html). The bytes are plain files in Files; agents and people write
+// a doc (a Markdown file), a page (an HTML file, or a folder with
+// index.html) or a file (a real .pptx, .xlsx, .csv, .pdf or .docx, opened in
+// the Files viewer). The bytes are plain files in Files; agents and people write
 // them like any file. History is the volume's commit log, restricted to the
 // commits that changed the artifact's entry file. The `artifacts` row only says
 // that a path is shared, how, and with whom.
@@ -52,7 +53,7 @@ import {
   writeVolumeFile,
   writeVolumeFiles,
 } from '../drives/volumes';
-import { ARTIFACT_TYPE_KEYS, docTitle, htmlTitle, kindFitsType, typeOfEntry, type ArtifactKind, type ArtifactType } from './formats';
+import { ARTIFACT_TYPE_KEYS, docTitle, fileTitle, htmlTitle, kindFitsType, pickEntry, typeOfEntry, type ArtifactKind, type ArtifactType } from './formats';
 import { entrySaves } from './versions';
 export const ARTIFACT_VISIBILITIES = ['private', 'project', 'public'] as const;
 export type ArtifactVisibility = (typeof ARTIFACT_VISIBILITIES)[number];
@@ -64,6 +65,13 @@ export const MAX_PUBLISH_BYTES = 32 * 1024 * 1024;
 /** How far back the history reads the Files commit log. */
 const HISTORY_COMMITS = 200;
 const ENTRIES = ['index.md', 'index.html'] as const;
+
+/** What `pickEntry` could not decide, as the publisher reads it. */
+const ENTRY_ERRORS = {
+  missing_entry: 'An artifact needs an index.md (a doc), an index.html (a page) or a document file (.pptx, .xlsx, .csv, .pdf, .docx)',
+  ambiguous_entry: 'The folder holds two documents of one kind: name the one to open with `entry`',
+  not_an_entry: 'The entry must be one of the files: a .md, .html, .pptx, .xlsx, .xls, .csv, .tsv, .pdf or .docx',
+} as const;
 
 // Content URLs: served by artifacts/content-routes.ts. A view URL is valid for
 // 12–18 h and stays the same within each 6 h window, so a refetch never
@@ -101,6 +109,11 @@ const TYPES_BY_EXT: Record<string, string> = {
   svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', ico: 'image/x-icon',
   woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
   mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', pdf: 'application/pdf', wasm: 'application/wasm',
+  // A `file` artifact's documents: a phone's web view opens them inline only under their own type.
+  tsv: 'text/tab-separated-values; charset=utf-8',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ppt: 'application/vnd.ms-powerpoint',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
 
 export function contentTypeFor(path: string): string {
@@ -216,12 +229,14 @@ function refuseWiderThanChannel(folder: string | null, visibility: ArtifactVisib
   }
 }
 
-/** 400 kind_mismatch when `kind` does not go with `type`: doc only with a doc, the others only with html. */
-function refuseKindMismatch(kind: ArtifactKind | undefined | null, type: string): void {
-  if (kind && !kindFitsType(kind, type)) {
-    throw new ArtifactError(400, kind === 'doc'
-      ? 'kind doc is only for a doc (index.md)'
-      : `kind ${kind} is only for an html artifact (index.html)`, 'kind_mismatch');
+/** 400 kind_mismatch when `kind` does not go with the artifact: doc with a doc, a file's own kind with a file, the others with html. */
+function refuseKindMismatch(kind: ArtifactKind | undefined | null, type: string, entry: string): void {
+  if (kind && !kindFitsType(kind, type, entry)) {
+    throw new ArtifactError(400, type === 'file'
+      ? `${entry} is not ${kind}: a file's kind is its extension's`
+      : kind === 'doc'
+        ? 'kind doc is only for a doc (index.md)'
+        : `kind ${kind} is only for an html artifact (index.html)`, 'kind_mismatch');
   }
 }
 
@@ -250,6 +265,7 @@ function encodeFiles(files: Record<string, FileInput>) {
 const UNNAMED = new Set(['Untitled', 'Untitled doc', 'Untitled page']);
 
 function titleOf(type: ArtifactType, text: string): string | null {
+  if (type === 'file') return null;
   return type === 'doc' ? docTitle(text) : htmlTitle(text);
 }
 
@@ -277,18 +293,19 @@ async function exists(volume: DriveVolume, path: string): Promise<boolean> {
 export async function publishNew(
   scope: { accountId: string; projectId: string },
   author: Author,
-  input: { title?: string; description?: string | null; visibility?: ArtifactVisibility; kind?: ArtifactKind; files: Record<string, FileInput> } & Binding,
+  input: { title?: string; description?: string | null; visibility?: ArtifactVisibility; kind?: ArtifactKind; entry?: string; files: Record<string, FileInput> } & Binding,
   channelFolder: string | null = null,
 ): Promise<ArtifactRow> {
   if (input.folder_id) await requireArtifactFolder(scope.projectId, input.folder_id);
   if (channelFolder) refuseWiderThanChannel(channelFolder, input.visibility);
   const files = encodeFiles(input.files);
-  const entry = ENTRIES.find((e) => files.some((f) => f.rel === e));
-  if (!entry) throw new ArtifactError(400, 'An artifact needs an index.md (a doc) or an index.html (a page)', 'missing_entry');
+  const picked = pickEntry(files.map((f) => f.rel), input.entry === undefined ? undefined : normalizeArtifactPath(input.entry) ?? '');
+  if ('error' in picked) throw new ArtifactError(400, ENTRY_ERRORS[picked.error], picked.error);
+  const entry = picked.entry;
   const type = typeOfEntry(entry)!;
-  refuseKindMismatch(input.kind, type);
-  const entryText = new TextDecoder().decode(files.find((f) => f.rel === entry)!.bytes);
-  const title = input.title?.trim() || titleOf(type, entryText) || 'Untitled';
+  refuseKindMismatch(input.kind, type, entry);
+  const entryText = type === 'file' ? '' : new TextDecoder().decode(files.find((f) => f.rel === entry)!.bytes);
+  const title = input.title?.trim() || (type === 'file' ? fileTitle(entry) : titleOf(type, entryText)) || 'Untitled';
   const drive = await ensureProjectDrive(scope.accountId, scope.projectId);
   // The project's Files limits hold for an Artifact as for any upload (drives/limits.ts).
   await assertDriveWriteFits(drive, { sizes: files.map((f) => f.bytes.byteLength) });
@@ -305,7 +322,7 @@ export async function publishNew(
   const binding = await bindingAtCreate(author, input);
   const row = await insertGalleryArtifact({
     projectId: scope.projectId, accountId: scope.accountId, driveId: drive.driveId,
-    root: written.root, entry, folder: true, title, type, kind: input.kind ?? null,
+    root: written.root, entry, folder: true, title, type, kind: type === 'file' ? null : input.kind ?? null,
     description: input.description ?? null, visibility: input.visibility ?? 'private',
     createdByUserId: author.userId, createdBySessionId: author.sessionId, galleryFolderId: input.folder_id ?? null,
     ...binding,
@@ -314,8 +331,9 @@ export async function publishNew(
 }
 
 /**
- * Share a path that is already in Files: a `.md` or `.html` file, or a folder
- * with an index.md or index.html. The caller must be able to read it.
+ * Share a path that is already in Files: a `.md` or `.html` file, a document
+ * file (.pptx, .xlsx, .csv, .pdf, .docx), or a folder with an index.md,
+ * an index.html or a document at its top. The caller must be able to read it.
  */
 export async function share(
   scope: { accountId: string; projectId: string },
@@ -336,12 +354,25 @@ export async function share(
     if (!stat) return null;
     if (stat.type === 'dir') {
       for (const e of ENTRIES) if (await exists(volume, join(path, e))) return { root: path, entry: e, folder: true };
-      throw new ArtifactError(400, 'A folder needs an index.md or an index.html to be an artifact', 'missing_entry');
+      // No index: a document at the top of the folder (deck.pptx before its deck.pdf).
+      const prefix = `${path}/`;
+      const top = (await listVolumeFiles(volume, path, false))
+        .filter((e) => e.type === 'file' && !isKortixInternalPath(e.path))
+        .map((e) => e.path.startsWith(prefix) ? e.path.slice(prefix.length) : e.path.slice(e.path.lastIndexOf('/') + 1));
+      const picked = pickEntry(top);
+      if ('error' in picked) {
+        throw new ArtifactError(400, picked.error === 'ambiguous_entry'
+          ? ENTRY_ERRORS.ambiguous_entry
+          : 'A folder needs an index.md, an index.html or a document file (.pptx, .xlsx, .csv, .pdf, .docx) to be an artifact', picked.error === 'ambiguous_entry' ? 'ambiguous_entry' : 'missing_entry');
+      }
+      return { root: path, entry: picked.entry, folder: true };
     }
-    // An artifact is always a folder: its page's images, scripts and media sit
-    // next to it. An index file stands for its folder; any other file is refused.
     const name = path.split('/').pop()!;
     const parent = path.slice(0, path.lastIndexOf('/')) || '/';
+    // A document file is an artifact on its own: only that file is served.
+    if (typeOfEntry(name) === 'file') return { root: parent, entry: name, folder: false };
+    // A page is always a folder: its images, scripts and media sit next to it.
+    // An index file stands for its folder; any other file is refused.
     if ((ENTRIES as readonly string[]).includes(name) && parent !== '/') return { root: parent, entry: name, folder: true };
     throw new ArtifactError(400, `An artifact is a folder. Share the folder that holds ${name} (with an index.md or index.html), or publish the file to make one`, 'share_folder');
   }, () => null);
@@ -350,13 +381,14 @@ export async function share(
     refuseWiderThanChannel(await privateFolderOfRoot(scope.projectId, target.root), input.visibility);
   }
   const type = typeOfEntry(target.entry)!;
-  refuseKindMismatch(input.kind, type);
-  const text = await (await readVolumeFile(driveVolume(drive), join(target.root, target.entry))).text();
+  refuseKindMismatch(input.kind, type, target.entry);
+  // A document's bytes say nothing of its title: its name does.
+  const text = type === 'file' ? '' : await (await readVolumeFile(driveVolume(drive), join(target.root, target.entry))).text();
   const binding = await bindingAtCreate(author, input);
   const row = await insertGalleryArtifact({
     projectId: scope.projectId, accountId: scope.accountId, driveId: drive.driveId,
-    root: target.root, entry: target.entry, folder: target.folder, type, kind: input.kind ?? null,
-    title: input.title?.trim() || titleOf(type, text) || target.entry,
+    root: target.root, entry: target.entry, folder: target.folder, type, kind: type === 'file' ? null : input.kind ?? null,
+    title: input.title?.trim() || (type === 'file' ? fileTitle(target.entry) : titleOf(type, text)) || target.entry,
     description: input.description ?? null, visibility: input.visibility ?? 'private',
     createdByUserId: author.userId, createdBySessionId: author.sessionId, galleryFolderId: input.folder_id ?? null,
     ...binding,
@@ -402,9 +434,16 @@ export async function publishChanges(
   row: ArtifactRow,
   input: { title?: string; description?: string | null; kind?: ArtifactKind; files: Record<string, FileInput>; base_version?: string },
 ): Promise<ArtifactRow> {
-  refuseKindMismatch(input.kind, row.type);
+  refuseKindMismatch(input.kind, row.type, row.entry);
   const drive = await driveOf(row);
-  const files = encodeFiles(input.files).map((f) => ({ ...f, rel: row.folder ? f.rel : f.rel === 'index.md' || f.rel === 'index.html' ? row.entry : f.rel }));
+  const encoded = encodeFiles(input.files);
+  // A single-file artifact takes its entry under any name of the same kind
+  // (`index.md` for a doc, a renamed `deck-v2.pptx` for a deck).
+  // A file artifact never takes `index.md`/`index.html`: that would write text over a deck.
+  const standsForEntry = (rel: string) => row.type === 'file'
+    ? encoded.length === 1 && typeOfEntry(rel) === 'file' && rel.split('.').pop()!.toLowerCase() === row.entry.split('.').pop()!.toLowerCase()
+    : rel === 'index.md' || rel === 'index.html';
+  const files = encoded.map((f) => ({ ...f, rel: row.folder || !standsForEntry(f.rel) ? f.rel : row.entry }));
   if (!row.folder && files.some((f) => f.rel !== row.entry)) throw new ArtifactError(400, `This artifact is one file: publish only ${row.entry}`, 'single_file');
   // A save overwrites: it gets credit for the files it replaces.
   await assertDriveFilesFit(drive, files.map((f) => ({ path: join(row.root, f.rel), bytes: f.bytes.byteLength })), { overwrite: true });
@@ -427,7 +466,7 @@ export async function publishChanges(
   // an artifact still named like a starter follows its first heading.
   // ponytail: a fixed list of starter names; a `named` flag if more creation paths appear.
   const entry = files.find((f) => f.rel === row.entry);
-  const derived = entry ? titleOf(row.type as ArtifactType, new TextDecoder().decode(entry.bytes)) : null;
+  const derived = entry && row.type !== 'file' ? titleOf(row.type as ArtifactType, new TextDecoder().decode(entry.bytes)) : null;
   const saved = await db.transaction(async (tx) => {
     const [current] = await tx.select().from(artifacts).where(eq(artifacts.artifactId, row.artifactId)).for('update');
     if (!current) throw new ArtifactError(404, 'Artifact not found', 'not_found');
@@ -436,7 +475,7 @@ export async function publishChanges(
       updatedAt: new Date(),
       ...(title ? { title } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
-      ...(input.kind ? { kind: input.kind } : {}),
+      ...(input.kind && row.type !== 'file' ? { kind: input.kind } : {}),
     }).where(eq(artifacts.artifactId, row.artifactId)).returning();
     return updated!;
   });
@@ -518,6 +557,23 @@ export async function listFiles(row: ArtifactRow, at?: string): Promise<Array<{ 
   }, () => []);
 }
 
+/**
+ * The names at the top of the artifact's folder, without a stat per file: the
+ * public page lists its downloads from them (a deck and its PDF copy). A
+ * folder ends in `/`, so a page with an `assets/` folder reads as a bundle. A
+ * single-file artifact has only its entry.
+ */
+export async function topLevelFiles(row: ArtifactRow): Promise<string[]> {
+  if (!row.folder) return [row.entry];
+  const drive = await driveOf(row);
+  const prefix = row.root === '/' ? '/' : `${row.root}/`;
+  return readDriveVolume(drive, async (volume) => (await listVolumeFiles(volume, row.root, false))
+    .filter((e) => e.type !== 'symlink' && !isKortixInternalPath(e.path))
+    .map((e) => `${e.path.slice(prefix.length)}${e.type === 'dir' ? '/' : ''}`)
+    .filter((path) => path !== '' && path !== '/' && !path.slice(0, -1).includes('/'))
+    .sort(), () => [row.entry]);
+}
+
 /** One file of the artifact, now or at a commit; `range` reads part of it (video seeking). A single-file artifact serves only its entry. */
 export async function readArtifactFile(row: ArtifactRow, rel: string, at?: string | null, range?: string): Promise<Response> {
   if (!row.folder && rel !== row.entry) throw new DriveStorageError(404, 'File not found');
@@ -590,13 +646,13 @@ export async function updateArtifactMeta(
   row: ArtifactRow,
   patch: { title?: string; description?: string | null; visibility?: ArtifactVisibility; kind?: ArtifactKind; shared_with_user_ids?: string[] } & Binding,
 ): Promise<ArtifactRow> {
-  refuseKindMismatch(patch.kind, row.type);
+  refuseKindMismatch(patch.kind, row.type, row.entry);
   if (patch.visibility && patch.visibility !== 'private') refuseWiderThanChannel(await artifactPrivateFolder(row), patch.visibility);
   const meta = {
     ...(patch.title?.trim() ? { title: patch.title.trim() } : {}),
     ...(patch.description !== undefined ? { description: patch.description } : {}),
     ...(patch.visibility ? { visibility: patch.visibility } : {}),
-    ...(patch.kind ? { kind: patch.kind } : {}),
+    ...(patch.kind && row.type !== 'file' ? { kind: patch.kind } : {}),
     ...(patch.shared_with_user_ids ? { sharedWithUserIds: [...new Set(patch.shared_with_user_ids)] } : {}),
   };
   const binding = {

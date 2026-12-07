@@ -34,6 +34,7 @@ import { ensureDefaultProjectBinding } from './project-bind.ts';
 import { NO_WORKSPACE_CODE, NO_WORKSPACE_LINE } from './api/no-workspace.ts';
 import { denialDetailFromBody, machineErrors, recordPermissionDenial, withIssues, writeMachineError } from './token-denial.ts';
 import { C, severityLabel, status } from './style.ts';
+import { HeldChangeError, reportHeldChange } from './held-change.ts';
 import type { MeResponse, ProjectSession, ProjectSummary } from './api/types.ts';
 
 interface ProjectContextOpts {
@@ -884,6 +885,12 @@ export function noWorkspace(): number {
 }
 
 export function surfaceApiError(err: unknown): number {
+  // A config write the API held for a person: nothing was saved; the change
+  // request, exit 3. Held, not failed, as a call held for approval is.
+  if (err instanceof HeldChangeError) {
+    heldCalls += 1;
+    return reportHeldChange(err.answer);
+  }
   // A write a rule held for a person: not a failure. Kortix runs it once after
   // approval, so the caller must not run it again.
   if (err instanceof PendingApprovalError) {

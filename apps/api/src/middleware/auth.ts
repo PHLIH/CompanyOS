@@ -36,6 +36,7 @@ import { resolveInProcessCaller } from './auth-in-process';
 import { applyOAuthAccessTokenPrincipal } from './auth-oauth';
 import { enforceTokenProjectScope } from './auth-scope';
 import { bearerToken } from '../shared/bearer-token';
+import { authUnavailable503 } from '../shared/auth-unavailable';
 export { clearSsoSyncMemo } from './auth-sso';
 export { combinedAuth } from './auth-combined';
 
@@ -92,6 +93,7 @@ async function resolveApiKeyAuth(c: Context, next: Next) {
 
   const result = await validateSecretKey(token);
 
+  if (result.unavailable) throw authUnavailable503();
   if (!result.isValid) {
     console.warn(
       `[apiKeyAuth] Token validation failed: ${result.error} | tokenPrefix="${token.slice(0, 20)}..." | path=${c.req.path} | ip=${requestClientKey(c)}`,
@@ -211,6 +213,7 @@ async function resolvePat(c: Context, next: Next, token: string) {
   // CLI Personal Access Token — same identity as the user who minted it.
   {
     const result = await validateAccountToken(token);
+    if (result.unavailable) throw authUnavailable503();
     if (!result.isValid || !result.userId) {
       auditLoginFail({ c, reason: result.error ?? 'invalid_pat', authType: 'pat' });
       // A credential that can never come back gets the typed 401 so the
@@ -274,6 +277,7 @@ function sandboxTokenPathAllowed(path: string) {
 async function resolveSandboxToken(c: Context, next: Next, token: string) {
   {
     const result = await validateSecretKey(token);
+    if (result.unavailable) throw authUnavailable503();
     if (!result.isValid) {
       throw new HTTPException(401, { message: result.error || 'Invalid Kortix token' });
     }

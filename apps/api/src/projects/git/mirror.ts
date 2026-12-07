@@ -141,9 +141,10 @@ function publishTipProof(projectId: string, repoPath: string, ref: string, asked
  */
 export type MirrorRefresh = boolean | 'tip-proof';
 
-function tipProven(projectId: string, ref: string): boolean {
+/** `ref` was proven at the remote's tip inside the refresh interval, and not before `since`. */
+function tipProven(projectId: string, ref: string, since = 0): boolean {
   const at = Math.max(baseRefsProvenAt.get(projectId) ?? 0, tipProvenAt.get(projectId)?.get(ref) ?? 0);
-  return Date.now() - at < refreshIntervalMs();
+  return at >= since && Date.now() - at < refreshIntervalMs();
 }
 
 function recordTipProof(projectId: string, ref: string, at: number): void {
@@ -1157,9 +1158,14 @@ async function fetchBranchTip(
  * current inside the refresh interval (see `MirrorRefresh`). Null otherwise:
  * the caller asks the remote. Saves the `ls-remote` a caller would run right
  * after a `'tip-proof'` read of the same branch.
+ *
+ * `provenSince`: a proof recorded before this time does not count. A caller
+ * that has just fetched passes the time its fetch started: a failed fetch
+ * returns the old mirror and records no proof, and an older proof does not
+ * see a move made since.
  */
-export async function provenMirrorTip(project: GitBackedProject, ref: string): Promise<string | null> {
-  if (!tipProven(project.projectId, ref)) return null;
+export async function provenMirrorTip(project: GitBackedProject, ref: string, provenSince = 0): Promise<string | null> {
+  if (!tipProven(project.projectId, ref, provenSince)) return null;
   const repoPath = existingProjectMirrorPath(project);
   if (!repoPath) return null;
   const local = await runGitCapture(

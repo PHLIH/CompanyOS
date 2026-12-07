@@ -26,7 +26,7 @@ const NO_QUERIES = {
 };
 /** A `no-restricted-imports` pattern for shared channel code: the platform folders and their sibling files (`slack-webhook.ts`, `resend-email-api.ts`, …). */
 const NO_PLATFORM = {
-  group: ['../slack*', '../teams*', '../telegram*', '../discord*', '../email*', '../resend*', '../phone*'],
+  group: ['../slack*', '../teams*', '../telegram*', '../discord*', '../email*', '../resend*', '../phone*', '../imessage*'],
   message: 'Shared channel code names no platform. The platform adapter registers its port.',
 };
 
@@ -516,6 +516,7 @@ export default tseslint.config(
       'src/channels/core/questions.ts',
       'src/channels/core/session-notice.ts',
       'src/channels/core/threads.ts',
+      'src/channels/core/turn-answer.ts',
       'src/channels/inbound/*.ts',
     ],
     rules: { 'no-restricted-imports': ['error', { patterns: [NO_PLATFORM] }] },

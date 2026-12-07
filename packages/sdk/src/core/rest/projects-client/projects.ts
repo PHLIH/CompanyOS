@@ -1469,7 +1469,13 @@ export async function setWorkspaceOnboardingProfile(projectId: string, profile: 
 export const setProjectOnboardingProfile = setWorkspaceOnboardingProfile;
 
 export async function archiveWorkspace(projectId: string) {
-  return unwrap(await backendApi.delete<{ ok: boolean }>(`/workspaces/${projectId}`));
+  return unwrap(await backendApi.delete<{
+    ok: boolean;
+    deleted?: boolean;
+    archived?: boolean;
+    repo_deleted?: boolean;
+    deletion_scheduled_for?: string | null;
+  }>(`/workspaces/${projectId}`));
 }
 
 /** @deprecated Use `archiveWorkspace`. Kept permanently. */

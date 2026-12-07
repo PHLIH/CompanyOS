@@ -28,6 +28,7 @@ import {
 } from '@kortix/manifest-schema';
 import { configCompiled } from '@kortix/db';
 import { and, eq } from 'drizzle-orm';
+import { DriveStorageError } from '../../drives/volumes';
 import { db } from '../../shared/db';
 import { projectsView } from '../../workspaces/rows';
 import type { ConfigManifestFile, ConfigManifestLegacy } from '../config-source/types';
@@ -72,6 +73,15 @@ export interface CompiledVersion {
 
 /** The per-file bound of plan decision D4: a file over it is never buffered. */
 export const CONFIG_FILE_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The code of a read that a compile on a request path refuses: a listing past
+ * its pages (`readConfigTree`'s `maxPages`), every listing of one compile past
+ * `CONFIG_COMPILE_MAX_LIST_PAGES` pages, or the files of one compile past
+ * `maxReadBytes` ({@link VersionReader}). A `DriveStorageError` with status
+ * 400. A retry gets the same answer until the config changes.
+ */
+export const CONFIG_LISTING_TOO_LARGE_CODE = 'listing_too_large';
 
 /* ─── The record ────────────────────────────────────────────────────────── */
 
@@ -152,6 +162,12 @@ export interface VersionReader {
   list(folder: string, recursive: boolean): Promise<Array<[string, number]>>;
   /** One file a listing showed. */
   read(path: string): Promise<[string, string]>;
+  /**
+   * A reader for a compile on a request path: the bytes of files one compile
+   * through it reads at most ({@link compileFromReader}). Absent: no bound
+   * besides `CONFIG_FILE_MAX_BYTES` per file.
+   */
+  readonly maxReadBytes?: number;
 }
 
 function recordReader(record: CompileRecord): VersionReader {
@@ -209,6 +225,29 @@ async function readListed(reader: VersionReader, sizes: Map<string, number>, pat
   return reader.read(path);
 }
 
+/**
+ * `reader` for one compile: with `maxReadBytes`, a read whose listed size is
+ * more than the bytes left throws `listing_too_large` before it reads, and
+ * each read takes its text's bytes from what is left. Without, `reader`.
+ */
+function charged(reader: VersionReader, sizes: Map<string, number>): VersionReader {
+  const max = reader.maxReadBytes;
+  if (max === undefined) return reader;
+  let left = max;
+  const refuse = (path: string) =>
+    new DriveStorageError(400, `The compile reads more than ${max.toLocaleString('en-US')} bytes of files: ${path} is past them`, CONFIG_LISTING_TOO_LARGE_CODE);
+  return {
+    list: (folder, recursive) => reader.list(folder, recursive),
+    async read(path) {
+      if ((sizes.get(path) ?? 0) > left) throw refuse(path);
+      const file = await reader.read(path);
+      left -= Buffer.byteLength(file[0]);
+      if (left < 0) throw refuse(path);
+      return file;
+    },
+  };
+}
+
 async function listing(reader: VersionReader, sizes: Map<string, number>, folder: string, recursive: boolean): Promise<Array<[string, number]>> {
   const entries = await reader.list(folder, recursive);
   for (const [path, size] of entries) sizes.set(path, size);
@@ -236,11 +275,13 @@ function importReader(reader: VersionReader, sizes: Map<string, number>): Manife
 }
 
 /**
- * The compiled version, from `reader`. The same steps as
+ * The compiled version, from `source`. The same steps as
  * `readManifestFromRepo` and `readManifest` on git. Throws a read error or a
- * record miss; a manifest that does not read is an invalid version.
+ * record miss; a manifest that does not read is an invalid version. With
+ * `source.maxReadBytes`, the files this compile reads hold at most that many
+ * bytes: past them it throws `listing_too_large`.
  */
-export async function compileFromReader(reader: VersionReader, versionId: string, manifestPath: string | null): Promise<CompiledVersion> {
+export async function compileFromReader(source: VersionReader, versionId: string, manifestPath: string | null): Promise<CompiledVersion> {
   const normalized = manifestCandidatePaths(manifestPath)
     .map((p) => normalizeTreePath(p))
     .filter((p): p is string => !!p);
@@ -249,6 +290,7 @@ export async function compileFromReader(reader: VersionReader, versionId: string
   // A legacy `kortix.toml` is read only when no YAML manifest exists.
   const tomlPath = /\.ya?ml$/i.test(normalized[0]!) ? normalized[0]!.replace(/\.ya?ml$/i, '.toml') : null;
   const sizes = new Map<string, number>();
+  const reader = charged(source, sizes);
   // "No manifest" is a fact only when the folder's listing confirms it.
   const present = new Set((await listing(reader, sizes, parentOf(normalized[0]!), false)).map(([p]) => p));
   const winner = [...normalized, ...(tomlPath ? [tomlPath] : [])].find((p) => present.has(p));

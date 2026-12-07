@@ -63,7 +63,7 @@ const TypeEnum = z.enum(ARTIFACT_TYPE_KEYS);
 const VisibilityEnum = z.enum(ARTIFACT_VISIBILITIES);
 const KindEnum = z.enum(ARTIFACT_KIND_KEYS);
 const KindInput = KindEnum.optional().openapi({
-  description: 'What it is: slides, sheet, pdf or page for an html artifact, doc for a doc. A mismatch with the type answers 400 kind_mismatch. Unset: derived (doc, pdf for a .pdf entry, else page).',
+  description: 'What it is: slides, sheet, pdf or page for an html artifact, doc for a doc. A file artifact\'s kind is its extension\'s (.pptx slides, .xlsx/.xls/.csv/.tsv sheet, .pdf pdf, .docx doc). A mismatch answers 400 kind_mismatch. Unset: derived (doc, a file\'s by extension, else page).',
 });
 const CommitId = z.string().min(1).max(80).regex(/^[A-Za-z0-9_-]+$/);
 
@@ -87,12 +87,13 @@ const PublishBody = z.object({
   description: z.string().max(1000).nullable().optional(),
   visibility: VisibilityEnum.optional().openapi({ description: 'Default private.' }),
   kind: KindInput,
-  files: Files.openapi({ description: 'path → file. index.md makes a doc, index.html a page. One file is stored as `<title>.md|.html` in your folder in Files, more as a folder.' }),
+  entry: z.string().min(1).max(512).optional().openapi({ description: 'The file a reader opens. Default: index.md, then index.html, then the document at the top (a .pptx before a .pdf).' }),
+  files: Files.openapi({ description: 'path → file. index.md makes a doc, index.html a page, a .pptx/.xlsx/.xls/.csv/.tsv/.pdf/.docx a file artifact (it keeps its name). They land in a new folder in your folder in Files.' }),
   ...BindingFields,
 });
 
 const ShareBody = z.object({
-  path: z.string().min(1).max(1024).openapi({ description: 'A path in Files: a .md or .html file, or a folder with index.md or index.html.' }),
+  path: z.string().min(1).max(1024).openapi({ description: 'A path in Files: a .md or .html file, a .pptx/.xlsx/.xls/.csv/.tsv/.pdf/.docx file, or a folder with index.md, index.html or a document at its top.' }),
   title: z.string().min(1).max(200).optional(),
   description: z.string().max(1000).nullable().optional(),
   visibility: VisibilityEnum.optional(),
@@ -125,7 +126,7 @@ const ArtifactSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   type: TypeEnum,
-  kind: KindEnum.openapi({ description: 'What it is: the kind the publisher named, else derived (doc, pdf for a .pdf entry, else page). Never null.' }),
+  kind: KindEnum.openapi({ description: 'What it is: a file\'s by its extension; else the kind the publisher named, else derived (doc, pdf for a .pdf entry, else page). Never null.' }),
   path: z.string().openapi({ description: 'The shared path in Files: a folder, or a single file.' }),
   entry: z.string(),
   visibility: VisibilityEnum,
@@ -360,7 +361,7 @@ export function registerArtifactRoutes(): void {
     'x-kortix-action': PROJECT_ACTIONS.PROJECT_ARTIFACT_WRITE,
     'x-kortix-exposure': 'agent',
     summary: 'Share a path that is already in Files as an artifact',
-    description: 'A .md file (doc), a .html file (page), or a folder with index.md or index.html. You must be able to read it in Files. 409 already_shared when the path already is an artifact.',
+    description: 'A .md file (doc), a .html file (page), a document file (.pptx, .xlsx, .xls, .csv, .tsv, .pdf, .docx: a file artifact of that one file), or a folder with index.md, index.html or a document at its top. You must be able to read it in Files. 409 already_shared when the path already is an artifact.',
     ...auth,
     request: { params: ProjectParams, body: { required: true, content: { 'application/json': { schema: ShareBody } } } },
     responses: { 201: json(ArtifactDetailSchema, 'The artifact'), ...errors(400, 403, 404, 409, 413, 503) },

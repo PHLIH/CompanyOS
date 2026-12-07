@@ -3,6 +3,7 @@ import { WORKSPACE_ACCOUNT_FAMILIES } from '@kortix/shared/workspace-routes';
 
 import type { Auth } from './auth.ts';
 import { secureRemoteBase } from './config.ts';
+import { throwIfHeld } from '../held-change.ts';
 import { withKortixScope } from './sdk.ts';
 import { rememberTokenIdentity, type AccountsMeBody } from './token-identity.ts';
 
@@ -162,6 +163,13 @@ function unwrap<T>(res: { data?: T; error?: unknown; success: boolean }): T {
   throw cliError(res.error);
 }
 
+/** {@link unwrap} for a write: a held config change (`held-change.ts`) throws `HeldChangeError`. */
+function unwrapWrite<T>(res: { data?: T; error?: unknown; success: boolean }): T {
+  const data = unwrap(res);
+  throwIfHeld(data);
+  return data;
+}
+
 function cliError(err: unknown): ApiError {
   if (err instanceof Error) {
     const carrier = err as Error & { status?: unknown; details?: unknown; data?: unknown; response?: unknown };
@@ -295,18 +303,21 @@ async function requestOnce<T>(
           captureIdentity(endpoint, opts.auth.token, data);
           return data;
         }
+        // A write the API held for a person saved nothing: a held config change
+        // (202 `held: true`) and a call a rule holds for approval (202
+        // `pending_approval`) each throw, so no command prints success.
         case 'POST':
-          return heldOr(unwrap<T>(await backendApi.post<T>(endpoint, body, options)));
+          return heldOr(unwrapWrite<T>(await backendApi.post<T>(endpoint, body, options)));
         case 'PUT':
-          return heldOr(unwrap<T>(await backendApi.put<T>(endpoint, body, options)));
+          return heldOr(unwrapWrite<T>(await backendApi.put<T>(endpoint, body, options)));
         case 'PATCH':
-          return heldOr(unwrap<T>(await backendApi.patch<T>(endpoint, body, options)));
+          return heldOr(unwrapWrite<T>(await backendApi.patch<T>(endpoint, body, options)));
         case 'DELETE':
           // Bounded per-attempt deadline (not the 600s ceiling) so a stalled
           // delete aborts inside the caller's contract window and the SDK replays
           // it. See CLI_DELETE_TIMEOUT_MS.
           return heldOr(
-            unwrap<T>(
+            unwrapWrite<T>(
               await backendApi.delete<T>(endpoint, {
                 ...options,
                 timeout: CLI_DELETE_TIMEOUT_MS,

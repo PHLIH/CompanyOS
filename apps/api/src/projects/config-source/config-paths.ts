@@ -13,7 +13,8 @@
  * - `convention`: the root `AGENTS.md` and `CLAUDE.md`, and every file under
  *   the fixed folders `agents/`, `skills/`, `workflows/`, `tools/`, `evals/`,
  *   `prompts/`, `commands/`, `connectors/`, `triggers/` and the legacy harness
- *   folders `harnesses/opencode/` and `.kortix/opencode/`.
+ *   folders `harnesses/opencode/` and `.kortix/opencode/`, and a path that is
+ *   one of those folder names itself (a file, symlink or gitlink).
  * - `reference`: a file, or every file under a folder, that the manifest or
  *   a row of the workspace names ({@link ConfigReferences}). The git half of
  *   the import (`git-import.ts`) collects them with each reader's own
@@ -31,19 +32,30 @@
  * path there that has a class above is not dropped: {@link isContentPath}
  * names it, and the import refuses the workspace.
  */
-const CONFIG_FOLDERS = [
-  'agents/',
-  'skills/',
-  'workflows/',
-  'tools/',
-  'evals/',
-  'prompts/',
-  'commands/',
-  'connectors/',
-  'triggers/',
-  'harnesses/opencode/',
-  '.kortix/opencode/',
-];
+
+/**
+ * The fixed config folders, from the repository root, with no trailing
+ * slash. Every file under one is config, and so is a file named as one. The
+ * rights to write in each are keyed by this list (`FOLDER_RIGHTS` in
+ * apply-change.ts): a folder added here does not compile until it has its
+ * rights there.
+ */
+export const CONFIG_FOLDERS = [
+  'agents',
+  'skills',
+  'workflows',
+  'tools',
+  'evals',
+  'prompts',
+  'commands',
+  'connectors',
+  'triggers',
+  'harnesses/opencode',
+  '.kortix/opencode',
+] as const;
+
+/** One fixed config folder of {@link CONFIG_FOLDERS}. */
+export type ConfigFolder = (typeof CONFIG_FOLDERS)[number];
 
 const ROOT_FILES = new Set(['AGENTS.md', 'CLAUDE.md']);
 
@@ -93,7 +105,32 @@ function manifestNames(manifestPath: string | null | undefined): string[] {
  * for (`git-import.ts`).
  */
 export function fixedConfigPaths(manifestPath: string | null | undefined): string[] {
-  return [...new Set([...manifestNames(manifestPath), ...CONFIG_FOLDERS.map((folder) => folder.slice(0, -1))])];
+  return [...new Set([...manifestNames(manifestPath), ...CONFIG_FOLDERS])];
+}
+
+/**
+ * The fixed config folder `path` is in, or that `path` names itself (a file
+ * named `agents` stands where the agents folder is); null for any other path.
+ */
+export function configFolderOf(path: string): ConfigFolder | null {
+  const p = relative(path);
+  if (!p) return null;
+  return CONFIG_FOLDERS.find((folder) => p === folder || p.startsWith(`${folder}/`)) ?? null;
+}
+
+/**
+ * The config paths by name alone, as {@link isConfigPath} decides them with
+ * no references and no closure: `files`, the manifest names and the root
+ * files that are not content, and the fixed folders' own paths (a file named
+ * as a fixed folder is config, {@link configFolderOf}); `folders`, the fixed
+ * folders with no trailing slash. Such a path is config exactly when `files`
+ * holds it or it is under one of `folders`.
+ */
+export function configPathsByName(manifestPath: string | null | undefined): { files: string[]; folders: string[] } {
+  return {
+    files: [...new Set([...manifestNames(manifestPath), ...ROOT_FILES, ...CONFIG_FOLDERS])].filter((path) => !isContentPath(path)),
+    folders: [...CONFIG_FOLDERS],
+  };
 }
 
 /**
@@ -116,7 +153,9 @@ export function configPathClass(path: string, rules: ConfigPathRules = {}): Conf
   const p = relative(path);
   if (!p) return null;
   if (manifestNames(rules.manifestPath).includes(p)) return 'manifest';
-  if (ROOT_FILES.has(p) || CONFIG_FOLDERS.some((folder) => p.startsWith(folder))) return 'convention';
+  // A path that IS a fixed folder's name (a file, symlink or gitlink named
+  // `agents`, `skills`, …) is config too: it stands where a reader looks.
+  if (ROOT_FILES.has(p) || configFolderOf(p) !== null) return 'convention';
   const refs = rules.references ?? NO_CONFIG_REFERENCES;
   if (refs.files.has(p) || refs.folders.some((folder) => p.startsWith(`${folder}/`))) return 'reference';
   if (rules.closure?.has(p)) return 'closure';

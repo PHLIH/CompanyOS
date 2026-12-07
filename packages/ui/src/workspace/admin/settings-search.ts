@@ -302,6 +302,16 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     label: 'GitHub connections',
     keywords: 'github app installation connect account',
   },
+  { id: 'git-export', section: 'git', label: 'Git export', keywords: 'export commit pause resume config volume' },
+
+  // Versions (shown with the config_volume flag on)
+  {
+    id: 'versions-history',
+    section: 'versions',
+    label: 'All versions',
+    keywords: 'history versions restore revert undo config change',
+  },
+  { id: 'versions-held', section: 'versions', label: 'Waiting for a person', keywords: 'held change approve agent review' },
 
   // Members: `?invite=1` opens the invite form.
   {

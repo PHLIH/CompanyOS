@@ -696,6 +696,21 @@ export async function loadVisibleSession(
 }
 
 /**
+ * The session `sessionId` of the loaded project when this caller may read it
+ * and it is not deleted, else null: the read test of the session routes
+ * (`guardSession`), with no request. `binding`: the caller's Kortix session
+ * binding (`callerKortixSessionId`), null for a person.
+ */
+export async function readableSession(
+  loaded: Parameters<typeof loadVisibleSession>[0],
+  sessionId: string,
+  binding: string | null,
+): Promise<VisibleSessionAccess | null> {
+  const session = await loadVisibleSession(loaded, sessionId, binding, binding);
+  return session && !sessionIsTombstoned(session.row) ? session : null;
+}
+
+/**
  * Why an agent session's token may not read a session its person may read,
  * or null when that is not the reason for the refusal.
  *

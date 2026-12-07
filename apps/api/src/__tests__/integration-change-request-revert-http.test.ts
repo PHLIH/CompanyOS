@@ -29,7 +29,6 @@ const PROJECT = crypto.randomUUID();
 const MANAGER = crypto.randomUUID();
 const SEED_README = '# cr-revert\n';
 
-const minted: string[] = [];
 const workDirs: string[] = [];
 let upstream: LocalGitUpstream;
 let token = '';
@@ -106,14 +105,12 @@ beforeAll(async () => {
   await insertIntoView(db, accountMembers, [{ userId: MANAGER, accountId: ACCOUNT, accountRole: 'member', isSuperAdmin: false }]);
   await insertIntoView(db, projectMembers, [{ accountId: ACCOUNT, projectId: PROJECT, userId: MANAGER, projectRole: 'manager' }]);
   const t = await createAccountToken({ accountId: ACCOUNT, userId: MANAGER, projectId: PROJECT, name: 'cr-revert-test' });
-  minted.push(t.tokenId);
   token = t.secretKey;
 });
 
 afterAll(async () => {
-  for (const tokenId of minted) await db.execute(sql`delete from kortix.account_tokens where token_id = ${tokenId}`);
-  await db.delete(projects).where(eq(projects.accountId, ACCOUNT));
-  await db.delete(accounts).where(eq(accounts.accountId, ACCOUNT));
+  // The suite's database is its own (pnpm test -- --db-only): no row cleanup. Deleting
+  // the project here raced the connector sync a merge starts and deadlocked (40P01).
   upstream.remove();
   for (const dir of workDirs) rmSync(dir, { recursive: true, force: true });
 });

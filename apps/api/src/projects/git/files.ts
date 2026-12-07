@@ -774,22 +774,35 @@ export async function readManifestFromRepo(
     return found;
   }
   if (!hasManifestImports(rootRaw)) return legacyFrom ? convertLegacyRead(found, legacyFrom, repoPath, commit ?? treeRef) : found;
-  // Read imports at the commit the root was read at, not the branch name: a
-  // push landing between the two reads would otherwise mix two revisions.
-  await prefetchDeclaredImports(repoPath, commit ?? treeRef, rootRaw);
-  // The root's text counts toward the characters the root and its imports may hold together.
-  const imports = await resolveManifestImports(
-    { path: winner, raw: rootRaw, revision, text: shown.stdout },
-    gitManifestImportReader(repoPath, commit ?? treeRef),
-  );
-  const content = serializeManifestObject(imports.raw);
-  // Every reader parses `content` or reads `imports.raw`: past the parse bound, none of them reads it.
-  if (content.length > YAML_TEXT_MAX_CHARS) {
-    throw new ManifestImportError(`${winner} with its imports merged holds more than ${YAML_TEXT_MAX_CHARS.toLocaleString('en-US')} characters, the most Kortix reads`);
-  }
+  const mergeImports = async () => {
+    // Read imports at the commit the root was read at, not the branch name: a
+    // push landing between the two reads would otherwise mix two revisions.
+    await prefetchDeclaredImports(repoPath, commit ?? treeRef, rootRaw);
+    // The root's text counts toward the characters the root and its imports may hold together.
+    const imports = await resolveManifestImports(
+      { path: winner, raw: rootRaw, revision, text: shown.stdout },
+      gitManifestImportReader(repoPath, commit ?? treeRef),
+    );
+    const content = serializeManifestObject(imports.raw);
+    // Every reader parses `content` or reads `imports.raw`: past the parse bound, none of them reads it.
+    if (content.length > YAML_TEXT_MAX_CHARS) {
+      throw new ManifestImportError(`${winner} with its imports merged holds more than ${YAML_TEXT_MAX_CHARS.toLocaleString('en-US')} characters, the most Kortix reads`);
+    }
+    return { content, imports };
+  };
+  // A commit names every imported file's bytes, so the merge at one commit is the same on every read.
+  // The session grant reconcile reads the manifest on every connector call and every prompt: a
+  // workspace with 13 imports (~280 KB) spent ~25 ms of merge and re-serialization on each (dev
+  // 2026-12-07). A failed merge is not kept: the next read merges again.
+  const { content, imports } = commit
+    ? await cachedGitRead(repoPath, commit, 'manifest-imports', winner, mergeImports, { maxEntryBytes: MERGED_MANIFEST_CACHE_BYTES })
+    : await mergeImports();
   const merged = { ...found, content, imports };
   return legacyFrom ? convertLegacyRead(merged, legacyFrom, repoPath, commit ?? treeRef, imports.raw) : merged;
 }
+
+/** A merged `imports:` manifest kept per commit (`readManifestFromRepo`): its text and its merged tree, both counted. */
+const MERGED_MANIFEST_CACHE_BYTES = 8 * 1024 * 1024;
 
 /** How far back the last-good manifest walk looks: first-parent commits, and distinct file versions. */
 const LAST_GOOD_MANIFEST_COMMITS = 200;
@@ -968,12 +981,14 @@ function gitManifestImportReader(repoPath: string, ref: string): ManifestImportR
         if (captured.exitCode !== 0) {
           throw new Error(`git ls-tree ${ref} -- ${path} failed (exit ${captured.exitCode}): ${captured.stderr.trim() || 'no output'}`);
         }
+        // The resolver reads every file it lists: fetch them in one request, once per commit and
+        // path. Outside the cache it was a `git cat-file` process per import on every read, warm
+        // or not (13 per connector call on a 13-import workspace, dev 2026-12-07). A read whose
+        // own answer is no longer cached fetches its file first (`read`, below).
+        await ensureStoreObjects(repoPath, lsTreeBlobs(captured.stdout).map((entry) => entry.revision), { maxBytes: FILE_READ_MAX_BYTES });
         return captured;
       });
-      const entries = lsTreeBlobs(listed.stdout);
-      // The resolver reads every file it lists: fetch them in one request.
-      await ensureStoreObjects(repoPath, entries.map((entry) => entry.revision), { maxBytes: FILE_READ_MAX_BYTES });
-      return entries;
+      return lsTreeBlobs(listed.stdout);
     },
     async read(path) {
       return cache('import-show', path, async () => {

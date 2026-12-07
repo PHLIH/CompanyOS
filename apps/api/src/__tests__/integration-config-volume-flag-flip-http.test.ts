@@ -1,3 +1,4 @@
+import { browserSession } from './helpers/browser-session';
 /**
  * Integration test (in-process app, real Postgres, Platinum faked at `fetch`,
  * git from a local upstream): turning `config_volume` on or off through the
@@ -22,7 +23,6 @@ const { insertIntoView } = await import('./helpers/compat-views');
 const { fakePlatinum, workspaceWithVolume } = await import('./helpers/fake-config-volume');
 const { createLocalGitUpstream } = await import('./helpers/local-git-upstream');
 const { app } = await import('../index');
-const { createAccountToken } = await import('../repositories/account-tokens');
 const { gitConfigSource } = await import('../projects/config-source/git');
 const { buildConfigRelease } = await import('../config-releases/builder');
 const publishModule = await import('../config-releases/publish');
@@ -47,6 +47,8 @@ let operatorSecret = '';
 let gitTip = '';
 let runningSessions: string[] = [];
 
+let operatorBrowser: Awaited<ReturnType<typeof browserSession>>;
+
 beforeAll(async () => {
   if (!process.env.TEST_DATABASE_URL) throw new Error('Run through pnpm test -- --db-only integration-config-volume-flag-flip-http');
   fake.install();
@@ -59,7 +61,8 @@ beforeAll(async () => {
   const accountId = row!.accountId;
   await insertIntoView(db, accountMembers, [{ userId: OPERATOR, accountId, accountRole: 'member' as const, isSuperAdmin: false }]);
   await db.insert(platformUserRoles).values({ accountId: OPERATOR, role: 'admin' });
-  operatorSecret = (await createAccountToken({ accountId, userId: OPERATOR, name: 'config-volume-flag-flip' })).secretKey;
+  operatorBrowser = await browserSession(OPERATOR);
+  operatorSecret = operatorBrowser.token;
   // Two running sessions on different base refs: a flip changes the config of both.
   runningSessions = [];
   for (const baseRef of ['main', 'feature']) {
@@ -70,6 +73,7 @@ beforeAll(async () => {
   }
 });
 afterAll(async () => {
+  await operatorBrowser?.dispose();
   await db.delete(platformUserRoles).where(eq(platformUserRoles.accountId, OPERATOR));
   config.KORTIX_CONFIG_VOLUMES = saved.configVolumes;
   fake.uninstall();

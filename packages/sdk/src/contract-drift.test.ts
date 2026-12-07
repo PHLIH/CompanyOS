@@ -37,10 +37,29 @@ import type {
   WorkflowRunMetadata,
 } from './core/rest/projects-client/multi-agent';
 import type { SessionLogPage } from './core/session-log/source';
-import type { KortixAccount } from './core/rest/projects-client/accounts';
+import type { AccountInviteDescribeRedacted, KortixAccount } from './core/rest/projects-client/accounts';
+import type { RoleAssignment } from './core/rest/projects-client/assignments';
 import type { ChangeRequest } from './core/rest/projects-client/change-requests';
-import type { KortixProject } from './core/rest/projects-client/projects';
+import type { ConfigExportRunResult, ConfigExportState } from './core/rest/projects-client/config-export';
+import type {
+  ConfigChangeInput,
+  ConfigChangeApplied,
+  ConfigChangeHeld,
+  ConfigChangeResult,
+  ConfigRefusal,
+  ConfigRestoreInput,
+  ConfigRevertInput,
+  ConfigVersionDetail,
+  ConfigVersionList,
+} from './core/rest/projects-client/config-versions';
+import type { ConnectorSyncResult, setConnectorSecretBinding } from './core/rest/projects-client/connectors';
+import type { getRolePermissions, updateRolePermissions } from './core/rest/projects-client/iam-roles';
+import type { archiveWorkspace, KortixProject } from './core/rest/projects-client/projects';
 import type { SchedulingState, WorkspaceSchedulingState } from './core/rest/projects-client/scheduling';
+import type { ProjectSecret, setWorkspaceSecretStrategy, upsertWorkspaceSecret } from './core/rest/projects-client/secrets';
+import type { ApprovalLinkDetails } from './core/rest/projects-client/setup-links';
+import type { GitHubAppStatus } from './core/rest/platform-client/github-app';
+import type { ProvidersInfo } from './core/rest/platform-client/types';
 import type {
   SessionStartImageState,
   SessionStartImageStep,
@@ -72,12 +91,14 @@ import type {
   SessionAuditAction,
   SessionOpenBundle,
   SessionPrompt,
+  SessionScope,
   SessionTurn,
   SessionTurnEnded,
   SessionTurnFailure,
   SessionTurnStatus,
 } from './core/rest/projects-client/sessions';
 import type {
+  FireProjectTriggerResponse,
   ProjectTrigger,
   ProjectTriggerDryRunResult,
   ProjectTriggerListing,
@@ -90,6 +111,9 @@ import type {
   BotChannel,
   BotChat,
   BotCreateInput,
+  BotImessageHandle,
+  BotImessageHandleList,
+  BotImessagePairing,
   BotInboxItem,
   BotInboxResolveInput,
   BotMember,
@@ -222,6 +246,17 @@ export function contractDrift(): void {
   noPhantom<NoPhantom<BotCreateInput, C.BotCreateInput>>();
   fits<C.BotUpdateInput>(wire<BotUpdateInput>());
   fits<C.BotInboxResolveInput>(wire<BotInboxResolveInput>());
+  // iMessage (flag `kortix_bot`, with a configured provider).
+  fits<BotImessagePairing>(wire<C.BotImessagePairing>());
+  noPhantom<NoPhantom<BotImessagePairing, C.BotImessagePairing>>();
+  noPhantom<NoPhantom<C.BotImessagePairing, BotImessagePairing>>();
+  fits<BotImessageHandle>(wire<C.BotImessageHandle>());
+  noPhantom<NoPhantom<BotImessageHandle, C.BotImessageHandle>>();
+  noPhantom<NoPhantom<C.BotImessageHandle, BotImessageHandle>>();
+  fits<BotImessageHandle[]>(wire<C.BotImessageHandleListResponse['handles']>());
+  fits<BotImessageHandleList>(wire<C.BotImessageHandleListResponse>());
+  noPhantom<NoPhantom<BotImessageHandleList, C.BotImessageHandleListResponse>>();
+  noPhantom<NoPhantom<C.BotImessageHandleListResponse, BotImessageHandleList>>();
   noPhantom<NoPhantom<SessionMemoryUsage['layers'][number]['pages'][number], C.MemoryUsage['layers'][number]['pages'][number]>>();
 
   fits<SessionStartResult>(wire<C.SessionStartResult>());
@@ -237,14 +272,46 @@ export function contractDrift(): void {
 
   fits<ProjectTrigger>(wire<C.Trigger>());
   noPhantom<NoPhantom<ProjectTrigger, C.Trigger>>();
+  noPhantom<NoPhantom<C.Trigger, ProjectTrigger>>();
   fits<ProjectTriggerListing>(wire<C.TriggerList>());
   noPhantom<NoPhantom<ProjectTriggerListing, C.TriggerList>>();
   fits<ProjectTriggerRun>(wire<C.TriggerRun>());
   noPhantom<NoPhantom<ProjectTriggerRun, C.TriggerRun>>();
   fits<ProjectTriggerRunList>(wire<C.TriggerRunList>());
+  noPhantom<NoPhantom<C.TriggerRunList, ProjectTriggerRunList>>();
   noPhantom<NoPhantom<ProjectTriggerRunList, C.TriggerRunList>>();
   fits<ProjectTriggerDryRunResult>(wire<C.TriggerDryRunResult>());
   noPhantom<NoPhantom<ProjectTriggerDryRunResult, C.TriggerDryRunResult>>();
+
+  fits<ProjectSecret>(wire<C.Secret>());
+  noPhantom<NoPhantom<C.Secret, ProjectSecret>>();
+  noPhantom<NoPhantom<NonNullable<C.Secret['mine']>, NonNullable<ProjectSecret['mine']>>>();
+
+  fits<SessionScope>(wire<C.SessionScope>());
+  noPhantom<NoPhantom<C.SessionScope, SessionScope>>();
+  fits<Pick<SessionOpenBundle, 'log'>>({ log: { known: true, page: null } });
+  fits<Pick<Awaited<ReturnType<typeof archiveWorkspace>>, 'deleted' | 'archived' | 'repo_deleted' | 'deletion_scheduled_for'>>({
+    deleted: true, archived: true, repo_deleted: false, deletion_scheduled_for: null,
+  });
+
+  fits<Pick<FireProjectTriggerResponse, 'event_id'>>({ event_id: null });
+  fits<Pick<AccountInviteDescribeRedacted, 'projects'>>({ projects: [] });
+  fits<Pick<RoleAssignment, 'scope' | 'workspace_id'>>({ scope: 'object', workspace_id: null });
+  fits<Pick<ApprovalLinkDetails, 'run_state'>>({ run_state: null });
+  fits<Pick<GitHubAppStatus, 'reason'>>({ reason: 'installation_not_found_for_app' });
+  fits<Pick<ProvidersInfo, 'capabilities'>>({
+    capabilities: { platinum: { async: true, events: false, polling: false } },
+  });
+  fits<Pick<Awaited<ReturnType<typeof setConnectorSecretBinding>>, 'sync'>>({
+    sync: wire<ConnectorSyncResult>(),
+  });
+  fits<Pick<Awaited<ReturnType<typeof getRolePermissions>>, 'workspace_actions'>>({ workspace_actions: [] });
+  fits<Pick<Awaited<ReturnType<typeof updateRolePermissions>>, 'workspace_actions'>>({ workspace_actions: [] });
+  const delivery_sync = { ok: false, targeted: 1, synced: 0, failed: 1, failures: [
+    { session_id: 'session', sandbox_id: null, reason: 'not running' },
+  ] };
+  fits<Pick<Awaited<ReturnType<typeof upsertWorkspaceSecret>>, 'delivery_sync'>>({ delivery_sync });
+  fits<Pick<Awaited<ReturnType<typeof setWorkspaceSecretStrategy>>, 'delivery_sync'>>({ delivery_sync });
 
   fits<SessionTurnStatus>(wire<C.SessionTurnStatus>());
   noPhantom<NoPhantom<SessionTurnStatus, C.SessionTurnStatus>>();
@@ -258,12 +325,41 @@ export function contractDrift(): void {
   noPhantom<NoPhantom<CreateSessionPromptResult, C.CreateSessionPromptResult>>();
 
   // The transcript leg is the pointer only (P8.3/P8.4): the v1 window is gone on both sides.
-  fits<SessionOpenBundle>(wire<C.SessionSnapshot>());
+  fits<Omit<SessionOpenBundle, 'log'>>(wire<C.SessionSnapshot>());
+  fits<SnapshotLogEnvelope<SessionOpenBundle['log']>>(wire<SnapshotLogEnvelope<C.SessionSnapshot['log']>>());
   noPhantom<NoPhantom<SessionOpenBundle, C.SessionSnapshot>>();
   noPhantom<NoPhantom<SessionAuditAction, C.SessionAuditAction>>();
 
   fits<ChangeRequest>(wire<C.ChangeRequest>());
   noPhantom<NoPhantom<ChangeRequest, C.ChangeRequest>>();
+
+  // Config versions (P4.3 routes, P4.6 SDK). What the SDK sends fits the request schemas;
+  // what the server answers fits the SDK types.
+  fits<C.ConfigChangeRequest>(wire<ConfigChangeInput>());
+  noPhantom<NoPhantom<ConfigChangeInput, C.ConfigChangeRequest>>();
+  fits<C.ConfigRestoreRequest>(wire<ConfigRestoreInput>());
+  noPhantom<NoPhantom<ConfigRestoreInput, C.ConfigRestoreRequest>>();
+  fits<C.ConfigRevertRequest>(wire<ConfigRevertInput>());
+  noPhantom<NoPhantom<ConfigRevertInput, C.ConfigRevertRequest>>();
+  fits<ConfigVersionList>(wire<C.ConfigVersionList>());
+  noPhantom<NoPhantom<ConfigVersionList, C.ConfigVersionList>>();
+  noPhantom<NoPhantom<ConfigVersionList['versions'][number], C.ConfigVersionEntry>>();
+  fits<ConfigVersionDetail>(wire<C.ConfigVersionDetail>());
+  noPhantom<NoPhantom<ConfigVersionDetail, C.ConfigVersionDetail>>();
+  noPhantom<NoPhantom<ConfigVersionDetail['files'][number], C.ConfigVersionFile>>();
+  noPhantom<NoPhantom<ConfigVersionDetail['diff'][number], C.ConfigVersionDiffFile>>();
+  // The two answers of a write: 200 applied, 202 held (P4.4).
+  fits<ConfigChangeApplied>(wire<C.ConfigChangeResult>());
+  noPhantom<NoPhantom<ConfigChangeApplied, C.ConfigChangeResult>>();
+  fits<ConfigChangeHeld>(wire<C.ConfigChangeHeldResult>());
+  noPhantom<NoPhantom<ConfigChangeHeld, C.ConfigChangeHeldResult>>();
+  fits<ConfigChangeResult>(wire<C.ConfigChangeResult | C.ConfigChangeHeldResult>());
+  fits<ConfigRefusal>(wire<C.ConfigRouteRefused>());
+  noPhantom<NoPhantom<ConfigRefusal, C.ConfigRouteRefused>>();
+  fits<ConfigExportState>(wire<C.ConfigExportState>());
+  noPhantom<NoPhantom<ConfigExportState, C.ConfigExportState>>();
+  fits<ConfigExportRunResult>(wire<C.ConfigExportRunResult>());
+  noPhantom<NoPhantom<ConfigExportRunResult, C.ConfigExportRunResult>>();
 
   fits<KortixAccount>(wire<C.AccountSummary>());
   noPhantom<NoPhantom<KortixAccount, C.AccountSummary>>();
@@ -290,6 +386,9 @@ export function contractDrift(): void {
 
 /** A page with its records reduced to their presence: the envelope fields keep their types. */
 type PageEnvelope<P> = { [K in keyof P]: K extends 'session' | 'threads' | 'messages' ? unknown : P[K] };
+type SnapshotLogEnvelope<L> = L extends { known: true; page: infer P }
+  ? { known: true; page: PageEnvelope<P> }
+  : L;
 
 test('the contract drift checks are a typecheck target', () => {
   expect(typeof contractDrift).toBe('function');

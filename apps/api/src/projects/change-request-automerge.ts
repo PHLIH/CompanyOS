@@ -169,7 +169,7 @@ export interface AutoMergeSession {
 }
 
 /** Who the session token acts as for one check, read right before it. */
-interface CheckIdentity {
+export interface CheckIdentity {
   actor: Actor;
   /** The grant the token carries at that moment; null for an ungoverned session. */
   agentGrant: AgentGrant | null;
@@ -227,8 +227,30 @@ type Gate =
   | { ok: true; mergedBy: string; agent: string | null }
   | { ok: false; code: string; reason: string; agent: string | null };
 
+/**
+ * My Kortix, the platform's own coordinator: its grant names the My Kortix
+ * agent and its token names no service account. It acts as the person who
+ * started its session.
+ */
+export function actsAsMyKortix(identity: CheckIdentity): boolean {
+  return identity.agentGrant !== null && isMyKortixAgentName(identity.agentGrant.agent) && identity.actor.credential.kind === 'pat';
+}
+
+/**
+ * May this agent session land a config change without a person (Config
+ * Volume Plan P4.4, `projects/held-changes.ts`)? The project flag
+ * `change_request_automerge` is on and the gate below passes: a governed
+ * agent whose grant and role hold `project.config.automerge`, or My Kortix
+ * (`actsAsMyKortix`) whose grant and the person who starts its session hold
+ * it. Any other agent session: no, its change waits for a person.
+ */
+export async function agentMayAutomerge(project: Pick<ProjectRow, 'projectId' | 'metadata'>, identity: CheckIdentity): Promise<boolean> {
+  if (!resolveFeatureFlag(project.metadata, 'change_request_automerge')) return false;
+  return (await automergeGate(project, identity)).ok;
+}
+
 /** May this session's agent merge its own change request without review? */
-async function automergeGate(project: ProjectRow, identity: CheckIdentity): Promise<Gate> {
+async function automergeGate(project: Pick<ProjectRow, 'projectId'>, identity: CheckIdentity): Promise<Gate> {
   const { actor, agentGrant } = identity;
   const agent = agentGrant?.agent ?? null;
   const ceiling = async () => (await authorize(actor, AUTOMERGE, { type: 'project', id: project.projectId })).allowed;
@@ -255,7 +277,7 @@ async function automergeGate(project: ProjectRow, identity: CheckIdentity): Prom
   // My Kortix: the platform's own coordinator. Its token names no service
   // account and acts as the person who started the session. Its grant is
   // checked too: never `authorize` alone.
-  if (agentGrant && isMyKortixAgentName(agentGrant.agent) && credential.kind === 'pat') {
+  if (agentGrant && actsAsMyKortix(identity)) {
     if (!grantHolds(agentGrant, AUTOMERGE) || !(await ceiling())) {
       return {
         ok: false,

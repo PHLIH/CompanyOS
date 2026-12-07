@@ -12,7 +12,7 @@ import {
   useVisibleAgents,
   useWorkspaceSpaces,
 } from '@kortix/sdk/react';
-import { HashIcon, PlusIcon } from '@phosphor-icons/react';
+import { PlusIcon } from '@phosphor-icons/react';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
@@ -21,9 +21,8 @@ import { cn } from '../../lib/utils';
 import { Button } from '../../primitives/button';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../primitives/dropdown-menu';
-import { EmptyArt } from '../../primitives/empty-art';
-import { EmptyState } from '../../primitives/empty-state';
 import Loading from '../../primitives/loading';
+import { SettingsEmpty } from '../../primitives/settings-row';
 import { type AutosizeTextAreaRef, Textarea } from '../../primitives/textarea';
 import { errorToast, successToast } from '../../primitives/toast';
 import { UiLink as Link } from '../../providers/ui-provider';
@@ -125,14 +124,17 @@ export function BotInstructionsField({
   );
 }
 
-/** Agent: the agent the Bot runs on, the workspace default first. Saves at once; a failure puts the old pick back. */
+/**
+ * Agent: the agent the Bot runs on, the workspace default first. Saves at
+ * once: `useUpdateBot` shows the pick before the server answers, and a
+ * failure puts the old pick back.
+ */
 export function BotAgentCard({ projectId, bot }: { projectId: string; bot: Bot }) {
   const t = useTranslations('botPage.settings');
   const tModal = useTranslations('botPage.modal');
   const update = useUpdateBot(projectId);
   const visibleAgents = useVisibleAgents({ projectId });
-  const [pending, setPending] = useState<{ value: string | null } | null>(null);
-  const agent = pending ? pending.value : bot.agent_name;
+  const agent = bot.agent_name;
 
   // A saved agent that left the roster stays listed, so the picker never shows a value it cannot name.
   const agents = useMemo<Agent[]>(() => {
@@ -149,11 +151,7 @@ export function BotAgentCard({ projectId, bot }: { projectId: string; bot: Bot }
   const pick = (next: string | null) => {
     const value = !next || next === DEFAULT_AGENT ? null : next;
     if (value === bot.agent_name) return;
-    setPending({ value });
-    update.mutate(
-      { botId: bot.bot_id, input: { agent_name: value } },
-      { onError: () => errorToast(t('agentFailed')), onSettled: () => setPending(null) },
-    );
+    update.mutate({ botId: bot.bot_id, input: { agent_name: value } }, { onError: () => errorToast(t('agentFailed')) });
   };
 
   return (
@@ -163,9 +161,9 @@ export function BotAgentCard({ projectId, bot }: { projectId: string; bot: Bot }
           <AgentSelector
             agents={agents}
             appearance="field"
-          popoverAlign="end"
+            popoverAlign="end"
             selectedAgent={agent ?? DEFAULT_AGENT}
-            disabled={update.isPending || !!bot.archived_at}
+            disabled={!!bot.archived_at}
             onSelect={pick}
           />
         </div>
@@ -183,6 +181,7 @@ export function BotAgentCard({ projectId, bot }: { projectId: string; bot: Bot }
 export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bot }) {
   const t = useTranslations('botPage.settings');
   const tModal = useTranslations('botPage.modal');
+  const tPage = useTranslations('botPage');
   const channels = useBotChannels(projectId, bot.bot_id);
   const spaces = useWorkspaceSpaces(projectId);
   const add = useAddBotChannel(projectId, bot.bot_id);
@@ -210,7 +209,15 @@ export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bo
     const name = label(spaceId);
     setRemoving(spaceId);
     remove.mutate(spaceId, {
-      onSuccess: () => successToast(t('channelRemoved', { channel: name })),
+      onSuccess: () =>
+        successToast(t('channelRemoved', { channel: name }), {
+          actions: [
+            {
+              label: t('undo'),
+              onClick: () => add.mutate(spaceId, { onError: () => errorToast(t('channelAddFailed', { channel: name })) }),
+            },
+          ],
+        }),
       onError: () => errorToast(t('channelRemoveFailed', { channel: name })),
       onSettled: () => setRemoving(null),
     });
@@ -233,8 +240,8 @@ export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bo
     </DropdownMenu>
   );
   const addButton = (
-    <Button variant="outline" size="sm" className="gap-1.5" disabled={add.isPending} aria-busy={add.isPending || undefined}>
-      <PlusIcon className="size-3.5 shrink-0" />
+    <Button variant="outline" size="sm" disabled={add.isPending} aria-busy={add.isPending || undefined}>
+      <PlusIcon />
       {t('addChannel')}
     </Button>
   );
@@ -247,18 +254,21 @@ export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bo
     );
   }
   if (channels.isError && !channels.data) {
-    return <p className="text-muted-foreground text-sm">{t('channelsLoadFailed')}</p>;
+    return (
+      <div className={BOT_SETTINGS_CARD}>
+        <BotSettingsRow label={t('channelsLoadFailed')}>
+          <Button variant="secondary" size="sm" onClick={() => void channels.refetch()}>
+            {tPage('tryAgain')}
+          </Button>
+        </BotSettingsRow>
+      </div>
+    );
   }
   if (joined.length === 0) {
     return (
-      <EmptyState
-        size="sm"
-        className="py-12"
-        media={<EmptyArt icon={HashIcon} />}
-        title={t('noChannels')}
-        description={tModal('channelsEmptyDescription', { name: bot.name })}
-        action={archived ? undefined : addMenu(addButton)}
-      />
+      <SettingsEmpty action={archived ? undefined : addMenu(addButton)}>
+        {tModal('channelsEmptyDescription', { name: bot.name })}
+      </SettingsEmpty>
     );
   }
   return (
@@ -295,8 +305,8 @@ export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bo
       {archived ? null : (
         <li className="px-2 py-1.5">
           {addMenu(
-            <Button variant="ghost" size="sm" className="text-muted-foreground w-full justify-start gap-1.5 px-2" disabled={add.isPending} aria-busy={add.isPending || undefined}>
-              <PlusIcon className="size-3.5 shrink-0" />
+            <Button variant="ghost" size="sm" className="text-muted-foreground w-full justify-start" disabled={add.isPending} aria-busy={add.isPending || undefined}>
+              <PlusIcon />
               {t('addChannel')}
             </Button>,
           )}

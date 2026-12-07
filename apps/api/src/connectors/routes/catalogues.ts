@@ -7,10 +7,12 @@ import { allowedSourceValidationResponse } from './admin';
 import { type OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { auth, errors, json } from '../../openapi';
+import { HELD_CHANGE_RESPONSE } from '../../projects/surface';
 import type { ConnectorRouterDeps } from '../router';
 import { OpaqueSchema, ProjectParam, featureNotSupportedResponse } from './shared';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
+import { requestConfigWriter } from '../../middleware/config-writer';
 import { KORTIX_AGENT_SLUGS, kortixAgentServiceForUrl } from '../kortix-agent/host';
 
 const OneClickParam = z.enum(['1', 'true', '0', 'false']).optional();
@@ -274,7 +276,7 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
           },
         },
       },
-      responses: { 200: json(OpaqueSchema, 'Installed'), ...errors(400, 403, 404, 409, 501, 502) },
+      responses: { 200: json(OpaqueSchema, 'Installed'), ...HELD_CHANGE_RESPONSE, ...errors(400, 403, 404, 409, 422, 501, 502, 503) },
     }),
     async (c: Context) => {
       const projectId = workspaceIdParam(c) ?? '';
@@ -346,7 +348,7 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
           ...summary,
           next,
           ...(next === 'fix' && view?.state_reason ? { error: view.state_reason } : {}),
-        });
+        }, 200);
       }
       if (body.as_new_profile === true && !body.slug) {
         draft.slug = freeSlug(String(draft.slug), profiles.map((p) => p.slug));
@@ -366,8 +368,8 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
         const minted = way.kind === 'mcp' && kortixAgentServiceForUrl(String(draft.url ?? '')) !== null;
         const next =
           way.kind === 'composio' ? 'connect' : minted || !authType || authType === 'none' ? 'ready' : signIn ? 'connect' : 'credential';
-        const result = await deps.createConnector(projectId, admin.accountId, draft, admin.userId);
-        if (!result.ok) return c.json(result.body ?? { error: result.error }, result.status as 400 | 403 | 409 | 502);
+        const result = await deps.createConnector(projectId, admin.accountId, draft, admin.userId, requestConfigWriter(c, admin.accountId));
+        if (!result.ok) return c.json(result.body ?? { error: result.error }, result.status as 400 | 403 | 404 | 409 | 422 | 502 | 503);
         // A way that still needs a sign-in or a credential cannot list its tools
         // yet; its sync error is expected, and the next step stays that account.
         const syncError = next === 'ready' ? result.sync?.errors.find((e) => e.slug === draft.slug)?.error : undefined;
@@ -379,7 +381,7 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
           sync: result.sync,
           next: syncError ? 'fix' : next,
           ...(syncError ? { error: syncError } : {}),
-        });
+        }, 200);
       } catch (err) {
         const validation = allowedSourceValidationResponse(c, err);
         if (validation) return c.json(await validation.json(), 400);

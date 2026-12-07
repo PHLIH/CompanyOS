@@ -1,3 +1,4 @@
+import { getTranslations } from '@/i18n/get-translations';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { buildMobileSessionHandoffUrl } from '@/lib/auth/mobile-handoff';
@@ -31,14 +32,15 @@ const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 
 export async function POST(request: NextRequest) {
+  const t = await getTranslations('auth.routeErrors');
   if (!sameOriginRequest(request)) {
-    return NextResponse.json({ error: { message: 'Cross-site request refused' } }, { status: 403, headers: NO_STORE });
+    return NextResponse.json({ error: { message: t('crossSite') } }, { status: 403, headers: NO_STORE });
   }
   let body: Body;
   try {
     body = (await request.json()) as Body;
   } catch {
-    return NextResponse.json({ error: { message: 'Invalid request' } }, { status: 400, headers: NO_STORE });
+    return NextResponse.json({ error: { message: t('invalidRequest') } }, { status: 400, headers: NO_STORE });
   }
 
   const email = text(body.email);
@@ -53,7 +55,7 @@ export async function POST(request: NextRequest) {
         : null;
 
   if (!verified) {
-    return NextResponse.json({ error: { message: 'Invalid request' } }, { status: 400, headers: NO_STORE });
+    return NextResponse.json({ error: { message: t('invalidRequest') } }, { status: 400, headers: NO_STORE });
   }
   if (verified.error || !verified.data.session) {
     return NextResponse.json(

@@ -1139,6 +1139,9 @@ flow(
       "POST /v1/admin/api/impersonate",
       "DELETE /v1/admin/api/impersonate/:grantId",
       "GET /v1/admin/api/impersonate/active",
+      "PATCH /v1/accounts/:accountId",
+      "PATCH /v1/accounts/:accountId/automations",
+      "GET /v1/accounts/:accountId/automations",
       "POST /v1/accounts/:accountId/members",
       "POST /v1/account/request-deletion",
       "POST /v1/account/cancel-deletion",
@@ -1169,7 +1172,8 @@ flow(
     if (!ctx.env.capabilities.admin) return;
 
     const admin = ctx.client.withBearer(ctx.env.adminToken!, "ADMIN_TOKEN");
-    const victim = await ctx.fixtures.team({ name: ctx.fixtures.name("imp1-victim") });
+    const victimName = ctx.fixtures.name("imp1-victim");
+    const victim = await ctx.fixtures.team({ name: victimName });
     let grantId = "";
 
     await ctx.step("a grant on a nonexistent account → 404, not a dangling row", async () => {
@@ -1216,20 +1220,35 @@ flow(
       }
     });
 
-    const renamed = ctx.fixtures.name("imp1-renamed");
-    await ctx.step("acting-as, a customer-visible WRITE lands on the target", async () => {
+    await ctx.step("acting-as, a customer-visible WRITE lands on the target: pausing its automations → 200 paused", async () => {
       const r = await admin.patch(
-        "/v1/accounts/:accountId",
-        { name: renamed },
+        "/v1/accounts/:accountId/automations",
+        { paused: true },
         { params: { accountId: victim.id }, ...acting() },
       );
-      r.status(200);
+      r.status(200).body().has("$.paused", true);
     });
-    await ctx.step("the write is visible on the target account, read back as ADMIN", async () => {
-      const r = await admin.get("/v1/admin/api/accounts", {
+    await ctx.step("the write is visible on the target account, read back by its OWNER outside the grant", async () => {
+      const r = await ctx.client
+        .as(ctx.P.OWNER)
+        .get("/v1/accounts/:accountId/automations", { params: { accountId: victim.id } });
+      r.status(200).body().has("$.paused", true);
+    });
+
+    // The account rename also renames the account's one workspace in its
+    // config, and act-as never writes the config (the config-write rule in
+    // shared/impersonation.ts): refused before the handler, the name stays.
+    await ctx.step("acting-as CANNOT rename the account (a config write) → 403; the name is unchanged, read back as ADMIN", async () => {
+      const r = await admin.patch(
+        "/v1/accounts/:accountId",
+        { name: ctx.fixtures.name("imp1-renamed") },
+        { params: { accountId: victim.id }, ...acting() },
+      );
+      r.status(403).body().has("$.code", "impersonation_invalid");
+      const read = await admin.get("/v1/admin/api/accounts", {
         query: { accountId: victim.id, limit: "1" },
       });
-      r.status(200).body().has("$.accounts[0].name", renamed);
+      read.status(200).body().has("$.accounts[0].name", victimName);
     });
 
     await ctx.step("acting-as CANNOT reach the admin console (no nesting)", async () => {

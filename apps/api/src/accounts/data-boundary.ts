@@ -26,7 +26,7 @@
  *   bedrockProfilePrefixes), and a new session prefers an EU Bedrock model
  *   when the workspace has one (llm-gateway/resolution/default-model.ts).
  * - Channels (Slack, Teams, Telegram, Discord, the email inbox, phone
- *   numbers), web search and page fetch, Kortix Toolbox's paid data tools
+ *   numbers, Kortix Bot over iMessage through Linq), web search and page fetch, Kortix Toolbox's paid data tools
  *   (Treg), dictation and push notifications to the mobile app.
  *
  * Two parts cannot be enforced per account; the status names them as open
@@ -356,12 +356,12 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
     },
     {
       id: 'channels',
-      name: 'Channels (Slack, Teams, Telegram, Discord, email, phone)',
+      name: 'Channels (Slack, Teams, Telegram, Discord, email, phone, iMessage)',
       state: usState,
       detail:
         (off ? '' : 'Still work. ') +
         'Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. ' +
-        'Kortix email inboxes (Resend) and phone numbers (Telnyx) run in the United States.',
+        'Kortix email inboxes (Resend), phone numbers (Telnyx) and Kortix Bot over iMessage (Linq) run in the United States.',
     },
     {
       id: 'web_search',

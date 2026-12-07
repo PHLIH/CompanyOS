@@ -42,7 +42,7 @@ import {
 } from './limits';
 import { callerKortixSessionId } from '../middleware/caller-session';
 import { projectsApp } from '../projects/lib/app';
-import { clearAppCrashAlerts, dropRetiredAppTriggers, projectCapabilityAllowed, rethrowConfigVolumeUnavailable, runtimeTriggersNamingApp } from '../projects/surface';
+import { clearAppCrashAlerts, dropRetiredAppTriggers, HELD_CHANGE_RESPONSE, heldBodyOf, projectCapabilityAllowed, rethrowConfigVolumeUnavailable, runtimeTriggersNamingApp } from '../projects/surface';
 import { PROJECT_ACTIONS } from '../iam';
 import { logger } from '../lib/logger';
 import { readAgentsGrantingApp } from './agent-grants';
@@ -66,6 +66,7 @@ import { registerAppDomainRoutes } from './domain-routes';
 import { registerAppFleetRoutes } from './fleet-routes';
 import { captureProductEvent } from '../shared/product-analytics';
 import { analyticsSource } from '../middleware/analytics-source';
+import { requestConfigWriter } from '../middleware/config-writer';
 import { workspaceIdParam } from '../shared/route-params';
 import { transitionAppRuntime } from './runtime-status';
 
@@ -529,7 +530,7 @@ export function registerAppsRoutes(): void {
           external_url: ExternalUrlSchema.optional(),
         }) } } },
       },
-      responses: { 201: json(AppObject, 'App'), ...errors(400, 402, 403, 404, 409) },
+      responses: { 201: json(AppObject, 'App'), ...HELD_CHANGE_RESPONSE, ...errors(400, 402, 403, 404, 409, 422, 502, 503) },
     }),
     async (c: any) => {
       const projectId = workspaceIdParam(c);
@@ -574,8 +575,13 @@ export function registerAppsRoutes(): void {
         ...manifestFieldsOf({ cpu: body.cpu, memory_gb: body.memory_gb, disk_gb: body.disk_gb, always_on: body.always_on }),
         ...(body.uses.length ? { uses: body.uses } : {}),
         ...(externalUrl ? { display: { listed: true } } : {}),
-      });
-      if (!declared.ok) return c.json({ error: declared.error, code: declared.code ?? 'manifest_write_failed' }, declared.status);
+      }, requestConfigWriter(c, loaded.row.accountId));
+      if (!declared.ok) {
+        // An agent's change waits for a person (202): no App row is made until it merges.
+        const held = heldBodyOf(declared);
+        if (held) return c.json(held, 202);
+        return c.json({ ...declared.body, error: declared.error, code: declared.code ?? 'manifest_write_failed' }, declared.status);
+      }
       let row: typeof apps.$inferSelect;
       try {
         const alwaysOn = body.always_on ?? config.KORTIX_APPS_DEFAULT_ALWAYS_ON;
@@ -732,7 +738,7 @@ export function registerAppsRoutes(): void {
           folder_id: z.string().uuid().nullable().optional(),
         }) } } },
       },
-      responses: { 200: json(AppObject, 'App'), ...errors(400, 402, 403, 404, 409, 502, 503) },
+      responses: { 200: json(AppObject, 'App'), ...HELD_CHANGE_RESPONSE, ...errors(400, 402, 403, 404, 409, 422, 502, 503) },
     }),
     async (c: any) => {
       const { workspaceId: projectId, appId } = c.req.param();
@@ -775,8 +781,13 @@ export function registerAppsRoutes(): void {
       }
       // kortix.yaml owns these fields: commit them to apps.<slug> first; a
       // refused commit writes nothing, so the row never disagrees with the file.
-      const declared = await commitAppFields(projectId, current.slug, manifestFieldsOf(body));
-      if (!declared.ok) return c.json({ error: declared.error, code: declared.code ?? 'manifest_write_failed' }, declared.status);
+      const declared = await commitAppFields(projectId, current.slug, manifestFieldsOf(body), requestConfigWriter(c, loaded.row.accountId));
+      if (!declared.ok) {
+        // An agent's change waits for a person (202): nothing in this request is written.
+        const held = heldBodyOf(declared);
+        if (held) return c.json(held, 202);
+        return c.json({ ...declared.body, error: declared.error, code: declared.code ?? 'manifest_write_failed' }, declared.status);
+      }
       // Filing an App in a folder is grouping only: alone it is not an update
       // (the gallery sorts by updated_at), as for an artifact.
       const touched = body.folder_id === undefined
@@ -821,7 +832,8 @@ export function registerAppsRoutes(): void {
       },
       responses: {
         200: json(z.object({ ok: z.boolean(), images: ImageReleaseObject, triggers_removed: z.array(z.string()) }), 'Deleted'),
-        ...errors(400, 403, 404, 409, 502),
+        ...HELD_CHANGE_RESPONSE,
+        ...errors(400, 403, 404, 409, 422, 502, 503),
       },
     }),
     async (c: any) => {
@@ -848,8 +860,13 @@ export function registerAppsRoutes(): void {
       }
       // kortix.yaml owns the App's block: remove it (and references to it, and
       // its triggers) first, or the next `kortix apps deploy` would recreate it.
-      const undeclared = await commitAppRemoval(projectId, row.slug, { mayRemoveTriggers });
-      if (!undeclared.ok) return c.json({ error: undeclared.error, code: undeclared.code ?? 'manifest_write_failed' }, undeclared.status);
+      const undeclared = await commitAppRemoval(projectId, row.slug, { mayRemoveTriggers }, requestConfigWriter(c, loaded.row.accountId));
+      if (!undeclared.ok) {
+        // An agent's change waits for a person (202): the App stays until it merges.
+        const held = heldBodyOf(undeclared);
+        if (held) return c.json(held, 202);
+        return c.json({ ...undeclared.body, error: undeclared.error, code: undeclared.code ?? 'manifest_write_failed' }, undeclared.status);
+      }
       const triggersRemoved = [...new Set([...undeclared.removedTriggers, ...runtimeTriggers])].sort();
       // Delete first, tear down second. A deleted App stops routing and leaves
       // the idle reaper at once; if this request dies mid-teardown, project

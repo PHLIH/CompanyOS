@@ -97,6 +97,10 @@ const SPACE_PERSON_STEP = {
   code: 'session_bound_caller',
 };
 const PERSON_DECIDES_MESSAGES = { error: "Only the session's person decides who may message it", code: 'person_only' };
+// projects/lib/bots/imessage.ts refuseSession
+const IMESSAGE_PAIRING_PERSON = { error: 'A pairing is made by a person, not by a session.', code: 'bot_forbidden' };
+// projects/routes/session-browser.ts personSession
+const SESSION_BROWSER_PERSON = { error: 'Only a person watches or takes over a session’s browser.', code: 'session_browser_people_only' };
 const PEOPLE_ONLY_REFUSALS: Record<string, { error: string; code?: string }> = {
   'approvals.resolve': {
     error: "This approval waits for a person: the session's launcher or a project manager approves or denies it.",
@@ -112,8 +116,17 @@ const PEOPLE_ONLY_REFUSALS: Record<string, { error: string; code?: string }> = {
   'sessions.inbound.set': PERSON_DECIDES_MESSAGES,
   'sessions.peer_messages.approve': PERSON_DECIDES_MESSAGES,
   'sessions.peer_messages.deny': PERSON_DECIDES_MESSAGES,
+  'bots.imessage.pairing.create': IMESSAGE_PAIRING_PERSON,
+  'bots.imessage.handles.list': IMESSAGE_PAIRING_PERSON,
+  'bots.imessage.handles.remove': IMESSAGE_PAIRING_PERSON,
   // projects/routes/session-asks.ts
   'asks.answer': { error: 'This ask waits for a person: the person the session works for answers it.', code: 'ASK_REQUIRES_HUMAN' },
+  // projects/routes/session-browser.ts: the panel routes and the browser-defaults write
+  'sessions.browser.get': SESSION_BROWSER_PERSON,
+  'sessions.browser.live_url.create': SESSION_BROWSER_PERSON,
+  'sessions.browser.takeover': SESSION_BROWSER_PERSON,
+  'sessions.browser.release': SESSION_BROWSER_PERSON,
+  'browser_defaults.set': { error: 'Only a person changes the workspace’s browser defaults.', code: 'session_browser_people_only' },
   // connectors/share.ts TURN_SHARE_AGENT_ERROR: the route answers it with no code.
   'sessions.turns.share.set': {
     error: "Publishing a response to the public web is the person's decision: the session owner or a project manager publishes it with Share on the response.",

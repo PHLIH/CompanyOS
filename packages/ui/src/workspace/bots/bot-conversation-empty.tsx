@@ -2,7 +2,6 @@
 
 import type { Bot } from '@kortix/sdk';
 import {
-  CaretRightIcon,
   ChatCircleTextIcon,
   CheckCircleIcon,
   FileTextIcon,
@@ -13,6 +12,7 @@ import {
   WrenchIcon,
   type Icon,
 } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
@@ -25,6 +25,8 @@ import { botTemplateExamples, botTemplateOf } from './bot-templates';
 
 /** The screen fades in once, as one piece (no stagger); reduced motion shows it at once. */
 const ENTER = 'motion-safe:animate-in motion-safe:fade-in-0 duration-(--duration-normal) ease-out';
+/** Bots whose empty chat already faded in on this page: a switch back shows it at once. */
+const ENTERED = new Set<string>();
 
 /**
  * The icon of a first task, read from what it asks: a question, a fix, a check,
@@ -45,7 +47,7 @@ export function exampleIcon(text: string): Icon {
 /**
  * A chat with no message yet reads as the Bot's first message: its face and
  * name, a short hello in the Bot's own bubbles (the same bubbles its replies
- * use), then "Put this Bot to work": first tasks to start from, and a row to
+ * use), then "Put {name} to work": first tasks to start from, and a row to
  * write your own. A pick fills the composer; the person still sends it.
  */
 export function BotConversationEmpty({ bot, onPick }: { bot: Bot; onPick?: (text: string) => void }) {
@@ -55,12 +57,16 @@ export function BotConversationEmpty({ bot, onPick }: { bot: Bot; onPick?: (text
   const fromTemplate = botTemplateExamples(template);
   const examples = fromTemplate.length > 0 ? fromTemplate : [t('chat.examples.first'), t('chat.examples.second'), t('chat.examples.third')];
   const hello = [t('chat.intro.hello', { name: bot.name }), ...(about ? [about] : []), t('chat.intro.ask')];
+  const [enter] = useState(() => !ENTERED.has(bot.bot_id));
+  useEffect(() => {
+    ENTERED.add(bot.bot_id);
+  }, [bot.bot_id]);
 
   return (
-    <div className={cn('flex flex-col gap-8 pt-4 pb-6', ENTER)}>
+    <div className={cn('flex flex-col gap-8 pt-4 pb-6', enter && ENTER)}>
       <div className="flex flex-col items-center gap-3">
         <BotMarkTile bot={bot} size={21} tile={56} />
-        <span className="bg-background text-foreground rounded-full border px-3 py-1 text-sm font-medium shadow-xs">{bot.name}</span>
+        <span className="bg-background text-foreground rounded-full border px-3 py-1 text-sm font-medium">{bot.name}</span>
       </div>
 
       {/* The Bot's hello: its reply bubbles, joined into one run. */}
@@ -83,7 +89,7 @@ export function BotConversationEmpty({ bot, onPick }: { bot: Bot; onPick?: (text
           className="bg-background overflow-hidden rounded-xl border"
         >
           <h3 id="bot-put-to-work" className="text-foreground px-4 pt-3.5 pb-1.5 text-sm font-medium">
-            {t('chat.intro.putToWork')}
+            {t('chat.intro.putToWork', { name: bot.name })}
           </h3>
           {/* Rows inset p-1 inside the card's rounded-xl: concentric rounded-lg (14px - 4px). */}
           <ul aria-label={t('chat.examplesLabel')} className="flex flex-col p-1 pt-0">
@@ -98,7 +104,7 @@ export function BotConversationEmpty({ bot, onPick }: { bot: Bot; onPick?: (text
   );
 }
 
-/** One first task: an icon tile, the task (and a hint line), a caret. Hover is color only. */
+/** One first task: an icon tile, the task (and a hint line). A click fills the composer. Hover is color only. */
 function TaskRow({ icon: Glyph, title, hint, onClick }: { icon: Icon; title: string; hint?: string; onClick: () => void }) {
   return (
     <li>
@@ -114,7 +120,6 @@ function TaskRow({ icon: Glyph, title, hint, onClick }: { icon: Icon; title: str
           <span className="text-foreground truncate text-sm">{title}</span>
           {hint ? <span className="text-muted-foreground truncate text-xs">{hint}</span> : null}
         </span>
-        <CaretRightIcon className="text-muted-foreground group-hover/task:text-foreground size-4 shrink-0 transition-colors duration-(--duration-fast)" />
       </button>
     </li>
   );

@@ -1391,7 +1391,8 @@
     },
     "type": {
       "doc": "Document",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "Fichier"
     },
     "loadError": "Impossible de charger les artefacts.",
     "retry": "Réessayer",
@@ -1430,7 +1431,9 @@
     "askAgent": "Demander à l’IA",
     "askAgentRemove": "Retirer {{title}}",
     "askAgentLoadError": "Impossible de joindre « {{title}} ». Touchez-le pour réessayer, ou retirez-le.",
-    "askAgentLoading": "« {{title}} » est encore en cours d’ajout. Renvoyez dans un instant."
+    "askAgentLoading": "« {{title}} » est encore en cours d’ajout. Renvoyez dans un instant.",
+    "download": "Télécharger",
+    "fileNoPreview": "Téléchargez le fichier pour l’ouvrir sur cet appareil."
   },
   "library": {
     "title": "Bibliothèque",

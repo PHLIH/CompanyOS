@@ -30,8 +30,6 @@ export const BotRememberContext = createContext<((text: string) => void) | null>
 
 /** A small round ghost icon button beside a bubble. */
 const ACTION = 'text-muted-foreground hover:text-foreground rounded-full';
-/** Every action glyph: one size, one weight, the button's colour. */
-const ICON = 'size-4 shrink-0';
 
 /**
  * The hover actions of one chat message, beside its bubble: shown on hover,
@@ -76,7 +74,7 @@ export function BotMessageActions({
         onClick={() => void copy(reply ? markdownToPlainText(text) : text)}
       >
         <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
-          <AnimatedCopyIcon copied={copied}>{copied ? <SolidCheckIcon className={ICON} /> : <Copy className={ICON} />}</AnimatedCopyIcon>
+          <AnimatedCopyIcon copied={copied}>{copied ? <SolidCheckIcon /> : <Copy />}</AnimatedCopyIcon>
         </span>
       </Button>
     </Hint>
@@ -84,7 +82,7 @@ export function BotMessageActions({
   const replyButton = onReply ? (
     <Hint key="reply" label={t('chat.reply')} side="top">
       <Button variant="ghost" size="icon-sm" className={ACTION} aria-label={t('chat.reply')} onClick={onReply}>
-        <ArrowBendUpLeftIcon className={ICON} />
+        <ArrowBendUpLeftIcon />
       </Button>
     </Hint>
   ) : null;
@@ -93,7 +91,7 @@ export function BotMessageActions({
       <Hint label={t('chat.moreActions')} side="top">
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-sm" className={ACTION} aria-label={t('chat.moreActions')}>
-            <DotsThreeIcon className={ICON} />
+            <DotsThreeIcon />
           </Button>
         </DropdownMenuTrigger>
       </Hint>

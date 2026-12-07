@@ -508,6 +508,71 @@ export async function resourceDenierAtRef(
   };
 }
 
+/** Whether the agent and skill scope applies to this caller ({@link scopeRules}): no config is read. */
+export async function resourceScopeApplies(ctx: ResourceAccessContext): Promise<boolean> {
+  return (await scopeRules(ctx)) !== null;
+}
+
+/** The configs {@link resourceDeniersAtVersions} reads at once. */
+const VERSION_CONFIG_READS_AT_ONCE = 4;
+
+/**
+ * {@link resourceDenierAtRef} for the config versions a version route reads,
+ * failing closed. The config at `head` (the version the workspace serves) and
+ * at each of `refs` is read once, manifest only (`declaredResourcesAt`: the
+ * stored compile record, else one compile whose listings read at most
+ * `CONFIG_LIST_MAX_PAGES` pages each and `CONFIG_COMPILE_MAX_LIST_PAGES` in
+ * all, and whose files hold at most `CONFIG_COMPILE_MAX_READ_BYTES`), at most
+ * `max` of `refs`: no listing of the whole tree, no SKILL.md. Null when the scope does not apply to the
+ * caller. `head`: the head config's denier (null when it denies no path),
+ * undefined when that config failed to load. `at(ref)` answers the denier of
+ * a read at that ref (the head config's and the ref's; null when neither
+ * denies a path), or `undefined` when the head's or the ref's config failed
+ * to load or `ref` is past `max`: the caller cannot decide that ref's paths
+ * and hides them.
+ */
+export async function resourceDeniersAtVersions(
+  ctx: ScopedRequest,
+  head: string,
+  refs: string[],
+  max: number,
+): Promise<{ head: ResourceDenier | null | undefined; at: (ref: string) => ResourceDenier | null | undefined } | null> {
+  const rules = await scopeRules(ctx);
+  if (!rules) return null;
+  const versions = [...new Set(refs.filter((ref) => !!ref && ref !== ctx.row.defaultBranch))].slice(0, Math.max(0, max));
+  let gitProject: ReturnType<typeof withProjectGitAuth> | undefined;
+  const git = () => (gitProject ??= withProjectGitAuth(ctx.row));
+  const loaded = new Map<string, ResourceDenier | null | undefined>();
+  const toLoad = [...new Set([head, ...versions])];
+  for (let i = 0; i < toLoad.length; i += VERSION_CONFIG_READS_AT_ONCE) {
+    await Promise.all(toLoad.slice(i, i + VERSION_CONFIG_READS_AT_ONCE).map(async (ref) => {
+      try {
+        loaded.set(ref, deniedBy(await declaredResourcesAt(ctx.row, ref, git), rules));
+      } catch (err) {
+        logger.warn('[resource-denier] config load at a version failed; its paths stay hidden', { projectId: ctx.projectId, error: errorMessage(err) });
+        loaded.set(ref, undefined);
+      }
+    }));
+  }
+  const headDenier = loaded.get(head);
+  return {
+    head: headDenier,
+    at: (ref) => {
+      if (headDenier === undefined) return undefined;
+      if (ref === ctx.row.defaultBranch) return headDenier;
+      const atRef = loaded.get(ref);
+      if (atRef === undefined) return undefined;
+      const deniers = [headDenier, atRef].filter((d): d is ResourceDenier => d !== null);
+      if (deniers.length <= 1) return deniers[0] ?? null;
+      return {
+        isDenied: (path) => deniers.some((d) => d.isDenied(path)),
+        containsDenied: (subtree) => deniers.some((d) => d.containsDenied(subtree)),
+        denied: deniers.flatMap((d) => d.denied),
+      };
+    },
+  };
+}
+
 /** A committed resource mutation must not leave the IAM picker on its old catalog. */
 export function invalidateProjectResourceConfig(projectId: string): void {
   configWithFilesMemo.invalidate(projectId);

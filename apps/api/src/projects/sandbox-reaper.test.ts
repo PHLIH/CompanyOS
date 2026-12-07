@@ -33,6 +33,7 @@ let stopErrorByExternal: Record<string, Error> = {};
 let stops: string[] = [];
 let stopsByProvider: Array<{ provider: string; externalId: string }> = [];
 let managedBoxes: Array<{ externalId: string; createdAt: Date | null }> = [];
+let managedListings = 0;
 let cacheInvalidations: string[] = [];
 let pausedCompute: string[] = [];
 let endedCompute: string[] = [];
@@ -372,7 +373,10 @@ mock.module('../platform/providers', () => ({
       const err = lifecycleRenewErrorByExternal[externalId];
       if (err) throw err;
     },
-    listManagedRunningSandboxes: async () => managedBoxes,
+    listManagedRunningSandboxes: async () => {
+      managedListings += 1;
+      return managedBoxes;
+    },
   }),
 }));
 
@@ -409,6 +413,7 @@ const {
   hasFailedRuntimeStart,
   reconcileOrphanComputeSessions,
   reapOrphanProviderBoxes,
+  resetOrphanPassClockForTests,
   reconcileStuckActiveSessions,
   observeSandboxTurn,
 } = sandboxReaper;
@@ -3325,6 +3330,8 @@ describe('reapAndReconcileSandboxes — the one rule: deadline_at <= now', () =>
 // ── orphan-box reaper: stops provider boxes the DB sweep can't see ────────────
 describe('reapOrphanProviderBoxes', () => {
   const NOW2 = new Date('2026-06-21T12:00:00Z');
+  // Each test is its own pass; the 15-minute pass interval has its own test below.
+  beforeEach(() => resetOrphanPassClockForTests());
   const hoursAgo = (h: number) => new Date(NOW2.getTime() - h * 3_600_000);
 
   test('keeps monitor boxes', async () => {
@@ -3372,6 +3379,19 @@ describe('reapOrphanProviderBoxes', () => {
     expect(r.orphans).toBe(2);
     expect(r.stopped).toBe(2);
     expect(r.errors).toBe(0);
+  });
+
+  test('lists the org at most every 15 minutes: the 5-minute maintenance cycle in between skips the pass', async () => {
+    candidates = [];
+    managedBoxes = [{ externalId: 'orphan-late', createdAt: hoursAgo(10) }];
+    const at = (minutes: number) => new Date(NOW2.getTime() + minutes * 60_000);
+    managedListings = 0;
+    expect((await reapOrphanProviderBoxes(at(0))).listed).toBe(1);
+    expect(await reapOrphanProviderBoxes(at(5))).toMatchObject({ listed: 0, stopped: 0 });
+    expect(await reapOrphanProviderBoxes(at(10))).toMatchObject({ listed: 0, stopped: 0 });
+    expect(managedListings).toBe(1);
+    expect((await reapOrphanProviderBoxes(at(15))).listed).toBe(1);
+    expect(managedListings).toBe(2);
   });
 
   test('continues past a stop failure (bad box never sinks the sweep)', async () => {
