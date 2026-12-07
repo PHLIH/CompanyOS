@@ -46,6 +46,7 @@ import { isKe2eRetryableError } from '../core/client';
 import { assert } from '../core/expect';
 import { waitFor } from '../core/poll';
 import { CliSandbox, throwIfCliInfraFailure, type CliResult } from '../fixtures/cli';
+import { dbSsl } from "../fixtures/db-ssl";
 
 /** The workspace a checkout is linked to: `git config kortix.workspace`, or '' when unlinked. */
 function linkedWorkspace(cwd: string): string {
@@ -88,7 +89,7 @@ flow('SHIP-DEFAULT', {
   const project = await ctx.fixtures.project({ managedGit: true });
   const pat = await ctx.fixtures.pat({ name: ctx.fixtures.name('ship-default') });
   const sb = new CliSandbox('ship-default');
-  const db = new PgClient({ connectionString: ctx.env.databaseUrl ?? undefined });
+  const db = new PgClient({ connectionString: ctx.env.databaseUrl ?? undefined, ssl: dbSsl(ctx.env.databaseUrl) });
   let gitServer: Awaited<ReturnType<typeof serveFixtureRepoLocally>> = null;
   try {
     await db.connect();
@@ -143,7 +144,7 @@ flow('CLONE-1', {
   const project = await ctx.fixtures.project({ managedGit: true });
   const pat = await ctx.fixtures.pat({ name: ctx.fixtures.name('clone-session') });
   const sb = new CliSandbox('clone-session');
-  const db = new PgClient({ connectionString: ctx.env.databaseUrl ?? undefined });
+  const db = new PgClient({ connectionString: ctx.env.databaseUrl ?? undefined, ssl: dbSsl(ctx.env.databaseUrl) });
   let gitServer: Awaited<ReturnType<typeof serveFixtureRepoLocally>> = null;
   // A session sandbox: the CLI config names the host `cloud` with no stored login, and the
   // session's identity is the injected KORTIX_TOKEN on the session's API base.
@@ -903,7 +904,7 @@ flow(
     const pat = await ctx.fixtures.pat({ name: ctx.fixtures.name('cli-cr22') });
     const owner = ctx.client.as(ctx.P.OWNER);
     const sb = new CliSandbox('cr22');
-    const db = new PgClient({ connectionString: ctx.env.databaseUrl ?? undefined });
+    const db = new PgClient({ connectionString: ctx.env.databaseUrl ?? undefined, ssl: dbSsl(ctx.env.databaseUrl) });
     const work = mkdtempSync(join(tmpdir(), 'ke2e-cr22-'));
     const git = (...a: string[]) => execFileSync('git', a, { cwd: work, stdio: 'pipe' }).toString().trim();
     const commit = (files: Record<string, string>, message: string) => {

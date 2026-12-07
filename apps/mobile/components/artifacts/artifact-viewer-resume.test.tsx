@@ -72,6 +72,10 @@ mock.module('@/components/ui/icon', () => ({ Icon: none }));
 mock.module('@/components/ui/text', () => ({ Text: host('text') }));
 mock.module('@/lib/icons', () => ({ DotsThreeIcon: none }));
 mock.module('@/lib/haptics', () => ({ haptics: { tap: none } }));
+// The Android download path (#13973): `open-link` loads `expo`, which needs
+// `__DEV__`, a global only the Metro bundle defines.
+mock.module('@/lib/utils/open-link', () => ({ openLink: async () => {} }));
+mock.module('@/lib/utils/resolve-local-url', () => ({ resolveLocalUrl: (url: string) => url }));
 mock.module('@/lib/utils/tone', () => ({ useTone: () => 'light' }));
 mock.module('@/lib/utils/theme', () => ({ THEME: { light: { background: 'white' } } }));
 const { ArtifactViewerSheet } = await import('./ArtifactViewerSheet');

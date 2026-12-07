@@ -14,7 +14,10 @@ import { logger } from '../lib/logger';
 /** What the next Platinum call does: throw this, or answer this status and code. */
 let next: { throws: unknown } | { status: number; code: string } = { status: 200, code: 'ok' };
 let calls = 0;
+// Spread the real module: a hand-listed stub loses every export added later.
+const realPlatinum = await import('../shared/platinum');
 mock.module('../shared/platinum', () => ({
+  ...realPlatinum,
   isPlatinumConfigured: () => true,
   platinumRegionControlPlane: () => null,
   platinumFetch: async (_path: string, init: RequestInit = {}): Promise<Response> => {
